@@ -3,9 +3,11 @@
 use clap::{Parser, Subcommand};
 use prompt::from_flag;
 
+mod apply;
 mod cmd;
 mod init;
 mod prompt;
+mod report;
 mod rollback;
 
 /// Sync MCP servers and skills from a git config repo into coding agents.
@@ -156,11 +158,9 @@ fn main() {
             yes,
             silent_update,
         } => init::init(url, git_ref, profiles, yes, silent_update),
-        Cmd::Status => agsync_core::report::status().map(|()| true),
-        Cmd::Diff => agsync_core::report::diff().map(|()| true),
-        Cmd::Apply { yes, adopt } => {
-            agsync_core::apply::apply(from_flag(yes), adopt).map(|()| true)
-        }
+        Cmd::Status => report::status().map(|()| true),
+        Cmd::Diff => report::diff().map(|()| true),
+        Cmd::Apply { yes, adopt } => apply::apply(from_flag(yes), adopt).map(|()| true),
         Cmd::Rollback { yes } => rollback::rollback(from_flag(yes)).map(|()| true),
         Cmd::Check => agsync_core::check::check().map(|()| true),
         Cmd::Hook { command } => match command {
