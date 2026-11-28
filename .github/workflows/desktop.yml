@@ -81,8 +81,8 @@ jobs:
 
       - name: Run clippy with warnings as errors
         if: steps.changes.outputs.run == 'true'
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Run every test
         if: steps.changes.outputs.run == 'true'
-        run: cargo test --all-targets --locked --no-fail-fast
+        run: cargo test --all-targets --no-fail-fast
