@@ -1,10 +1,11 @@
 //! agsync command line.
 
-use agsync_core::prompt::from_flag;
 use clap::{Parser, Subcommand};
+use prompt::from_flag;
 
 mod cmd;
 mod init;
+mod prompt;
 mod rollback;
 
 /// Sync MCP servers and skills from a git config repo into coding agents.
