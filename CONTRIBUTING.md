@@ -21,7 +21,7 @@ São os mesmos passos do CI. Para rodar sem mexer na sua máquina e para os test
 - Hotfix: crie a branch a partir de `master` e abra o PR para `master`.
 - `stage` é promovido para `master` uma vez por dia, e o merge em `master` gera a release.
 - Commits seguem [Conventional Commits](https://www.conventionalcommits.org/): o tipo decide a próxima versão.
-- O PR só entra com os checks `check (ubuntu-latest)` e `check (windows-latest)` verdes.
+- O PR só entra com os checks `check (ubuntu-latest)`, `check (windows-latest)`, `desktop (ubuntu-latest)` e `desktop (windows-latest)` verdes.
 - O título do PR e as mensagens dos commits seguem Conventional Commits; o [`CHANGELOG.md`](CHANGELOG.md) é gerado na release a partir dos commits, então não edite à mão.
 - Mudou a CLI ou o comportamento? Atualize a documentação em `docs/` (veja [Esta documentação](docs/src/contribuicao/documentacao.md)).
 
