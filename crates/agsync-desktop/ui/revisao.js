@@ -4,6 +4,7 @@
  * given, so rollback can show the plan of the previous commit with the same blocks.
  */
 import { banner, button, el, pill } from "./dom.js";
+import { logButton } from "./erro.js";
 import { invoke } from "./ipc.js";
 import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
@@ -160,9 +161,10 @@ function loadingView() {
 function errorView() {
   const again = button("Tentar de novo", "btn", false, retry);
   again.id = "retry-btn";
-  const box = banner("bad", view.errorTitle, view.error, again);
+  const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+  const box = banner("bad", view.errorTitle, view.error, el("div", { className: "actions" }, logButton(logNote), again));
   box.setAttribute("role", "alert");
-  return el("div", { className: "stack" }, box,
+  return el("div", { className: "stack" }, box, logNote,
     el("p", { className: "muted" }, "Próximo passo: confira a rede e o acesso ao repo e tente de novo. Se continuar, rode ", el("code", {}, "agsync diff"), " no terminal para ver a saída completa."));
 }
 
@@ -395,7 +397,7 @@ function resultView(applied) {
   again.id = "retry-btn";
   // What needs a decision sits in the red banner, where the eye lands, not after the list.
   const actions = failed
-    ? el("div", { className: "actions" }, button("Abrir log", "btn", false, () => openLog(logNote)), again)
+    ? el("div", { className: "actions" }, logButton(logNote), again)
     : "";
   const head = banner(failed ? "bad" : "ok",
     failed ? `${plural(applied.failures, "item falhou", "itens falharam")}; os demais foram aplicados` : "Aplicado",
@@ -423,13 +425,4 @@ function resultView(applied) {
     ...skippedPanel(applied.skipped),
     el("div", { className: "row" }, el("a", { className: "btn", href: "#painel", textContent: "Voltar ao painel" })),
   ];
-}
-
-async function openLog(note) {
-  try {
-    await invoke("open_logs");
-    note.textContent = "Pasta de logs aberta no gerenciador de arquivos.";
-  } catch (error) {
-    note.textContent = `Não consegui abrir a pasta de logs: ${message(error)}`;
-  }
 }

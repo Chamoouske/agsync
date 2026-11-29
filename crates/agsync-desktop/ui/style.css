@@ -417,6 +417,11 @@ main {
   color: var(--muted);
 }
 
+/* The line that says where the log opened is empty until it does. */
+p.muted:empty {
+  display: none;
+}
+
 .swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));

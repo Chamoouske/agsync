@@ -6,7 +6,9 @@
  * five seconds), `erro` (every read fails), `erro-uma-vez` (the first read fails) and
  * `falha` (the first apply fails on one item, and the plan then shows it pending at the commit
  * already applied, as after a real partial apply; the next apply works) and `build-mudou`
- * (the apply refuses: a build moved since the review).
+ * (the apply refuses: a build moved since the review), `travado` (a read never answers: with
+ * `&timeout=2000` the screen gives up after 2 s) and `excecao` (the apply answers something the
+ * screen cannot draw: an exception outside the screens' own error handling).
  */
 const scenario = new URLSearchParams(globalThis.location?.search).get("estado") ?? "normal";
 
@@ -89,6 +91,9 @@ async function read(args) {
   if (scenario === "lento") {
     await sleep(5000);
   }
+  if (scenario === "travado") {
+    await new Promise(() => {});
+  }
   if (scenario === "erro" || (scenario === "erro-uma-vez" && reads <= 1)) {
     throw new Error("git ls-remote git@github.com:exemplo/agsync-config.git: Permission denied (publickey).");
   }
@@ -157,6 +162,8 @@ async function apply(args, onEvent) {
     failures,
     mcp_written: mcpWritten,
     hints: mcpWritten ? ["claude: reinicie o Claude Code e confira com /mcp."] : [],
+    // "excecao": an answer without its events, which the result screen cannot draw.
+    ...(scenario === "excecao" ? { events: null } : {}),
   };
 }
 
@@ -164,7 +171,8 @@ const commands = {
   status: read,
   apply,
   open_logs: async () => {
-    console.info("mock: abriria a pasta de logs no gerenciador de arquivos");
+    console.info("mock: abriria o log do app");
+    return "~/.local/share/agsync/logs/app.log";
   },
 };
 

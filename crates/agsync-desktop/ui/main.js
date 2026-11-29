@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import { banner, button, el, pill } from "./dom.js";
+import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { invoke } from "./ipc.js";
 import { mountReview } from "./revisao.js";
 import { devScreens, screenFor, screens } from "./screens.js";
@@ -15,6 +16,10 @@ const main = document.getElementById("main");
 const where = document.getElementById("where");
 
 let status = { state: "loading" };
+
+// Whatever nobody catches is logged and shown above the screen, never left as a blank page.
+mount(main);
+install();
 
 function head(screen) {
   return el("div", { className: "head" },
@@ -32,9 +37,10 @@ function statusBanner() {
   }
   if (status.state === "error") {
     const retry = button("Tentar de novo", "btn", false, reload);
-    const failure = banner("bad", "Não consegui ler o estado desta máquina", status.error, retry);
+    const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+    const failure = banner("bad", "Não consegui ler o estado desta máquina", status.error, el("div", { className: "actions" }, logButton(logNote), retry));
     failure.setAttribute("role", "alert");
-    return [failure];
+    return [failure, logNote];
   }
   return [];
 }
@@ -96,8 +102,7 @@ function renderTitle() {
   }
 }
 
-/** `entering`: the user just arrived on the screen (not a redraw for the same visit). */
-function render(entering = false) {
+function renderScreen(entering) {
   const screen = screenFor(location.hash, all);
   nav.replaceChildren();
   let group = "";
@@ -115,6 +120,20 @@ function render(entering = false) {
   const body = screen.id === "padrao" ? visual() : screen.id === "revisao" ? [mountReview(entering)] : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
+}
+
+/**
+ * Draws the screen. If drawing itself throws, the failure is logged and shown, and the
+ * navigation still works. `entering`: the user just arrived on the screen (not a redraw
+ * for the same visit).
+ */
+function render(entering = false) {
+  try {
+    renderScreen(entering);
+  } catch (error) {
+    reportFailure("tela", error);
+  }
+  restore();
 }
 
 /** Moves focus to `<main>`, so a screen reader announces the new screen (its name is the `<h1>`). */
@@ -151,7 +170,10 @@ window.addEventListener("agsync:status", (event) => {
   renderTitle();
 });
 render(true);
+// The first screen is up: boot.js can stand down.
+window.__agsyncBooted = true;
 // That screen's own read is the first one: no need to read the same thing twice.
 if (screenFor(location.hash, all).id !== "revisao") {
   load();
 }
+

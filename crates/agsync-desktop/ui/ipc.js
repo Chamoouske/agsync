@@ -65,13 +65,72 @@
  */
 
 /**
- * Runs a Tauri command, or its mock when the page is open in a plain browser.
+ * Runs a Tauri command, or its mock when the page is open in a plain browser. A command that
+ * does not answer is given up on after `TIMEOUT_MS` (except `apply`, which may legitimately
+ * take long and shows its own progress): the call rejects, the failure goes to the app log,
+ * and the screen shows it like any other error. The command itself keeps running; the app
+ * cannot stop it.
  * @param {string} command
  * @param {Record<string, unknown>} [args]
  * @param {(event: ApplyEvent) => void} [onEvent] steps of the command as they happen
  * @returns {Promise<any>}
  */
 export async function invoke(command, args, onEvent) {
+  const call = run(command, args, onEvent);
+  if (NO_TIMEOUT.has(command)) {
+    return call;
+  }
+  try {
+    return await withTimeout(call, TIMEOUT_MS, `${command} não respondeu em ${Math.round(TIMEOUT_MS / 1000)} s`);
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      logFailure("ipc", error.message);
+    }
+    throw error;
+  }
+}
+
+/** Commands that are not given up on: an apply can take as long as its builds do. */
+const NO_TIMEOUT = new Set(["apply"]);
+
+/**
+ * Seconds a command has to answer, 120 by default. `?timeout=<ms>` shortens it, to see the
+ * failure without waiting (browser mode and tests).
+ */
+export const TIMEOUT_MS = Number(new URLSearchParams(globalThis.location?.search).get("timeout")) || 120_000;
+
+export class TimeoutError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * `promise`, or a `TimeoutError` with `message` if it takes longer than `ms`.
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @param {string} message
+ * @returns {Promise<T>}
+ */
+export function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function run(command, args, onEvent) {
   if (window.__TAURI__) {
     const { core } = window.__TAURI__;
     if (onEvent) {
@@ -83,4 +142,23 @@ export async function invoke(command, args, onEvent) {
   }
   const { mock } = await import("./mock.js");
   return mock(command, args, onEvent);
+}
+
+/**
+ * Tells the app log about a failure of the window. Best effort: it never throws, and in a
+ * plain browser there is no log, only the console.
+ * @param {string} source where it came from: `erro`, `promessa`, `ipc`, `tela`
+ * @param {string} message
+ * @param {string} [stack]
+ */
+export function logFailure(source, message, stack = "") {
+  try {
+    if (window.__TAURI__) {
+      window.__TAURI__.core.invoke("log_ui_error", { source, message, stack: stack || null }).catch(() => {});
+    } else {
+      console.error(`[agsync] ${source}: ${message}`);
+    }
+  } catch {
+    // The failure was already shown; losing its log line must not make a second one.
+  }
 }
