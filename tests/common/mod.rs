@@ -259,8 +259,26 @@ pub fn text(out: &Output) -> String {
     )
 }
 
+/// Runs git in a fixture repo, away from the user's git config. A failure the OS
+/// causes (a file held by an antivirus, no memory left) gets one more try, logged.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let mut out = fixture_git(dir, args);
+    if !out.status.success() && transient(&text(&out)) {
+        eprintln!(
+            "git {args:?} falhou por erro transitorio do SO; nova tentativa:\n{}",
+            text(&out)
+        );
+        out = fixture_git(dir, args);
+    }
+    assert!(out.status.success(), "git {args:?}: {}", text(&out));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn fixture_git(dir: &Path, args: &[&str]) -> Output {
+    let no_config = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    Command::new("git")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", no_config)
         .args([
             "-c",
             "user.name=t",
@@ -270,13 +288,32 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
             "commit.gpgsign=false",
             "-c",
             "tag.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "maintenance.auto=false",
         ])
         .args(args)
         .current_dir(dir)
         .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", text(&out));
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
+        .unwrap()
+}
+
+/// Git errors that come from the OS, not from the repo: a file another process
+/// holds, memory or temp files the system could not give. A stale `index.lock`
+/// is not one: each fixture repo has a single writer, so it would be a test bug.
+pub fn transient(output: &str) -> bool {
+    let signs = [
+        "Permission denied",
+        "unable to create temporary file",
+        "Out of memory",
+        "mmap failed",
+    ];
+    signs.iter().any(|sign| output.contains(sign))
 }
 
 pub fn count(dir: &Path) -> usize {
