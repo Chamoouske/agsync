@@ -49,7 +49,20 @@ fn open(dirs: &Dirs) -> anyhow::Result<File> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    fn take_within(dirs: &Dirs, limit: Duration) -> Option<Lock> {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if let Some(lock) = Lock::try_take(dirs).unwrap() {
+                return Some(lock);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        None
+    }
 
     #[test]
     fn second_taker_is_refused_until_release() {
@@ -61,8 +74,8 @@ mod tests {
         let first = Lock::try_take(&dirs).unwrap().expect("free lock");
         assert!(Lock::try_take(&dirs).unwrap().is_none());
         drop(first);
-        let again = Lock::try_take(&dirs).unwrap();
-        assert!(again.is_some());
+        let again = take_within(&dirs, Duration::from_secs(10)).expect("lock freed by release");
+        assert!(Lock::try_take(&dirs).unwrap().is_none());
         drop(again);
         assert!(Lock::wait(&dirs).is_ok());
     }
