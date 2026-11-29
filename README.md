@@ -31,6 +31,8 @@ Linux x86_64 (instala em `~/.local/bin`):
 curl -fsSL https://raw.githubusercontent.com/Chamoouske/agsync/master/install.sh | sh
 ```
 
+App desktop (prévia): baixe da [release](https://github.com/Chamoouske/agsync/releases/latest) o instalador `agsync-desktop-x86_64-setup.exe` (NSIS) ou `agsync-desktop-x86_64.msi` no Windows, e `agsync-desktop-x86_64.AppImage` ou `agsync-desktop-amd64.deb` no Linux. Confira o SHA256 com a linha do arquivo no `SHA256SUMS`.
+
 Os scripts conferem o SHA256 com o `SHA256SUMS` da release. Versão específica, Cargo e mirror: veja [Instalação](docs/src/primeiros-passos/instalacao.md).
 
 ## Exemplo mínimo
@@ -70,6 +72,8 @@ O binário do Windows não tem assinatura de código, e o Microsoft Defender pod
    ```powershell
    (Get-FileHash "$env:LOCALAPPDATA\agsync\bin\agsync.exe" -Algorithm SHA256).Hash.ToLower()
    ```
+
+   Os instaladores do app desktop também não têm assinatura: o SmartScreen mostra "O Windows protegeu o computador". Confira o hash do `agsync-desktop-x86_64-setup.exe` ou do `.msi` da mesma forma e clique em **Mais informações** > **Executar assim mesmo**.
 
 2. Restaure da quarentena em Segurança do Windows > Proteção contra vírus e ameaças > Histórico de proteção, ou rode o instalador de novo.
 3. Se voltar a bloquear, exclua só o arquivo, em um PowerShell como administrador: `Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\agsync\bin\agsync.exe"`.
