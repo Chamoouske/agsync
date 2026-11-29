@@ -4,6 +4,25 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.16.0] - 2026-11-29
+
+### Adicionado
+
+- Tauri v2 window that shows agsync status over IPC (PER-44)
+- The frontend runs in a plain browser with a mock IPC (PER-58)
+
+### Alterado
+
+- Move the terminal prompt from agsync-core to the CLI (PER-64)
+
+### CI
+
+- Open npm dependabot updates for the desktop UI as chore(deps) (PER-60)
+- Build, lint and test the desktop app on Windows and Linux (PER-45)
+- Resolve desktop deps in CI instead of requiring its own lock (PER-45)
+
+[0.16.0]: https://github.com/Chamoouske/agsync/compare/v0.15.1...v0.16.0
+
 ## [0.15.1] - 2026-11-28
 
 ### Alterado
