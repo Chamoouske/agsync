@@ -45,50 +45,8 @@ async fn apply(
     .await
     .map_err(|e| failed("apply", e.to_string()))?
     .map_err(|e| failed("apply", format!("{e:#}")))?;
-    log_applied(&applied);
+    applog::record_applied(&applied);
     Ok(applied)
-}
-
-/// What an apply did, for the log: the totals, and the output of each thing that failed.
-fn log_applied(applied: &Applied) {
-    let written = applied
-        .events
-        .iter()
-        .filter(|e| matches!(e, Event::Written { .. }))
-        .count();
-    let level = if applied.failures > 0 {
-        applog::Level::Error
-    } else {
-        applog::Level::Info
-    };
-    applog::record(
-        level,
-        &format!(
-            "apply: terminou ({written} aplicados, {} pulados, {} falhas)",
-            applied.skipped.len(),
-            applied.failures
-        ),
-    );
-    for event in &applied.events {
-        match event {
-            Event::BuildFailed { name, error } => {
-                applog::error(&format!("apply: build do mcp {name} falhou: {error}"))
-            }
-            Event::BackupFailed { agent, error } => {
-                applog::error(&format!("apply: backup de {agent} falhou: {error}"))
-            }
-            Event::ItemFailed {
-                agent,
-                kind,
-                name,
-                error,
-            } => applog::error(&format!("apply: {agent} {kind} {name} falhou: {error}")),
-            Event::StateSaveFailed { error } => {
-                applog::error(&format!("apply: gravar state.json falhou: {error}"))
-            }
-            _ => {}
-        }
-    }
 }
 
 fn apply_reviewed(
@@ -146,7 +104,7 @@ async fn open_logs() -> Result<String, String> {
 fn log_ui_error(source: String, message: String, stack: Option<String>) {
     let cap = |text: String| text.chars().take(16 * 1024).collect::<String>();
     let line = applog::window_failure(&source, &cap(message), stack.map(cap).as_deref());
-    applog::error(&line);
+    applog::record_window_failure(&line);
 }
 
 fn open_path(path: &std::path::Path) -> anyhow::Result<()> {

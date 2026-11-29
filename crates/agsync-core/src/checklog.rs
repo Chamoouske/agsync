@@ -23,6 +23,10 @@ pub fn write(dirs: &Dirs, text: &str) {
 
 /// Appends `line` to `path`, creating its folder. A log that would pass `max` bytes is
 /// first renamed to `<path>.1`, replacing the older one. The desktop app keeps its log the same way.
+///
+/// The rotated name is `path.with_extension("log.1")`, so `path` must end in `.log`: an
+/// `app.txt` would rotate to `app.log.1`. When a third log needs this, it belongs in a module of
+/// its own.
 pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

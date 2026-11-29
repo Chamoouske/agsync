@@ -170,3 +170,232 @@ fn past_one_megabyte_the_log_is_renamed_to_dot_one() {
     let size = |p: &std::path::Path| std::fs::metadata(p).unwrap().len();
     assert!(size(&old) <= MAX_BYTES && size(&path(&dirs)) <= MAX_BYTES);
 }
+
+/// Resolves a name the way a plan does, so the core remembers the value.
+fn resolve(name: &str, value: &str) {
+    // SAFETY: the name is unique to the test that calls this, its only reader and writer.
+    unsafe { std::env::set_var(name, value) };
+    let found = secret::Secrets::default().lookup(name);
+    unsafe { std::env::remove_var(name) };
+    assert_eq!(found.map(|(_, v)| v).as_deref(), Some(value));
+}
+
+#[test]
+fn a_secret_that_only_exists_in_the_environment_is_masked_once_the_core_used_it() {
+    // Not in secrets.env at all: the manifest says ${GITHUB_TOKEN} and the shell has it.
+    let (_tmp, dirs) = machine("");
+    resolve(
+        &format!("AGSYNC_TEST_APPLOG_ONLYENV_{}", std::process::id()),
+        "ghp_so-do-ambiente-4242",
+    );
+    write(
+        &dirs,
+        Level::Error,
+        "claude mcp add --env TOKEN=ghp_so-do-ambiente-4242 falhou",
+    );
+    let log = read_log(&dirs);
+    assert!(!log.contains("ghp_so-do-ambiente-4242"), "{log}");
+    assert!(log.contains("--env TOKEN=*** falhou"), "{log}");
+}
+
+#[test]
+fn a_secret_of_secrets_env_that_the_core_resolved_is_masked_under_any_name() {
+    let (_tmp, dirs) = machine("");
+    let file = std::collections::BTreeMap::from([(
+        "QUALQUER_NOME".to_string(),
+        "valor-do-arquivo-8123".to_string(),
+    )]);
+    let _ = secret::Secrets::from_file_values(file).lookup("QUALQUER_NOME");
+    write(
+        &dirs,
+        Level::Error,
+        "header Authorization: valor-do-arquivo-8123",
+    );
+    assert!(!read_log(&dirs).contains("valor-do-arquivo-8123"));
+}
+
+#[test]
+fn a_value_of_one_or_two_characters_is_no_secret_and_is_left_alone() {
+    let (_tmp, dirs) = machine("");
+    resolve(
+        &format!("AGSYNC_TEST_APPLOG_SHORT_{}", std::process::id()),
+        "ab",
+    );
+    write(&dirs, Level::Info, "abc ab cab");
+    assert!(read_log(&dirs).ends_with(" INFO abc ab cab\n"));
+}
+
+#[test]
+fn the_user_and_token_of_a_url_are_masked() {
+    let cases = [
+        (
+            "https://user:tok3n@github.com/org/repo.git",
+            "https://***@github.com/org/repo.git",
+        ),
+        (
+            "https://ghp_abc123@github.com/org/repo.git",
+            "https://***@github.com/org/repo.git",
+        ),
+        (
+            "fatal: unable to access 'https://u:p@h.io:8443/x/': 403",
+            "fatal: unable to access 'https://***@h.io:8443/x/': 403",
+        ),
+        (
+            "a https://u1:p1@h1/x e https://u2:p2@h2/y",
+            "a https://***@h1/x e https://***@h2/y",
+        ),
+        (
+            "ssh://git@github.com/org/repo.git",
+            "ssh://git@github.com/org/repo.git",
+        ),
+        ("git@github.com:org/repo.git", "git@github.com:org/repo.git"),
+        ("https://host/p?email=a@b.c", "https://host/p?email=a@b.c"),
+        ("a://b@c d@e", "a://***@c d@e"),
+        ("sem url nenhuma", "sem url nenhuma"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(clean(input, &[]), expected, "{input}");
+    }
+}
+
+#[test]
+fn a_git_error_that_quotes_the_repo_url_does_not_leak_its_credential() {
+    let (_tmp, dirs) = machine("");
+    write(
+        &dirs,
+        Level::Error,
+        "status: git ls-remote falhou: fatal: unable to access 'https://dono:ghp_segredo999@github.com/org/repo.git/'",
+    );
+    let log = read_log(&dirs);
+    assert!(
+        !log.contains("ghp_segredo999") && !log.contains("dono:"),
+        "{log}"
+    );
+    assert!(
+        log.contains("'https://***@github.com/org/repo.git/'"),
+        "{log}"
+    );
+}
+
+fn failed_apply(secret: &str) -> Applied {
+    Applied {
+        plan: agsync_core::report::DiffView {
+            agents: Vec::new(),
+            builds: Vec::new(),
+            warnings: Vec::new(),
+        },
+        skipped: vec!["antigravity: agy nao encontrado no PATH".into()],
+        imported_build: false,
+        pending: true,
+        confirmed: true,
+        events: vec![
+            Event::BuildStarted {
+                name: "linear".into(),
+                sha: "a1b2c3d".into(),
+            },
+            Event::BuildFailed {
+                name: "linear".into(),
+                error: format!("npm ci falhou; TOKEN={secret}"),
+            },
+            Event::BackupFailed {
+                agent: "claude",
+                error: format!("copiar: {secret}"),
+            },
+            Event::ItemFailed {
+                agent: "codex",
+                kind: "mcp",
+                name: "github".into(),
+                error: format!("codex mcp add --env TOKEN={secret}"),
+            },
+            Event::StateSaveFailed {
+                error: format!("gravar: {secret}"),
+            },
+            Event::Written {
+                agent: "claude",
+                kind: "skill",
+                name: "review".into(),
+                action: agsync_core::plan::Action::Add,
+            },
+        ],
+        failures: 4,
+        mcp_written: false,
+        hints: Vec::new(),
+    }
+}
+
+#[test]
+fn an_apply_logs_its_totals_and_every_failure_without_the_secret() {
+    let (_tmp, dirs) = machine("");
+    resolve(
+        &format!("AGSYNC_TEST_APPLOG_APPLY_{}", std::process::id()),
+        "valor-do-apply-5566",
+    );
+    let lines = apply_lines(&failed_apply("valor-do-apply-5566"));
+    assert_eq!(
+        lines.len(),
+        5,
+        "o total e as 4 falhas; o que deu certo não entra: {lines:?}"
+    );
+    assert_eq!(
+        lines[0],
+        (
+            Level::Error,
+            "apply: terminou (1 aplicados, 1 pulados, 4 falhas)".to_string()
+        )
+    );
+    for (level, line) in &lines {
+        write(&dirs, *level, line);
+    }
+    let log = read_log(&dirs);
+    assert!(!log.contains("valor-do-apply-5566"), "{log}");
+    assert_eq!(log.matches("***").count(), 4, "{log}");
+    assert!(
+        log.contains("apply: build do mcp linear falhou: npm ci falhou; TOKEN=***"),
+        "{log}"
+    );
+}
+
+#[test]
+fn a_clean_apply_is_one_info_line() {
+    let mut applied = failed_apply("x");
+    applied
+        .events
+        .retain(|e| matches!(e, Event::Written { .. }));
+    applied.failures = 0;
+    assert_eq!(
+        apply_lines(&applied),
+        [(
+            Level::Info,
+            "apply: terminou (1 aplicados, 1 pulados, 0 falhas)".to_string()
+        )]
+    );
+}
+
+#[test]
+fn the_window_gets_twenty_logged_failures_a_minute_then_a_count() {
+    let mut limiter = Limiter::new(Duration::from_secs(60), 20);
+    let t0 = Instant::now();
+    for i in 0..20 {
+        assert_eq!(
+            limiter.admit(t0 + Duration::from_secs(i)),
+            Admit::Log { dropped: 0 },
+            "#{i}"
+        );
+    }
+    for i in 20..25 {
+        assert_eq!(
+            limiter.admit(t0 + Duration::from_secs(i)),
+            Admit::Drop,
+            "#{i}"
+        );
+    }
+    // The next minute opens, and says how many were left out.
+    assert_eq!(
+        limiter.admit(t0 + Duration::from_secs(61)),
+        Admit::Log { dropped: 5 }
+    );
+    assert_eq!(
+        limiter.admit(t0 + Duration::from_secs(62)),
+        Admit::Log { dropped: 0 }
+    );
+}

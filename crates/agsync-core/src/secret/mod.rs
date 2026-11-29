@@ -1,7 +1,8 @@
 //! Secrets: `${VAR}` references, resolved from the process environment, then `secrets.env`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub mod file;
 
@@ -23,6 +24,28 @@ impl Origin {
             Origin::Env => "env",
             Origin::File => "file",
         }
+    }
+}
+
+/// Every value [`Secrets::lookup`] has handed out in this process.
+static USED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// The values this process resolved a `${NAME}` to so far, from the environment or from
+/// `secrets.env`: what a log or any other text for a person must never show. A front end that
+/// logs masks these, whatever the name was and wherever the value came from.
+pub fn used_values() -> Vec<String> {
+    let used = USED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    used.iter().cloned().collect()
+}
+
+fn remember(value: &str) {
+    if !value.is_empty() {
+        let mut used = USED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        used.insert(value.to_string());
     }
 }
 
@@ -48,8 +71,15 @@ impl Secrets {
         Secrets { file_values }
     }
 
-    /// Value of `name` and where it came from, if defined anywhere.
+    /// Value of `name` and where it came from, if defined anywhere. The value is remembered
+    /// for [`used_values`].
     pub fn lookup(&self, name: &str) -> Option<(Origin, String)> {
+        let found = self.find(name)?;
+        remember(&found.1);
+        Some(found)
+    }
+
+    fn find(&self, name: &str) -> Option<(Origin, String)> {
         if let Some(value) = std::env::var_os(name) {
             return Some((Origin::Env, value.to_string_lossy().to_string()));
         }
@@ -190,6 +220,35 @@ mod tests {
         assert_eq!(substitute("a${X}b${Y}c${X}", value), "avb${Y}cv");
         assert_eq!(substitute("${ open ${X", value), "${ open ${X");
         assert_eq!(substitute("$${X}}", value), "$v}");
+    }
+
+    #[test]
+    fn lookup_remembers_every_value_it_hands_out_whichever_the_source() {
+        let name = "AGSYNC_TEST_SECRET_REMEMBERED_ENV";
+        let file = BTreeMap::from([
+            (
+                "AGSYNC_TEST_SECRET_REMEMBERED_FILE".to_string(),
+                "valor-so-do-arquivo-91".to_string(),
+            ),
+            ("AGSYNC_TEST_SECRET_EMPTY".to_string(), String::new()),
+        ]);
+        let secrets = Secrets::from_file_values(file);
+        unsafe { std::env::set_var(name, "valor-so-do-ambiente-77") };
+        let _ = secrets.lookup(name);
+        let _ = secrets.lookup("AGSYNC_TEST_SECRET_REMEMBERED_FILE");
+        let _ = secrets.lookup("AGSYNC_TEST_SECRET_EMPTY");
+        let _ = secrets.lookup("AGSYNC_TEST_SECRET_NEVER_DEFINED");
+        unsafe { std::env::remove_var(name) };
+        let used = used_values();
+        assert!(
+            used.contains(&"valor-so-do-ambiente-77".to_string()),
+            "{used:?}"
+        );
+        assert!(
+            used.contains(&"valor-so-do-arquivo-91".to_string()),
+            "{used:?}"
+        );
+        assert!(!used.iter().any(String::is_empty), "valor vazio nao entra");
     }
 
     #[test]
