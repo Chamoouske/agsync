@@ -75,6 +75,10 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: npm run build --prefix ui
 
+      - name: Test the frontend logic
+        if: steps.changes.outputs.run == true
+        run: npm test --prefix ui
+
       - name: Check formatting
         if: steps.changes.outputs.run == 'true'
         run: cargo fmt --check

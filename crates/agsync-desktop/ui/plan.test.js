@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, op, shortSha, splitSkipped, summarize } from "./plan.js";
+
+const change = (action, name = "x") => ({ kind: "mcp", name, action, detail: null, origin: null });
+const plan = (agents, builds = []) => ({ agents, builds, warnings: [], skipped: [], profiles: [], repo: "r", git_ref: "main", applied: null, remote: "8d41e07a" });
+
+test("conflicts are not changes: apply leaves them alone", () => {
+  const p = plan([{ agent: "codex", changes: [change("conflict"), change("add"), change("remove")] }]);
+  assert.equal(countChanges(p), 2);
+  assert.equal(conflicts(p).length, 1);
+  assert.equal(conflicts(p)[0].agent, "codex");
+});
+
+test("only conflicts and no build is still Nada a mudar, and the adopt choice stays", () => {
+  const p = plan([{ agent: "codex", changes: [change("conflict")] }]);
+  assert.equal(isEmpty(p), true);
+  assert.equal(canAdopt(p), true);
+});
+
+test("a build alone is not empty", () => {
+  assert.equal(isEmpty(plan([], [{ name: "linear" }])), false);
+});
+
+test("after adopting, the adoption keeps the checkbox visible so it can be undone", () => {
+  assert.equal(canAdopt(plan([{ agent: "codex", changes: [change("adopt")] }])), true);
+  assert.equal(canAdopt(plan([{ agent: "codex", changes: [change("add")] }])), false);
+});
+
+test("agents without changes are left out", () => {
+  const p = plan([{ agent: "claude", changes: [] }, { agent: "codex", changes: [change("add")] }]);
+  assert.deepEqual(agentsWithChanges(p).map((a) => a.agent), ["codex"]);
+});
+
+test("signs follow the legend: + adds, ~ alters, − removes", () => {
+  assert.equal(op("add").sign, "+");
+  for (const a of ["update", "overwrite", "adopt"]) assert.equal(op(a).sign, "~");
+  for (const a of ["remove", "forget"]) assert.equal(op(a).sign, "−");
+  assert.equal(op("desconhecida").kind, "keep");
+});
+
+test("commits are shown with seven characters", () => {
+  assert.equal(shortSha("8d41e07abcdef"), "8d41e07");
+  assert.equal(shortSha(null), "");
+});
+
+test("skipped lines split at the first colon", () => {
+  assert.deepEqual(splitSkipped("antigravity: agy não encontrado no PATH"), { who: "antigravity", reason: "agy não encontrado no PATH" });
+  assert.deepEqual(splitSkipped("sem motivo"), { who: "", reason: "sem motivo" });
+});
+
+test("failures carry the real output", () => {
+  const row = describe({ event: "item_failed", agent: "codex", kind: "plugin", name: "linear", error: "codex plugin: exit 1" });
+  assert.equal(row.state, "fail");
+  assert.equal(row.output, "codex plugin: exit 1");
+  assert.equal(describe({ event: "written", agent: "claude", kind: "mcp", name: "github", action: "add" }).note, "aplicado (adicionado)");
+});
+
+test("the summary counts what was written, skipped and failed", () => {
+  const applied = {
+    events: [{ event: "written" }, { event: "written" }, { event: "item_failed" }],
+    skipped: ["antigravity: agy não encontrado no PATH"],
+    failures: 1,
+  };
+  assert.deepEqual(summarize(applied), { applied: 2, skipped: 1, failed: 1 });
+});
+
+test("plural of mudança", () => {
+  assert.equal(changes(1), "1 mudança");
+  assert.equal(changes(3), "3 mudanças");
+});
+
+test("the closing line agrees in number", () => {
+  assert.equal(closing({ applied: 5, skipped: 1, failed: 0 }), "5 aplicados · 1 pulado · 0 falhas");
+  assert.equal(closing({ applied: 1, skipped: 0, failed: 1 }), "1 aplicado · 0 pulados · 1 falha");
+});

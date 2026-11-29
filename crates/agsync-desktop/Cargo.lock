@@ -30,6 +30,7 @@ name = "agsync-desktop"
 version = "0.1.0"
 dependencies = [
  "agsync-core",
+ "anyhow",
  "tauri",
  "tauri-build",
 ]
