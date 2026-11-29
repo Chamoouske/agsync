@@ -66,12 +66,97 @@
 
 /**
  * Runs a Tauri command, or its mock when the page is open in a plain browser.
+ *
+ * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
+ * it is still reading; after `TIMEOUT_MS` the call rejects with a `TimeoutError` and the failure
+ * goes to the app log. The command itself keeps running, because the app cannot stop it, and
+ * the same call asked again joins it instead of starting a second one: the answer that arrives
+ * late is not thrown away. `apply` has no deadline, as a build can take as long as it takes.
  * @param {string} command
  * @param {Record<string, unknown>} [args]
  * @param {(event: ApplyEvent) => void} [onEvent] steps of the command as they happen
+ * @param {{ onSlow?: () => void, slowMs?: number, timeoutMs?: number }} [options] the two times
+ *   default to `SLOW_MS` and `TIMEOUT_MS`; tests shorten them
  * @returns {Promise<any>}
  */
-export async function invoke(command, args, onEvent) {
+export async function invoke(command, args, onEvent, options = {}) {
+  if (NO_DEADLINE.has(command)) {
+    return run(command, args, onEvent);
+  }
+  const key = `${command} ${JSON.stringify(args ?? null)}`;
+  let call = inflight.get(key);
+  if (!call) {
+    call = run(command, args, onEvent);
+    inflight.set(key, call);
+    const done = () => inflight.delete(key);
+    call.then(done, done);
+  }
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const slow = options.onSlow ? setTimeout(options.onSlow, options.slowMs ?? SLOW_MS) : 0;
+  try {
+    return await withTimeout(call, timeoutMs, `${LABELS[command] ?? command} não respondeu em ${Math.round(timeoutMs / 1000)} s`);
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      logFailure("ipc", error.message);
+    }
+    throw error;
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+/** Commands that are not given up on: an apply can take as long as its builds do. */
+const NO_DEADLINE = new Set(["apply"]);
+
+/** What a command is called in a message to a person. */
+const LABELS = { status: "A leitura do plano", open_logs: "A abertura do log" };
+
+/** Calls still running, by command and arguments, so asking again joins them. */
+const inflight = new Map();
+
+/**
+ * Milliseconds a command has before it is given up on: five minutes, for the first read of a
+ * repo that has to be cloned, with its imports and sources, on a slow line. `?timeout=<ms>`
+ * shortens it, to see the failure without waiting (browser mode and tests).
+ */
+export const TIMEOUT_MS = Number(new URLSearchParams(globalThis.location?.search).get("timeout")) || 300_000;
+
+/** After this long the screen says it is still reading: 15 s, or half the deadline if shorter. */
+export const SLOW_MS = Math.min(15_000, Math.floor(TIMEOUT_MS / 2));
+
+export class TimeoutError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * `promise`, or a `TimeoutError` with `message` if it takes longer than `ms`. The promise is
+ * left running; whoever asks again can still use its answer.
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @param {string} message
+ * @returns {Promise<T>}
+ */
+export function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function run(command, args, onEvent) {
   if (window.__TAURI__) {
     const { core } = window.__TAURI__;
     if (onEvent) {
@@ -83,4 +168,23 @@ export async function invoke(command, args, onEvent) {
   }
   const { mock } = await import("./mock.js");
   return mock(command, args, onEvent);
+}
+
+/**
+ * Tells the app log about a failure of the window. Best effort: it never throws, and in a
+ * plain browser there is no log, only the console.
+ * @param {string} source where it came from: `erro`, `promessa`, `ipc`, `tela`
+ * @param {string} message
+ * @param {string} [stack]
+ */
+export function logFailure(source, message, stack = "") {
+  try {
+    if (window.__TAURI__) {
+      window.__TAURI__.core.invoke("log_ui_error", { source, message, stack: stack || null }).catch(() => {});
+    } else {
+      console.error(`[agsync] ${source}: ${message}`);
+    }
+  } catch {
+    // The failure was already shown; losing its log line must not make a second one.
+  }
 }
