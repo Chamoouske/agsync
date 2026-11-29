@@ -76,7 +76,7 @@ jobs:
         run: npm run build --prefix ui
 
       - name: Test the frontend logic
-        if: steps.changes.outputs.run == true
+        if: steps.changes.outputs.run == 'true'
         run: npm test --prefix ui
 
       - name: Check formatting
