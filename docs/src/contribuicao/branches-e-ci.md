@@ -16,6 +16,7 @@ Os PRs `stage` -> `master` e `master` -> `stage` são sempre mergeados com merge
 Toda mudança entra em `stage` ou `master` por PR. Os rulesets `stage` ([`.github/rulesets/stage.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/stage.json)) e `master` ([`.github/rulesets/master.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/master.json)) exigem:
 
 - os checks `check (ubuntu-latest)` e `check (windows-latest)` do workflow `ci` (`cargo fmt --check`, `cargo clippy -D warnings` e `cargo test`), vindos do GitHub Actions;
+- os checks `desktop (ubuntu-latest)` e `desktop (windows-latest)` do workflow `desktop` (build do frontend, `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` em `crates/agsync-desktop`); num PR que não mexe em `crates/agsync-desktop/`, `crates/agsync-core/` nem no workflow, os passos são pulados e o check passa;
 - nenhum push direto, force push ou remoção da branch.
 
 Só o `master` exige também a branch do PR atualizada com `master` antes do merge. O `stage` não exige, senão o PR `master` -> `stage` nunca poderia ser mergeado.
@@ -34,6 +35,7 @@ gh api -X PUT repos/Chamoouske/agsync/rulesets/27474564 --input .github/rulesets
 | workflow | quando | o que faz |
 |---|---|---|
 | `ci` | push, PR e chamado pelo `release` | job `check` (fmt, clippy, testes) em Windows e Linux; job `manifests` (actionlint, testes dos scripts, manifests contra o binário publicado, schemas) |
+| `desktop` | push em `stage` ou `master` e PR | job `desktop` (build do frontend, fmt, clippy e testes do app desktop) em Windows e Linux; em PR, só roda os passos se o PR mexe no desktop ou no `agsync-core` |
 | `conventional-commits` | PR (aberto, editado, push ou reaberto) | check `conventional commits`: título do PR e commits (fora merges) em Conventional Commits |
 | `docs` | PR e push em `stage` ou `master` que mexem em `docs/`, no `CHANGELOG.md` ou no próprio workflow | gera a ajuda da CLI e confere que está em dia, roda `mdbook build` e confere os links internos; em push em `master`, publica no GitHub Pages |
 | `promote` | todo dia às 00:00 UTC e manual | PR `stage` -> `master` |
