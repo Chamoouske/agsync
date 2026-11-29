@@ -23,6 +23,28 @@ fn git_runs(trace: &Path, commands: &[&str]) -> usize {
 }
 
 #[test]
+fn fixture_git_retries_only_os_errors() {
+    let os_errors = [
+        "error: unable to create temporary file: Invalid argument\nfatal: adding files failed",
+        "error: open(\"agsync.yaml\"): Permission denied",
+        "fatal: Out of memory, malloc failed (tried to allocate 1048576 bytes)",
+        "fatal: mmap failed: Cannot allocate memory",
+    ];
+    for output in os_errors {
+        assert!(common::transient(output), "deveria repetir: {output}");
+    }
+    let repo_errors = [
+        "fatal: Unable to create '.git/index.lock': File exists.",
+        "error: pathspec 'nada' did not match any file(s) known to git",
+        "fatal: not a git repository (or any of the parent directories): .git",
+        "nothing to commit, working tree clean",
+    ];
+    for output in repo_errors {
+        assert!(!common::transient(output), "nao deveria repetir: {output}");
+    }
+}
+
+#[test]
 fn config_repo_is_checked_out_once_per_commit() {
     let mut env = Env::new();
     let bin = fake_bin(&env, &["codex"]);

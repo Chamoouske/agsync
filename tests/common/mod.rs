@@ -304,11 +304,11 @@ fn fixture_git(dir: &Path, args: &[&str]) -> Output {
 }
 
 /// Git errors that come from the OS, not from the repo: a file another process
-/// holds, a stale lock, memory or temp files the system could not give.
-fn transient(output: &str) -> bool {
+/// holds, memory or temp files the system could not give. A stale `index.lock`
+/// is not one: each fixture repo has a single writer, so it would be a test bug.
+pub fn transient(output: &str) -> bool {
     let signs = [
         "Permission denied",
-        "index.lock",
         "unable to create temporary file",
         "Out of memory",
         "mmap failed",
