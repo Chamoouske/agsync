@@ -61,8 +61,8 @@ mod tests {
         let first = Lock::try_take(&dirs).unwrap().expect("free lock");
         assert!(Lock::try_take(&dirs).unwrap().is_none());
         drop(first);
-        let again = Lock::try_take(&dirs).unwrap();
-        assert!(again.is_some());
+        let again = Lock::wait(&dirs).unwrap();
+        assert!(Lock::try_take(&dirs).unwrap().is_none());
         drop(again);
         assert!(Lock::wait(&dirs).is_ok());
     }
