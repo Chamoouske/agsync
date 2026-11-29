@@ -527,3 +527,34 @@ fn yes_runs_the_imported_build_and_reports_each_step() {
     assert_eq!(json["plan"]["builds"][0]["name"], "x");
     assert!(world.dirs.state_file().is_file());
 }
+
+#[test]
+fn reviewed_plan_of_the_remote_head_without_builds_goes_through() {
+    ensure_reviewed("8d41e07a", "8d41e07a", 0, false).unwrap();
+}
+
+#[test]
+fn reviewed_plan_of_an_older_remote_is_refused_naming_both_commits() {
+    let err = ensure_reviewed("8d41e07abc", "3f2a9c1def", 0, true)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("3f2a9c1 -> 8d41e07"), "{err}");
+    assert!(err.contains("nada foi aplicado"), "{err}");
+}
+
+#[test]
+fn builds_need_the_third_party_ok() {
+    let err = ensure_reviewed("8d41e07", "8d41e07", 2, false)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("2 build(s)"), "{err}");
+    ensure_reviewed("8d41e07", "8d41e07", 2, true).unwrap();
+}
+
+#[test]
+fn a_short_commit_is_shown_whole() {
+    let err = ensure_reviewed("abc", "def", 0, true)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("def -> abc"), "{err}");
+}

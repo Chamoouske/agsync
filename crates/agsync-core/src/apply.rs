@@ -157,6 +157,34 @@ pub fn run(
     Ok(applied)
 }
 
+/// What a front end that reviewed the plan before applying checks under the lock, before
+/// anything is built or written: the plan it showed is still the remote head, and the
+/// user agreed to run the builds (third-party code), if there are any.
+pub fn ensure_reviewed(
+    remote: &str,
+    reviewed: &str,
+    builds: usize,
+    third_party_ok: bool,
+) -> anyhow::Result<()> {
+    if remote != reviewed {
+        anyhow::bail!(
+            "o repo mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+            short(reviewed),
+            short(remote)
+        );
+    }
+    if builds > 0 && !third_party_ok {
+        anyhow::bail!(
+            "{builds} build(s) executam codigo de terceiros e nao foram confirmados: nada foi aplicado"
+        );
+    }
+    Ok(())
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
 /// After a clean apply nothing is pending, and `check` may stop early at this commit.
 pub fn settle_check(report: &Report) -> anyhow::Result<()> {
     Pending::clear(&report.dirs.pending_file())?;
