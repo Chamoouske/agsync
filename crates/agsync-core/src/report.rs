@@ -16,7 +16,6 @@ use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
 use crate::state::{AgentState, State, keys};
 
-mod print;
 pub mod view;
 
 pub use view::{DiffView, StatusView};
@@ -237,11 +236,6 @@ impl Report {
             .iter()
             .any(|job| self.origins.contains_key(&("mcp", job.name.clone())))
     }
-
-    /// Prints the plan apply shows before asking: like `status`, without the header.
-    pub fn print_plan(&self) {
-        DiffView::of(self).print_plan(Some(&self.skipped));
-    }
 }
 
 /// Data of `agsync status`, nothing printed.
@@ -258,18 +252,6 @@ pub fn diff_view() -> anyhow::Result<DiffView> {
     let view = DiffView::of(&report);
     report.snapshot.close()?;
     Ok(view)
-}
-
-/// `agsync status`.
-pub fn status() -> anyhow::Result<()> {
-    status_view()?.print();
-    Ok(())
-}
-
-/// `agsync diff`.
-pub fn diff() -> anyhow::Result<()> {
-    diff_view()?.print();
-    Ok(())
 }
 
 /// Where a detected agent writes skills and where it loads them from.
@@ -546,20 +528,6 @@ skills:
         assert!(lines[2].contains("plugin mcp-only") && lines[2].contains("mcps"));
         assert!(lines[3].contains("plugin both") && lines[3].contains("codex"));
         assert!(lines.iter().all(|l| !l.contains("skill-only")));
-    }
-
-    #[test]
-    fn imported_items_name_their_origin() {
-        let mut origins = Origins::new();
-        let from = "imports.mcps https://x/team.git@main".to_string();
-        origins.insert(("mcp", "team".to_string()), from);
-        let note = |kind, name| print::origin_note(view::origin(&origins, kind, name).as_deref());
-        assert_eq!(
-            note("mcp", "team"),
-            " (de imports.mcps https://x/team.git@main)"
-        );
-        assert_eq!(note("skill", "team"), "");
-        assert_eq!(note("mcp", "local"), "");
     }
 
     #[test]

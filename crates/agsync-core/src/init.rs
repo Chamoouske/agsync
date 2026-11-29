@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use crate::apply::{InitPlan, settle_check};
 use crate::git;
 use crate::machine::Machine;
 use crate::paths::Dirs;
@@ -119,9 +120,9 @@ impl FirstApply {
     }
 }
 
-/// Runs every step with `options`, without reading stdin or printing in steps 1 to 4.
-/// `confirm` answers the shell hook and first apply questions. Errs only when machine.toml cannot be
-/// written. The first apply still prints its plan and results.
+/// Runs every step with `options`, without reading stdin or printing. `confirm`
+/// answers the shell hook and apply questions. Errs only when machine.toml cannot be
+/// written.
 pub fn run(options: &Options, confirm: &dyn Confirm) -> anyhow::Result<Outcome> {
     let saved = save(&Dirs::from_env()?, options)?;
     let access = check_access(&saved.machine);
@@ -185,16 +186,34 @@ pub fn hook(confirm: &dyn Confirm) -> Hook {
     }
 }
 
-/// Step 5: the first apply, skipped when the repo is unreachable.
+/// Step 5: the first apply, skipped when the repo is unreachable. `asker` answers
+/// the apply question unless it is skipped; nothing is printed.
 pub fn first_apply(access: &Access, asker: &dyn Confirm, yes: bool, silent: bool) -> FirstApply {
     if !matches!(access, Access::Reachable { .. }) {
         return FirstApply::Unreachable;
     }
-    match crate::apply::init_apply(asker, yes, silent) {
+    match write_first(yes, silent, asker) {
         Ok(true) => FirstApply::Applied,
         Ok(false) => FirstApply::NoTty,
         Err(e) => FirstApply::Failed {
             reason: format!("{e:#}"),
         },
     }
+}
+
+/// [`crate::apply::init_plan`] then [`crate::apply::run`]; false when skipped.
+fn write_first(yes: bool, silent: bool, confirm: &dyn Confirm) -> anyhow::Result<bool> {
+    let InitPlan::Ready {
+        lock: _lock,
+        report,
+        skip_prompt,
+        ..
+    } = crate::apply::init_plan(yes, silent, confirm)?
+    else {
+        return Ok(false);
+    };
+    let confirm = crate::prompt::yes_or(skip_prompt, confirm);
+    let applied = crate::apply::run(*report, confirm, "agsync apply", settle_check, &mut |_| {})?;
+    applied.check()?;
+    Ok(true)
 }
