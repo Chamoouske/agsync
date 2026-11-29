@@ -99,6 +99,7 @@ jobs:
     name: desktop (${{ matrix.os }})
     needs: [ci, version]
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
