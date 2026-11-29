@@ -347,6 +347,7 @@ main {
 .banner .grow {
   flex: 1;
   min-width: 0;
+  color: var(--fg);
 }
 
 .banner .t {
@@ -447,6 +448,180 @@ main {
 .stack {
   display: grid;
   gap: 12px;
+}
+
+/* Revisão e aplicação */
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.plan .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.op {
+  font-family: var(--f-mono);
+  font-weight: 600;
+  text-align: center;
+}
+
+.op.add {
+  color: var(--ok);
+}
+
+.op.alt {
+  color: var(--warn);
+}
+
+.op.del {
+  color: var(--bad);
+}
+
+.op.keep {
+  color: var(--info);
+}
+
+.chgs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chg,
+.res {
+  display: grid;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.chgs > :first-child {
+  border-top: 0;
+}
+
+.chg {
+  grid-template-columns: 20px 56px minmax(0, 1fr);
+}
+
+.chg.skip {
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+
+.res {
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+
+.kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.what > * {
+  overflow-wrap: anywhere;
+}
+
+.nm {
+  font-weight: 500;
+}
+
+.det {
+  flex-basis: 100%;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.check input {
+  flex: none;
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+
+.build p {
+  margin: 4px 0 0;
+}
+
+pre.cmd,
+pre.out {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--code);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Buttons inside a banner (retry, open log) sit on its right, as the one of the read error. */
+.banner > .actions {
+  flex: none;
+  align-self: center;
+}
+
+a.btn {
+  display: inline-block;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+dialog.dlg {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-y: auto;
+}
+
+dialog.dlg::backdrop {
+  background: color-mix(in srgb, #000 55%, transparent);
+}
+
+dialog.dlg h2 {
+  margin-bottom: 12px;
+}
+
+dialog.dlg p {
+  margin: 0;
+}
+
+dialog.dlg .actions {
+  margin-top: 16px;
 }
 
 @media (max-width: 760px) {

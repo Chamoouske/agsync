@@ -4,7 +4,9 @@ import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
+import { banner, button, el, pill } from "./dom.js";
 import { invoke } from "./ipc.js";
+import { mountReview } from "./revisao.js";
 import { devScreens, screenFor, screens } from "./screens.js";
 
 const all = import.meta.env.DEV ? [...screens, ...devScreens] : screens;
@@ -13,22 +15,6 @@ const main = document.getElementById("main");
 const where = document.getElementById("where");
 
 let status = { state: "loading" };
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-function banner(kind, title, text, action) {
-  return el("div", { className: `banner ${kind}` },
-    el("div", { className: "grow" }, el("div", { className: "t" }, title), text ? el("p", { className: "mono" }, text) : ""),
-    action ?? "");
-}
-
-function pill(kind, text) {
-  return el("span", { className: `pill ${kind}` }, text);
-}
 
 function head(screen) {
   return el("div", { className: "head" },
@@ -63,10 +49,6 @@ function swatch(token, use) {
   return el("div", { className: "sw" },
     el("div", { style: `background:var(${token})` }),
     el("p", {}, el("b", { textContent: token }), use));
-}
-
-function button(text, className, disabled = false, onclick = null) {
-  return el("button", { type: "button", className, disabled, textContent: text, onclick });
 }
 
 function visual() {
@@ -114,7 +96,8 @@ function renderTitle() {
   }
 }
 
-function render() {
+/** `entering`: the user just arrived on the screen (not a redraw for the same visit). */
+function render(entering = false) {
   const screen = screenFor(location.hash, all);
   nav.replaceChildren();
   let group = "";
@@ -129,7 +112,7 @@ function render() {
     }
     nav.append(link);
   }
-  const body = screen.id === "padrao" ? visual() : [...statusBanner(), placeholder()];
+  const body = screen.id === "padrao" ? visual() : screen.id === "revisao" ? [mountReview(entering)] : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
 }
@@ -158,8 +141,17 @@ async function load() {
 }
 
 window.addEventListener("hashchange", () => {
-  render();
+  render(true);
   announceScreen();
 });
-render();
-load();
+// A screen that reads the status itself (Revisão e aplicação) tells the title bar what it
+// found, so the two never disagree.
+window.addEventListener("agsync:status", (event) => {
+  status = event.detail;
+  renderTitle();
+});
+render(true);
+// That screen's own read is the first one: no need to read the same thing twice.
+if (screenFor(location.hash, all).id !== "revisao") {
+  load();
+}

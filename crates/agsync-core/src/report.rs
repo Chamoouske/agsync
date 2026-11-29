@@ -240,7 +240,13 @@ impl Report {
 
 /// Data of `agsync status`, nothing printed.
 pub fn status_view() -> anyhow::Result<StatusView> {
-    let report = Report::build(false)?;
+    status_view_with(false)
+}
+
+/// Data of `agsync status` planned as `agsync status --adopt` would: a manual install of
+/// the same name shows as `Adopt` instead of `Conflict`.
+pub fn status_view_with(adopt: bool) -> anyhow::Result<StatusView> {
+    let report = Report::build(adopt)?;
     let view = StatusView::of(&report);
     report.snapshot.close()?;
     Ok(view)
