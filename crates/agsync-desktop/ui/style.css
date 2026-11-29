@@ -340,6 +340,10 @@ main {
   border-color: color-mix(in srgb, var(--info) 30%, transparent);
 }
 
+.banner .btn {
+  color: var(--fg);
+}
+
 .banner .grow {
   flex: 1;
   min-width: 0;

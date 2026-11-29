@@ -46,7 +46,9 @@ function statusBanner() {
   }
   if (status.state === "error") {
     const retry = button("Tentar de novo", "btn", false, reload);
-    return [banner("bad", "Não consegui ler o estado desta máquina", status.error, retry)];
+    const failure = banner("bad", "Não consegui ler o estado desta máquina", status.error, retry);
+    failure.setAttribute("role", "alert");
+    return [failure];
   }
   return [];
 }
@@ -149,7 +151,8 @@ async function load() {
   try {
     status = { state: "ok", view: await invoke("status") };
   } catch (error) {
-    status = { state: "error", error: String(error) };
+    // Tauri rejects with the plain text; the mock rejects with an Error, whose String() adds "Error: ".
+    status = { state: "error", error: error instanceof Error ? error.message : String(error) };
   }
   render();
 }
