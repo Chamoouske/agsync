@@ -20,9 +20,10 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function banner(kind, title, text) {
+function banner(kind, title, text, action) {
   return el("div", { className: `banner ${kind}` },
-    el("div", { className: "grow" }, el("div", { className: "t" }, title), text ? el("p", { className: "mono" }, text) : ""));
+    el("div", { className: "grow" }, el("div", { className: "t" }, title), text ? el("p", { className: "mono" }, text) : ""),
+    action ?? "");
 }
 
 function pill(kind, text) {
@@ -31,7 +32,7 @@ function pill(kind, text) {
 
 function head(screen) {
   return el("div", { className: "head" },
-    el("div", {}, el("h1", { textContent: screen.label }), el("p", { textContent: screen.summary })));
+    el("div", {}, el("h1", { id: "screen-title", textContent: screen.label }), el("p", { textContent: screen.summary })));
 }
 
 function statusBanner() {
@@ -44,7 +45,10 @@ function statusBanner() {
     return [box, skeleton];
   }
   if (status.state === "error") {
-    return [banner("bad", "Não consegui ler o estado desta máquina", status.error)];
+    const retry = button("Tentar de novo", "btn", false, reload);
+    const failure = banner("bad", "Não consegui ler o estado desta máquina", status.error, retry);
+    failure.setAttribute("role", "alert");
+    return [failure];
   }
   return [];
 }
@@ -61,8 +65,8 @@ function swatch(token, use) {
     el("p", {}, el("b", { textContent: token }), use));
 }
 
-function button(text, className, disabled = false) {
-  return el("button", { type: "button", className, disabled, textContent: text });
+function button(text, className, disabled = false, onclick = null) {
+  return el("button", { type: "button", className, disabled, textContent: text, onclick });
 }
 
 function visual() {
@@ -106,7 +110,7 @@ function renderTitle() {
   if (status.state === "ok") {
     where.textContent = `${status.view.repo} · ${status.view.git_ref}`;
   } else {
-    where.textContent = status.state === "loading" ? "carregando..." : "sem repo";
+    where.textContent = status.state === "loading" ? "Carregando…" : "estado indisponível";
   }
 }
 
@@ -130,15 +134,32 @@ function render() {
   renderTitle();
 }
 
+/** Moves focus to `<main>`, so a screen reader announces the new screen (its name is the `<h1>`). */
+function announceScreen() {
+  main.focus({ preventScroll: true });
+  main.scrollTop = 0;
+}
+
+function reload() {
+  status = { state: "loading" };
+  render();
+  announceScreen();
+  load();
+}
+
 async function load() {
   try {
     status = { state: "ok", view: await invoke("status") };
   } catch (error) {
-    status = { state: "error", error: String(error) };
+    // Tauri rejects with the plain text; the mock rejects with an Error, whose String() adds "Error: ".
+    status = { state: "error", error: error instanceof Error ? error.message : String(error) };
   }
   render();
 }
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  render();
+  announceScreen();
+});
 render();
 load();
