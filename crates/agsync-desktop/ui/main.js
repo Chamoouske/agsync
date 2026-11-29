@@ -1,16 +1,144 @@
+import "@fontsource/space-grotesk/latin-600.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import { invoke } from "./ipc.js";
+import { devScreens, screenFor, screens } from "./screens.js";
 
-const state = document.getElementById("state");
-const output = document.getElementById("status");
+const all = import.meta.env.DEV ? [...screens, ...devScreens] : screens;
+const nav = document.getElementById("nav");
+const main = document.getElementById("main");
+const where = document.getElementById("where");
 
-async function load() {
-  try {
-    const status = await invoke("status");
-    state.textContent = `${status.repo} @ ${status.git_ref}`;
-    output.textContent = JSON.stringify(status, null, 2);
-  } catch (error) {
-    state.textContent = `Erro: ${error}`;
+let status = { state: "loading" };
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function banner(kind, title, text) {
+  return el("div", { className: `banner ${kind}` },
+    el("div", { className: "grow" }, el("div", { className: "t" }, title), text ? el("p", { className: "mono" }, text) : ""));
+}
+
+function pill(kind, text) {
+  return el("span", { className: `pill ${kind}` }, text);
+}
+
+function head(screen) {
+  return el("div", { className: "head" },
+    el("div", {}, el("h1", { textContent: screen.label }), el("p", { textContent: screen.summary })));
+}
+
+function statusBanner() {
+  if (status.state === "loading") {
+    const box = el("div", { className: "banner info" },
+      el("div", { className: "spin", role: "status", ariaLabel: "Carregando" }),
+      el("div", { className: "grow" }, el("div", { className: "t" }, "Lendo o estado: agsync status")));
+    const skeleton = el("div", { className: "panel" },
+      el("div", { className: "body stack" }, ...["72%", "54%", "86%"].map((w) => el("div", { className: "sk", style: `width:${w}` }))));
+    return [box, skeleton];
+  }
+  if (status.state === "error") {
+    return [banner("bad", "Não consegui ler o estado desta máquina", status.error)];
+  }
+  return [];
+}
+
+function placeholder() {
+  return el("div", { className: "empty" },
+    el("h2", { textContent: "Tela em construção" }),
+    el("p", { textContent: "O conteúdo desta tela chega na issue dela. A casca, a navegação e o padrão visual já valem." }));
+}
+
+function swatch(token, use) {
+  return el("div", { className: "sw" },
+    el("div", { style: `background:var(${token})` }),
+    el("p", {}, el("b", { textContent: token }), use));
+}
+
+function button(text, className, disabled = false) {
+  return el("button", { type: "button", className, disabled, textContent: text });
+}
+
+function visual() {
+  const colors = [
+    ["--accent", "ação principal, foco, seleção"],
+    ["--fg", "texto"],
+    ["--muted", "texto secundário"],
+    ["--line", "bordas, divisores"],
+    ["--side", "barra lateral, título"],
+    ["--ok", "em dia, aplicado"],
+    ["--warn", "pendência, manual"],
+    ["--bad", "erro, ausente, build"],
+    ["--info", "neutro, detectado/pulado"],
+  ];
+  return [
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Cores" })),
+      el("div", { className: "body swatches" }, ...colors.map(([t, u]) => swatch(t, u)))),
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Tipografia" })),
+      el("div", { className: "body stack" },
+        el("h1", { textContent: "Space Grotesk 22 · título de tela" }),
+        el("h2", { textContent: "Space Grotesk 17 · seção" }),
+        el("div", { textContent: "IBM Plex Sans 14 · texto e controles" }),
+        el("div", { className: "mono", textContent: "IBM Plex Mono 12.5 · commits, caminhos, nomes de itens, saída de comando" }))),
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Componentes" })),
+      el("div", { className: "body stack" },
+        el("div", { className: "row" },
+          button("Primário", "btn pri"), button("Secundário", "btn"), button("Destrutivo", "btn danger"), button("Desabilitado", "btn", true)),
+        el("div", { className: "row" },
+          pill("ok", "em dia"), pill("warn", "pendente"), pill("bad", "problema"), pill("info", "info"), el("span", { className: "badge", textContent: "9" })),
+        banner("ok", "Repo acessível", "main = 8b41d07"),
+        banner("warn", "3 mudanças pendentes (8b41d07)"),
+        banner("bad", "agsync.yaml inválido", "agsync.yaml linha 4: mcp 'context7': url e command juntos"),
+        banner("info", "Voltar para 1c07e9b"))),
+  ];
+}
+
+function renderTitle() {
+  if (status.state === "ok") {
+    where.textContent = `${status.view.repo} · ${status.view.git_ref}`;
+  } else {
+    where.textContent = status.state === "loading" ? "carregando..." : "sem repo";
   }
 }
 
+function render() {
+  const screen = screenFor(location.hash, all);
+  nav.replaceChildren();
+  let group = "";
+  for (const s of all) {
+    if (s.group !== group) {
+      group = s.group;
+      nav.append(el("div", { className: "grp", textContent: group }));
+    }
+    const link = el("a", { href: `#${s.id}`, textContent: s.label });
+    if (s.id === screen.id) {
+      link.setAttribute("aria-current", "page");
+    }
+    nav.append(link);
+  }
+  const body = screen.id === "padrao" ? visual() : [...statusBanner(), placeholder()];
+  main.replaceChildren(head(screen), ...body);
+  renderTitle();
+}
+
+async function load() {
+  try {
+    status = { state: "ok", view: await invoke("status") };
+  } catch (error) {
+    status = { state: "error", error: String(error) };
+  }
+  render();
+}
+
+window.addEventListener("hashchange", render);
+render();
 load();
