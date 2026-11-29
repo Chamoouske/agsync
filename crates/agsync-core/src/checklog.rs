@@ -21,7 +21,9 @@ pub fn write(dirs: &Dirs, text: &str) {
     }
 }
 
-fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
+/// Appends `line` to `path`, creating its folder. A log that would pass `max` bytes is
+/// first renamed to `<path>.1`, replacing the older one. The desktop app keeps its log the same way.
+pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
