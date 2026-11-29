@@ -65,39 +65,64 @@
  */
 
 /**
- * Runs a Tauri command, or its mock when the page is open in a plain browser. A command that
- * does not answer is given up on after `TIMEOUT_MS` (except `apply`, which may legitimately
- * take long and shows its own progress): the call rejects, the failure goes to the app log,
- * and the screen shows it like any other error. The command itself keeps running; the app
- * cannot stop it.
+ * Runs a Tauri command, or its mock when the page is open in a plain browser.
+ *
+ * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
+ * it is still reading; after `TIMEOUT_MS` the call rejects with a `TimeoutError` and the failure
+ * goes to the app log. The command itself keeps running, because the app cannot stop it, and
+ * the same call asked again joins it instead of starting a second one: the answer that arrives
+ * late is not thrown away. `apply` has no deadline, as a build can take as long as it takes.
  * @param {string} command
  * @param {Record<string, unknown>} [args]
  * @param {(event: ApplyEvent) => void} [onEvent] steps of the command as they happen
+ * @param {{ onSlow?: () => void, slowMs?: number, timeoutMs?: number }} [options] the two times
+ *   default to `SLOW_MS` and `TIMEOUT_MS`; tests shorten them
  * @returns {Promise<any>}
  */
-export async function invoke(command, args, onEvent) {
-  const call = run(command, args, onEvent);
-  if (NO_TIMEOUT.has(command)) {
-    return call;
+export async function invoke(command, args, onEvent, options = {}) {
+  if (NO_DEADLINE.has(command)) {
+    return run(command, args, onEvent);
   }
+  const key = `${command} ${JSON.stringify(args ?? null)}`;
+  let call = inflight.get(key);
+  if (!call) {
+    call = run(command, args, onEvent);
+    inflight.set(key, call);
+    const done = () => inflight.delete(key);
+    call.then(done, done);
+  }
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const slow = options.onSlow ? setTimeout(options.onSlow, options.slowMs ?? SLOW_MS) : 0;
   try {
-    return await withTimeout(call, TIMEOUT_MS, `${command} não respondeu em ${Math.round(TIMEOUT_MS / 1000)} s`);
+    return await withTimeout(call, timeoutMs, `${LABELS[command] ?? command} não respondeu em ${Math.round(timeoutMs / 1000)} s`);
   } catch (error) {
     if (error instanceof TimeoutError) {
       logFailure("ipc", error.message);
     }
     throw error;
+  } finally {
+    clearTimeout(slow);
   }
 }
 
 /** Commands that are not given up on: an apply can take as long as its builds do. */
-const NO_TIMEOUT = new Set(["apply"]);
+const NO_DEADLINE = new Set(["apply"]);
+
+/** What a command is called in a message to a person. */
+const LABELS = { status: "A leitura do plano", open_logs: "A abertura do log" };
+
+/** Calls still running, by command and arguments, so asking again joins them. */
+const inflight = new Map();
 
 /**
- * Seconds a command has to answer, 120 by default. `?timeout=<ms>` shortens it, to see the
- * failure without waiting (browser mode and tests).
+ * Milliseconds a command has before it is given up on: five minutes, for the first read of a
+ * repo that has to be cloned, with its imports and sources, on a slow line. `?timeout=<ms>`
+ * shortens it, to see the failure without waiting (browser mode and tests).
  */
-export const TIMEOUT_MS = Number(new URLSearchParams(globalThis.location?.search).get("timeout")) || 120_000;
+export const TIMEOUT_MS = Number(new URLSearchParams(globalThis.location?.search).get("timeout")) || 300_000;
+
+/** After this long the screen says it is still reading: 15 s, or half the deadline if shorter. */
+export const SLOW_MS = Math.min(15_000, Math.floor(TIMEOUT_MS / 2));
 
 export class TimeoutError extends Error {
   constructor(message) {
@@ -107,7 +132,8 @@ export class TimeoutError extends Error {
 }
 
 /**
- * `promise`, or a `TimeoutError` with `message` if it takes longer than `ms`.
+ * `promise`, or a `TimeoutError` with `message` if it takes longer than `ms`. The promise is
+ * left running; whoever asks again can still use its answer.
  * @template T
  * @param {Promise<T>} promise
  * @param {number} ms

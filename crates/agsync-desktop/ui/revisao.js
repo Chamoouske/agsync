@@ -4,8 +4,8 @@
  * given, so rollback can show the plan of the previous commit with the same blocks.
  */
 import { banner, button, el, pill } from "./dom.js";
-import { logButton } from "./erro.js";
-import { invoke } from "./ipc.js";
+import { logButton, reportFailure } from "./erro.js";
+import { invoke, TimeoutError } from "./ipc.js";
 import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 /**
@@ -27,6 +27,10 @@ const view = {
   refocus: "",
   /** The apply ended while another screen was open. */
   unseen: false,
+  /** The read has taken longer than usual and is still running. */
+  slow: false,
+  /** The read was given up on, but may still be running. */
+  timedOut: false,
 };
 
 const root = el("div", { className: "stack review" });
@@ -61,9 +65,16 @@ function message(error) {
 async function refresh() {
   const mine = ++reads;
   view.state = "loading";
+  view.slow = false;
   draw();
+  const onSlow = () => {
+    if (mine === reads && view.state === "loading") {
+      view.slow = true;
+      draw();
+    }
+  };
   try {
-    const plan = await invoke("status", { adopt: view.adopt });
+    const plan = await invoke("status", { adopt: view.adopt }, undefined, { onSlow });
     if (mine !== reads) {
       return;
     }
@@ -74,10 +85,12 @@ async function refresh() {
     if (mine !== reads) {
       return;
     }
-    view.error = message(error);
-    view.errorTitle = "Não consegui ler o plano";
+    view.timedOut = error instanceof TimeoutError;
+    // A read given up on may still be running: say so, and do not start a second one.
+    view.errorTitle = view.timedOut ? message(error) : "Não consegui ler o plano";
+    view.error = view.timedOut ? "Ela pode ainda estar rodando em segundo plano." : message(error);
     view.state = "error";
-    shareStatus({ state: "error", error: view.error });
+    shareStatus({ state: "error", error: message(error) });
   }
   draw();
 }
@@ -111,7 +124,42 @@ function focusTarget(request) {
   }
 }
 
+/**
+ * Draws the state. If drawing itself throws (an answer the screen cannot show), the failure is
+ * logged and shown, and the screen says in plain text what it could not do: never a spinner left
+ * behind for something that already ended.
+ */
 function draw() {
+  try {
+    paint();
+  } catch (error) {
+    paintFallback(error);
+  }
+}
+
+/** What to do when the result of an apply could not be shown: it may have ended all the same. */
+export const APPLY_NEXT = "O apply pode ter terminado. Abra o log ou rode agsync status para conferir antes de aplicar de novo.";
+
+function paintFallback(error) {
+  progress = null;
+  const applying = view.state === "applying" || view.state === "result";
+  const note = el("p", { className: "muted", attrs: { role: "status" } });
+  let totals = "";
+  try {
+    totals = view.result ? closing(summarize(view.result)) : "";
+  } catch {
+    // The result is what could not be read; there are no totals to give.
+  }
+  root.replaceChildren(el("div", { className: "stack" },
+    el("h2", { textContent: applying ? "O resultado do apply não pôde ser mostrado" : "Esta tela não pôde ser mostrada" }),
+    el("p", {}, applying ? APPLY_NEXT : "Recarregue o app. Se continuar, abra o log."),
+    totals ? el("p", { className: "mono", textContent: totals }) : "",
+    el("div", { className: "row" }, logButton(note), el("a", { className: "btn", href: "#painel", textContent: "Voltar ao painel" })),
+    note));
+  reportFailure("tela", error, applying ? APPLY_NEXT : undefined);
+}
+
+function paint() {
   progress = null;
   // A focus request waits for the draw of the state it is for, not for "carregando".
   const focus = view.state === "loading" ? "" : view.refocus;
@@ -152,7 +200,9 @@ function spinner() {
 function loadingView() {
   const box = el("div", { className: "banner info" },
     spinner(),
-    el("div", { className: "grow" }, el("div", { className: "t" }, "Lendo o plano: agsync diff")));
+    el("div", { className: "grow stack" },
+      el("div", { className: "t" }, "Lendo o plano: agsync diff"),
+      view.slow ? el("p", { className: "muted", textContent: "Ainda lendo… a leitura segue rodando em segundo plano; a primeira vez, com repositórios grandes, demora mais." }) : ""));
   const skeleton = el("div", { className: "panel" },
     el("div", { className: "body stack" }, ...["72%", "54%", "86%"].map((w) => el("div", { className: "sk", style: `width:${w}` }))));
   return [box, skeleton];
@@ -165,7 +215,9 @@ function errorView() {
   const box = banner("bad", view.errorTitle, view.error, el("div", { className: "actions" }, logButton(logNote), again));
   box.setAttribute("role", "alert");
   return el("div", { className: "stack" }, box, logNote,
-    el("p", { className: "muted" }, "Próximo passo: confira a rede e o acesso ao repo e tente de novo. Se continuar, rode ", el("code", {}, "agsync diff"), " no terminal para ver a saída completa."));
+    view.timedOut
+      ? el("p", { className: "muted" }, "Próximo passo: espere um pouco e tente de novo (o resultado da leitura em curso aparece, sem ler outra vez), abra o log ou rode ", el("code", {}, "agsync diff"), " no terminal.")
+      : el("p", { className: "muted" }, "Próximo passo: confira a rede e o acesso ao repo e tente de novo. Se continuar, rode ", el("code", {}, "agsync diff"), " no terminal para ver a saída completa."));
 }
 
 function emptyView(plan) {

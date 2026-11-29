@@ -36,12 +36,26 @@
     text.textContent = output;
     var next = document.createElement("p");
     next.className = "muted";
-    next.textContent =
-      "Próximo passo: feche e abra o app. Se continuar, abra o log do app (README do desktop, seção Log) e rode agsync status no terminal.";
+    next.textContent = "Próximo passo: recarregue. Se continuar, abra o log do app e rode agsync status no terminal.";
+    var where = document.createElement("p");
+    where.className = "muted mono";
+    where.textContent = "Log: %LOCALAPPDATA%\\agsync\\logs\\app.log (Windows) ou ~/.local/share/agsync/logs/app.log (Linux e macOS)";
+    var actions = document.createElement("div");
+    actions.className = "actions";
+    var reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "btn pri";
+    reload.textContent = "Recarregar";
+    reload.addEventListener("click", function () {
+      location.reload();
+    });
+    actions.appendChild(reload);
     body.appendChild(title);
     body.appendChild(text);
     body.appendChild(next);
+    body.appendChild(where);
     box.appendChild(body);
+    box.appendChild(actions);
     main.appendChild(box);
     try {
       if (window.__TAURI__) {

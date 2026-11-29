@@ -61,8 +61,9 @@ let host = null;
  * Writes `error` to the log and shows it. Safe to call from anywhere, any number of times.
  * @param {string} source `erro`, `promessa` or `tela`
  * @param {unknown} error
+ * @param {string} [next] what to do next, when it is more specific than reloading
  */
-export function reportFailure(source, error) {
+export function reportFailure(source, error, next = NEXT_STEP) {
   const { output, stack } = describeFailure(error);
   if (isNoise(output)) {
     return;
@@ -73,7 +74,7 @@ export function reportFailure(source, error) {
   if (count === 1) {
     logFailure(source, output, stack);
   }
-  show(output, count);
+  show(output, count, next);
 }
 
 /**
@@ -91,26 +92,49 @@ export function restore() {
   }
 }
 
-function show(output, count) {
+/**
+ * One banner serves a whole run of failures: a repeat only moves its counter, and a different
+ * failure only changes its text. It is built (and announced as an alert) once.
+ */
+function show(output, count, next) {
   if (!host) {
     return;
   }
+  if (!current) {
+    current = build();
+    host.prepend(current);
+  }
+  current.querySelector(".count").textContent = repeated(count);
+  current.querySelector(".out").textContent = output;
+  current.querySelector(".next").textContent = next;
+}
+
+function build() {
   const note = el("p", { className: "muted", attrs: { role: "status" } });
   const actions = el("div", { className: "actions" },
     button("Recarregar", "btn pri", false, () => location.reload()),
     logButton(note),
     button("Fechar", "btn", false, dismiss));
-  const box = banner("bad", `Algo inesperado aconteceu${repeated(count)}`, output, actions);
-  box.setAttribute("role", "alert");
-  box.querySelector(".grow")?.append(el("p", { className: "muted" }, NEXT_STEP), note);
-  current?.remove();
-  current = box;
-  host.prepend(box);
+  const box = el("div", { className: "banner bad fatal", attrs: { role: "alert" } },
+    el("div", { className: "grow" },
+      el("div", { className: "t" }, "Algo inesperado aconteceu", el("span", { className: "count", attrs: { "aria-hidden": "true" } })),
+      el("p", { className: "mono out" }),
+      el("p", { className: "muted next" }),
+      note),
+    actions);
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      dismiss();
+    }
+  });
+  return box;
 }
 
+/** Closes the banner and puts the keyboard back on the screen, as a change of screen does. */
 function dismiss() {
   current?.remove();
   current = null;
+  host?.focus({ preventScroll: true });
 }
 
 /**

@@ -422,6 +422,14 @@ p.muted:empty {
   display: none;
 }
 
+/* The banner of an unexpected failure stays in view when the screen under it is scrolled. */
+main > .banner.fatal {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 35%);
+}
+
 .swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
