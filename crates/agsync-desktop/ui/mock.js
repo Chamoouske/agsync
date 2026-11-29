@@ -31,7 +31,7 @@ const status = {
     },
   ],
   warnings: ["codex: plugin linear já existe instalado à mão"],
-  skipped: ["gemini: não encontrado no PATH"],
+  skipped: ["antigravity: agy não encontrado no PATH"],
 };
 
 const commands = { status };

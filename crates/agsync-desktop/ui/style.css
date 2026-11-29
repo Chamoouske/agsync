@@ -175,6 +175,10 @@ nav.side a[aria-current="page"] {
   font-weight: 600;
 }
 
+main:focus {
+  outline: none;
+}
+
 main {
   display: grid;
   align-content: start;
@@ -454,6 +458,7 @@ main {
     border-bottom: 1px solid var(--line);
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-width: thin;
   }
 
   nav.side .grp {
