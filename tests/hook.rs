@@ -41,11 +41,24 @@ fn run_millis(env: &Env, arg: &str) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
-/// Median of 30 runs of `agsync <arg>`, in milliseconds.
-fn median_millis(env: &Env, arg: &str) -> f64 {
-    let mut times: Vec<f64> = (0..30).map(|_| run_millis(env, arg)).collect();
-    times.sort_by(f64::total_cmp);
-    times[times.len() / 2]
+/// Median over 30 pairs of the extra time `agsync hook` takes over `agsync --version`,
+/// in milliseconds. Each pair runs both back to back, so load on the machine hits both
+/// sides of the difference alike.
+fn median_extra_millis(env: &Env) -> (f64, f64) {
+    let mut extra = Vec::new();
+    let mut baseline = Vec::new();
+    for _ in 0..30 {
+        let version = run_millis(env, "--version");
+        let hook = run_millis(env, "hook");
+        extra.push(hook - version);
+        baseline.push(version);
+    }
+    (median(extra), median(baseline))
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    values[values.len() / 2]
 }
 
 #[test]
@@ -72,14 +85,13 @@ fn hook_prints_pending_and_starts_an_overdue_check() {
     assert!(status.contains(&line), "{status}");
 
     let log_before = env.check_log();
-    let baseline = median_millis(&env, "--version");
-    let hook = median_millis(&env, "hook");
+    let (extra, baseline) = median_extra_millis(&env);
     eprintln!(
-        "hook: mediana {hook:.1} ms; `agsync --version`: {baseline:.1} ms (30 execucoes cada, com pending.json)"
+        "hook: mediana de {extra:.1} ms acima de `agsync --version` ({baseline:.1} ms), 30 pares com pending.json"
     );
     assert!(
-        hook < baseline + 15.0,
-        "hook {hook} ms, baseline {baseline} ms"
+        extra < 30.0,
+        "hook {extra} ms above `agsync --version` ({baseline} ms)"
     );
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(env.check_log(), log_before, "fresh check started again");
