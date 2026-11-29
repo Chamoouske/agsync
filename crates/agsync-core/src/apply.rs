@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
+
 use crate::agent::link;
 use crate::cleanup;
 use crate::lock::Lock;
@@ -157,13 +159,34 @@ pub fn run(
     Ok(applied)
 }
 
+/// A build as the plan showed it to the user: its name and the commit it resolved to.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ReviewedBuild {
+    pub name: String,
+    pub sha: String,
+}
+
+impl ReviewedBuild {
+    /// The builds apply would run for `report`.
+    pub fn of(report: &Report) -> Vec<ReviewedBuild> {
+        let job = |j: &crate::source::BuildJob| ReviewedBuild {
+            name: j.name.clone(),
+            sha: j.sha.clone(),
+        };
+        report.builds.iter().map(job).collect()
+    }
+}
+
 /// What a front end that reviewed the plan before applying checks under the lock, before
-/// anything is built or written: the plan it showed is still the remote head, and the
-/// user agreed to run the builds (third-party code), if there are any.
+/// anything is built or written: the plan it showed is still the remote head, every build
+/// is the one it showed (a branch or tag source, or an import, may have moved since: the
+/// user agreed to run one commit, not another), and the user agreed to run the builds
+/// (third-party code), if there are any. `builds` are the ones apply would run now.
 pub fn ensure_reviewed(
     remote: &str,
     reviewed: &str,
-    builds: usize,
+    builds: &[ReviewedBuild],
+    reviewed_builds: &[ReviewedBuild],
     third_party_ok: bool,
 ) -> anyhow::Result<()> {
     if remote != reviewed {
@@ -173,10 +196,27 @@ pub fn ensure_reviewed(
             short(remote)
         );
     }
-    if builds > 0 && !third_party_ok {
-        anyhow::bail!(
-            "{builds} build(s) executam codigo de terceiros e nao foram confirmados: nada foi aplicado"
-        );
+    for build in builds {
+        match reviewed_builds.iter().find(|r| r.name == build.name) {
+            None => anyhow::bail!(
+                "o build {} nao estava na revisao: nada foi aplicado; revise de novo",
+                build.name
+            ),
+            Some(seen) if seen.sha != build.sha => anyhow::bail!(
+                "o build {} mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+                build.name,
+                short(&seen.sha),
+                short(&build.sha)
+            ),
+            Some(_) => {}
+        }
+    }
+    if !builds.is_empty() && !third_party_ok {
+        let what = match builds.len() {
+            1 => "1 build executa codigo".to_string(),
+            n => format!("{n} builds executam codigo"),
+        };
+        anyhow::bail!("{what} de terceiros e nao foi confirmado: nada foi aplicado");
     }
     Ok(())
 }

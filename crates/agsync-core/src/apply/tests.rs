@@ -528,14 +528,21 @@ fn yes_runs_the_imported_build_and_reports_each_step() {
     assert!(world.dirs.state_file().is_file());
 }
 
+fn build(name: &str, sha: &str) -> ReviewedBuild {
+    ReviewedBuild {
+        name: name.into(),
+        sha: sha.into(),
+    }
+}
+
 #[test]
 fn reviewed_plan_of_the_remote_head_without_builds_goes_through() {
-    ensure_reviewed("8d41e07a", "8d41e07a", 0, false).unwrap();
+    ensure_reviewed("8d41e07a", "8d41e07a", &[], &[], false).unwrap();
 }
 
 #[test]
 fn reviewed_plan_of_an_older_remote_is_refused_naming_both_commits() {
-    let err = ensure_reviewed("8d41e07abc", "3f2a9c1def", 0, true)
+    let err = ensure_reviewed("8d41e07abc", "3f2a9c1def", &[], &[], true)
         .unwrap_err()
         .to_string();
     assert!(err.contains("3f2a9c1 -> 8d41e07"), "{err}");
@@ -544,16 +551,49 @@ fn reviewed_plan_of_an_older_remote_is_refused_naming_both_commits() {
 
 #[test]
 fn builds_need_the_third_party_ok() {
-    let err = ensure_reviewed("8d41e07", "8d41e07", 2, false)
+    let now = [build("linear", "a1b2c3d4"), build("docs", "0123456789")];
+    let err = ensure_reviewed("8d41e07", "8d41e07", &now, &now, false)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("2 build(s)"), "{err}");
-    ensure_reviewed("8d41e07", "8d41e07", 2, true).unwrap();
+    assert!(err.contains("2 builds executam"), "{err}");
+    let one = [build("linear", "a1b2c3d4")];
+    let err = ensure_reviewed("8d41e07", "8d41e07", &one, &one, false)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("1 build executa codigo"), "{err}");
+    ensure_reviewed("8d41e07", "8d41e07", &now, &now, true).unwrap();
+}
+
+#[test]
+fn a_build_that_moved_since_the_review_is_refused_naming_it() {
+    let shown = [build("linear", "a1b2c3d4e5f6")];
+    let now = [build("linear", "9f8e7d6c5b4a")];
+    let err = ensure_reviewed("8d41e07", "8d41e07", &now, &shown, true)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("o build linear mudou"), "{err}");
+    assert!(err.contains("a1b2c3d -> 9f8e7d6"), "{err}");
+}
+
+#[test]
+fn a_build_the_review_never_showed_is_refused_naming_it() {
+    let now = [build("novo", "a1b2c3d4")];
+    let err = ensure_reviewed("8d41e07", "8d41e07", &now, &[], true)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("o build novo nao estava na revisao"), "{err}");
+}
+
+#[test]
+fn fewer_builds_than_reviewed_is_fine() {
+    let shown = [build("linear", "a1b2c3d4"), build("docs", "0123456789")];
+    let now = [build("linear", "a1b2c3d4")];
+    ensure_reviewed("8d41e07", "8d41e07", &now, &shown, true).unwrap();
 }
 
 #[test]
 fn a_short_commit_is_shown_whole() {
-    let err = ensure_reviewed("abc", "def", 0, true)
+    let err = ensure_reviewed("abc", "def", &[], &[], true)
         .unwrap_err()
         .to_string();
     assert!(err.contains("def -> abc"), "{err}");
