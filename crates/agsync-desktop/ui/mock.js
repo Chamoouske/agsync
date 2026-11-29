@@ -3,8 +3,10 @@
  *
  * `?estado=` picks what the screens show, like the prototype's Normal/Vazio/Carregando/Erro
  * buttons: `normal` (the default), `vazio` (nothing to change), `lento` (each answer takes
- * five seconds), `erro` (every read fails), `erro-uma-vez` (the first two reads fail) and
- * `falha` (the first apply fails on one item; the next one works).
+ * five seconds), `erro` (every read fails), `erro-uma-vez` (the first read fails) and
+ * `falha` (the first apply fails on one item, and the plan then shows it pending at the commit
+ * already applied, as after a real partial apply; the next apply works) and `build-mudou`
+ * (the apply refuses: a build moved since the review).
  */
 const scenario = new URLSearchParams(globalThis.location?.search).get("estado") ?? "normal";
 
@@ -46,13 +48,15 @@ const status = {
       origin: "imports.mcps git@github.com:exemplo/time.git@main",
     },
   ],
-  warnings: ["codex: plugin linear já existe instalado à mão"],
+  warnings: ["plugin linear (git@github.com:exemplo/time.git) tambem esta em mcps para claude; pode duplicar no agente"],
   skipped: ["antigravity: agy não encontrado no PATH"],
 };
 
 /** Items already written by an apply of this page, so a new plan no longer lists them. */
 const done = new Set();
 let failedOnce = false;
+/** An apply that ended with failures: the core records the commit as applied anyway. */
+let partial = false;
 let reads = 0;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -69,6 +73,9 @@ function planFor(adopt) {
   if (done.has("claude/mcp/linear")) {
     plan.builds = [];
   }
+  if (partial) {
+    plan.applied = plan.remote;
+  }
   if (scenario === "vazio") {
     plan.agents.forEach((a) => (a.changes = []));
     plan.builds = [];
@@ -82,7 +89,7 @@ async function read(args) {
   if (scenario === "lento") {
     await sleep(5000);
   }
-  if (scenario === "erro" || (scenario === "erro-uma-vez" && reads <= 2)) {
+  if (scenario === "erro" || (scenario === "erro-uma-vez" && reads <= 1)) {
     throw new Error("git ls-remote git@github.com:exemplo/agsync-config.git: Permission denied (publickey).");
   }
   return planFor(Boolean(args?.adopt));
@@ -96,8 +103,17 @@ async function apply(args, onEvent) {
     throw new Error(`o repo mudou desde a revisao (${args.reviewed.slice(0, 7)} -> ${remote.slice(0, 7)}): nada foi aplicado; revise de novo`);
   }
   const plan = planFor(Boolean(args.adopt));
+  for (const build of plan.builds) {
+    const seen = (args.reviewedBuilds ?? []).find((r) => r.name === build.name);
+    if (scenario === "build-mudou" || (seen && seen.sha !== build.sha)) {
+      throw new Error(`o build ${build.name} mudou desde a revisao (${build.sha.slice(0, 7)} -> 9f8e7d6): nada foi aplicado; revise de novo`);
+    }
+    if (!seen) {
+      throw new Error(`o build ${build.name} nao estava na revisao: nada foi aplicado; revise de novo`);
+    }
+  }
   if (plan.builds.length > 0 && !args.thirdParty) {
-    throw new Error(`${plan.builds.length} build(s) executam codigo de terceiros e nao foram confirmados: nada foi aplicado`);
+    throw new Error("1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado");
   }
   const events = [];
   const emit = async (event) => {
@@ -127,6 +143,7 @@ async function apply(args, onEvent) {
       await emit({ event: "written", agent: agent.agent, kind: change.kind, name: change.name, action: change.action });
     }
   }
+  partial = failures > 0;
   if (failures === 0) {
     await emit({ event: "cleaned", count: 2 });
   }

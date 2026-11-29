@@ -144,5 +144,14 @@ window.addEventListener("hashchange", () => {
   render(true);
   announceScreen();
 });
+// A screen that reads the status itself (Revisão e aplicação) tells the title bar what it
+// found, so the two never disagree.
+window.addEventListener("agsync:status", (event) => {
+  status = event.detail;
+  renderTitle();
+});
 render(true);
-load();
+// That screen's own read is the first one: no need to read the same thing twice.
+if (screenFor(location.hash, all).id !== "revisao") {
+  load();
+}

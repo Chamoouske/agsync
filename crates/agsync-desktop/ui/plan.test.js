@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, op, shortSha, splitSkipped, summarize } from "./plan.js";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 const change = (action, name = "x") => ({ kind: "mcp", name, action, detail: null, origin: null });
 const plan = (agents, builds = []) => ({ agents, builds, warnings: [], skipped: [], profiles: [], repo: "r", git_ref: "main", applied: null, remote: "8d41e07a" });
@@ -53,7 +53,37 @@ test("failures carry the real output", () => {
   const row = describe({ event: "item_failed", agent: "codex", kind: "plugin", name: "linear", error: "codex plugin: exit 1" });
   assert.equal(row.state, "fail");
   assert.equal(row.output, "codex plugin: exit 1");
-  assert.equal(describe({ event: "written", agent: "claude", kind: "mcp", name: "github", action: "add" }).note, "aplicado (adicionado)");
+  assert.equal(describe({ event: "written", agent: "claude", kind: "mcp", name: "github", action: "add" }).note, "adicionado");
+});
+
+test("the note does not repeat what the pill says", () => {
+  assert.equal(describe({ event: "item_failed", agent: "codex", kind: "plugin", name: "linear", error: "x" }).note, undefined);
+  assert.equal(describe({ event: "state_save_failed", error: "x" }).note, undefined);
+});
+
+test("the cleanup line agrees in number", () => {
+  assert.equal(describe({ event: "cleaned", count: 1 }).title, "Limpeza: 1 pasta sem uso removida");
+  assert.equal(describe({ event: "cleaned", count: 2 }).title, "Limpeza: 2 pastas sem uso removidas");
+  assert.equal(plural(0, "build", "builds"), "0 builds");
+});
+
+test("what failed comes first, and the start of a build is not a result", () => {
+  const { failed, rest } = splitRows([
+    { event: "build_started", name: "linear", sha: "a1b2c3d" },
+    { event: "written", agent: "claude", kind: "mcp", name: "github", action: "add" },
+    { event: "item_failed", agent: "claude", kind: "skill", name: "review", error: "x" },
+    { event: "written", agent: "claude", kind: "skill", name: "commit", action: "add" },
+  ]);
+  assert.deepEqual(failed.map((r) => r.title), ["claude · skill review"]);
+  assert.deepEqual(rest.map((r) => r.title), ["claude · mcp github", "claude · skill commit"]);
+});
+
+test("the same commit with changes left is pending, not an arrow", () => {
+  const some = [{ agent: "claude", changes: [change("add")] }];
+  assert.equal(isPending({ ...plan(some), applied: "8d41e07a" }), true);
+  assert.equal(isPending({ ...plan(some), applied: "3f2a9c1" }), false);
+  assert.equal(isPending({ ...plan(some), applied: null }), false);
+  assert.equal(isPending({ ...plan([{ agent: "claude", changes: [change("conflict")] }]), applied: "8d41e07a" }), false);
 });
 
 test("the summary counts what was written, skipped and failed", () => {

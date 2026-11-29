@@ -5,7 +5,7 @@
  */
 import { banner, button, el, pill } from "./dom.js";
 import { invoke } from "./ipc.js";
-import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, op, shortSha, splitSkipped, summarize } from "./plan.js";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 /**
  * idle → loading → ready | empty | error; ready → applying → result | error.
@@ -68,6 +68,7 @@ async function refresh() {
     }
     view.plan = plan;
     view.state = isEmpty(plan) ? "empty" : "ready";
+    shareStatus({ state: "ok", view: plan });
   } catch (error) {
     if (mine !== reads) {
       return;
@@ -75,8 +76,38 @@ async function refresh() {
     view.error = message(error);
     view.errorTitle = "Não consegui ler o plano";
     view.state = "error";
+    shareStatus({ state: "error", error: view.error });
   }
   draw();
+}
+
+/** Tries again, and keeps the keyboard where the user was: on the new plan, or the new error. */
+function retry() {
+  view.refocus = "plan";
+  refresh();
+}
+
+/** The shell shows the same status in the title bar: tell it what this read found. */
+function shareStatus(status) {
+  window.dispatchEvent(new CustomEvent("agsync:status", { detail: status }));
+}
+
+/** What a focus request points to, once the state it was for is drawn. */
+function focusTarget(request) {
+  switch (request) {
+    case "adopt":
+      return "#adopt-box";
+    case "apply":
+      return "#apply-title";
+    case "result":
+      return view.result?.failures > 0 ? "#retry-btn" : "#result-title";
+    case "error":
+      return "#retry-btn";
+    case "plan":
+      return { ready: "#plan-head", empty: "#empty-title", error: "#retry-btn" }[view.state] ?? "";
+    default:
+      return "";
+  }
 }
 
 function draw() {
@@ -87,7 +118,7 @@ function draw() {
     view.refocus = "";
   }
   root.replaceChildren(...content());
-  const target = { adopt: "#adopt-box", result: "#result-title", error: "#error-title", apply: "#apply-title" }[focus];
+  const target = focusTarget(focus);
   const node = target ? root.querySelector(target) : null;
   if (node) {
     node.focus();
@@ -127,12 +158,10 @@ function loadingView() {
 }
 
 function errorView() {
-  const retry = button("Tentar de novo", "btn", false, refresh);
-  const box = banner("bad", view.errorTitle, view.error, retry);
+  const again = button("Tentar de novo", "btn", false, retry);
+  again.id = "retry-btn";
+  const box = banner("bad", view.errorTitle, view.error, again);
   box.setAttribute("role", "alert");
-  const title = box.querySelector(".t");
-  title.id = "error-title";
-  title.tabIndex = -1;
   return el("div", { className: "stack" }, box,
     el("p", { className: "muted" }, "Próximo passo: confira a rede e o acesso ao repo e tente de novo. Se continuar, rode ", el("code", {}, "agsync diff"), " no terminal para ver a saída completa."));
 }
@@ -140,7 +169,7 @@ function errorView() {
 function emptyView(plan) {
   return [
     el("div", { className: "empty" },
-      el("h2", { textContent: "Nada a mudar" }),
+      el("h2", { id: "empty-title", tabIndex: -1, textContent: "Nada a mudar" }),
       el("p", { textContent: `Esta máquina já está como o repo manda (commit ${shortSha(plan.remote)}).` }),
       el("a", { className: "btn", href: "#painel", textContent: "Voltar ao painel" })),
     ...notes(plan),
@@ -178,11 +207,15 @@ function planHeader(plan) {
       return el("span", {}, el("b", { className: `op ${kind}`, attrs: { "aria-hidden": "true" } }, sign), ` ${word}`);
     }));
   const apply = button(n > 0 ? `Aplicar ${changes(n)}` : "Aplicar", "btn pri", false, () => openDialog());
+  const pending = isPending(plan);
+  const line = pending
+    ? [el("span", { className: "muted" }, "Pendente em"), commit(plan.remote), el("b", {}, `· ${changes(n)}`)]
+    : [el("span", { className: "muted" }, "Plano"), commit(plan.applied), "→", commit(plan.remote), el("b", {}, `· ${changes(n)}`)];
   return el("div", { className: "panel" },
-    el("div", { className: "body plan" },
+    el("div", { id: "plan-head", className: "body plan", tabIndex: -1, attrs: { role: "group", "aria-label": pending ? "Plano: itens pendentes no commit já aplicado" : "Plano de aplicação" } },
       el("div", { className: "grow stack" },
-        el("div", { className: "row" }, el("span", { className: "muted" }, "Plano"), commit(plan.applied), "→", commit(plan.remote),
-          el("b", {}, `· ${changes(n)}`)),
+        el("div", { className: "row" }, ...line),
+        pending ? el("p", { className: "muted" }, "O commit já foi aplicado, mas ainda há itens pendentes: uma aplicação anterior terminou com falhas, ou algo foi mudado à mão.") : "",
         legend),
       apply));
 }
@@ -211,9 +244,9 @@ function conflictsBanner(plan) {
   const adopted = plan.agents.flatMap((a) => a.changes.filter((c) => c.action === "adopt").map((change) => ({ agent: a.agent, change })));
   const list = (manual.length > 0 ? manual : adopted).map(({ agent, change }) => `${agent} · ${change.kind} ${change.name}`);
   const title = view.adopt
-    ? `${adopted.length === 1 ? "1 instalação manual será adotada" : `${adopted.length} instalações manuais serão adotadas`}`
-    : `${manual.length === 1 ? "1 instalação manual de mesmo nome fica" : `${manual.length} instalações manuais de mesmo nome ficam`} como está${manual.length === 1 ? "" : "m"}`;
-  const box = el("input", { type: "checkbox", id: "adopt-box", checked: view.adopt });
+    ? (adopted.length === 1 ? "1 instalação manual será adotada" : `${adopted.length} instalações manuais serão adotadas`)
+    : (manual.length === 1 ? "1 instalação manual de mesmo nome fica como está" : `${manual.length} instalações manuais de mesmo nome ficam como estão`);
+  const box = el("input", { type: "checkbox", id: "adopt-box", checked: view.adopt, attrs: { "aria-describedby": "adopt-hint" } });
   box.addEventListener("change", () => {
     view.adopt = box.checked;
     view.refocus = "adopt";
@@ -223,15 +256,15 @@ function conflictsBanner(plan) {
     el("div", { className: "grow stack" },
       el("div", { className: "t", textContent: title }),
       el("p", { className: "mono", textContent: list.join(" · ") }),
-      el("label", { className: "check" }, box,
-        el("span", {}, "Adotar todas de uma vez ", el("span", { className: "muted" },
-          "(agsync apply --adopt): o agsync passa a gerenciar essas instalações e as versões manuais são substituídas, com backup antes. Não dá para escolher uma a uma.")))))];
+      el("label", { className: "check" }, box, el("span", {}, "Adotar todas de uma vez ", el("code", {}, "(agsync apply --adopt)"))),
+      el("p", { id: "adopt-hint", className: "muted" },
+        "O agsync passa a gerenciar essas instalações e as versões manuais são substituídas, com backup antes. Não dá para escolher uma a uma.")))];
 }
 
 function agentPanel(agent) {
   const n = agent.changes.filter((c) => c.action !== "conflict").length;
   return el("section", { className: "panel", attrs: { "aria-label": `Mudanças de ${agent.agent}` } },
-    el("header", {}, el("h2", { textContent: agent.agent }), pill("info", changes(n))),
+    el("header", {}, el("h2", { textContent: agent.agent }), n > 0 ? pill("info", changes(n)) : ""),
     el("ul", { className: "chgs" }, ...agent.changes.map(changeRow)));
 }
 
@@ -275,9 +308,19 @@ function openDialog() {
     dialog.close("apply");
     start(Boolean(consent?.checked));
   });
+  const why = el("p", { id: "consent-hint", className: "muted", textContent: "Marque a caixa acima para liberar o Aplicar." });
+  if (risky) {
+    go.setAttribute("aria-describedby", "consent-hint");
+  }
   const cancel = button("Cancelar", "btn", false, () => dialog.close("cancel"));
   consent?.addEventListener("change", () => {
     go.disabled = !consent.checked;
+    why.hidden = consent.checked;
+    if (consent.checked) {
+      go.removeAttribute("aria-describedby");
+    } else {
+      go.setAttribute("aria-describedby", "consent-hint");
+    }
   });
   const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "dlg-title", "aria-describedby": "dlg-text" } },
     el("h2", { id: "dlg-title", textContent: n > 0 ? `Aplicar ${changes(n)}?` : "Aplicar?" }),
@@ -291,6 +334,7 @@ function openDialog() {
           el("div", { className: "t", textContent: `${plan.builds.length === 1 ? "1 build executa" : `${plan.builds.length} builds executam`} código de terceiros` }),
           el("p", { className: "mono", textContent: plan.builds.map((b) => `${b.name}: ${b.commands.join(" && ")}`).join("\n") }),
           el("label", { className: "check" }, consent, el("span", {}, "Entendo que isto executa código de terceiros nesta máquina, em todos os builds deste apply.")))) : "",
+      risky ? why : "",
       el("p", { className: "muted" }, "Cancelar não muda nada.")),
     el("div", { className: "actions" }, cancel, go));
   dialog.addEventListener("close", () => dialog.remove());
@@ -304,7 +348,8 @@ async function start(thirdParty) {
   view.refocus = "apply";
   draw();
   try {
-    view.result = await invoke("apply", { adopt: view.adopt, reviewed: view.plan.remote, thirdParty }, (event) => addRow(describe(event)));
+    const reviewedBuilds = view.plan.builds.map((b) => ({ name: b.name, sha: b.sha }));
+    view.result = await invoke("apply", { adopt: view.adopt, reviewed: view.plan.remote, reviewedBuilds, thirdParty }, (event) => addRow(describe(event)));
     view.state = "result";
     view.refocus = "result";
   } catch (error) {
@@ -345,39 +390,46 @@ function resultRow(row) {
 function resultView(applied) {
   const sum = summarize(applied);
   const failed = applied.failures > 0;
-  const line = closing(sum);
+  const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+  const again = button("Tentar de novo", "btn pri", false, retry);
+  again.id = "retry-btn";
+  // What needs a decision sits in the red banner, where the eye lands, not after the list.
+  const actions = failed
+    ? el("div", { className: "actions" }, button("Abrir log", "btn", false, () => openLog(logNote)), again)
+    : "";
   const head = banner(failed ? "bad" : "ok",
-    failed ? `${applied.failures === 1 ? "1 item falhou" : `${applied.failures} itens falharam`}; os demais foram aplicados` : "Aplicado",
-    line);
-  head.setAttribute("role", failed ? "alert" : "status");
+    failed ? `${plural(applied.failures, "item falhou", "itens falharam")}; os demais foram aplicados` : "Aplicado",
+    closing(sum), actions);
+  if (failed) {
+    head.setAttribute("role", "alert");
+  }
   const title = head.querySelector(".t");
   title.id = "result-title";
   title.tabIndex = -1;
-  const rows = applied.events.filter((e) => e.event !== "build_started").map((e) => resultRow(describe(e)));
-  const logNote = el("p", { className: "muted", attrs: { role: "status" } });
-  const actions = el("div", { className: "row" },
-    failed ? button("Abrir log", "btn", false, async () => {
-      try {
-        await invoke("open_logs");
-        logNote.textContent = "Pasta de logs aberta no gerenciador de arquivos.";
-      } catch (error) {
-        logNote.textContent = `Não consegui abrir a pasta de logs: ${message(error)}`;
-      }
-    }) : "",
-    failed ? button("Tentar de novo", "btn pri", false, refresh) : "",
-    el("a", { className: "btn", href: "#painel", textContent: "Voltar ao painel" }));
+  const { failed: bad, rest } = splitRows(applied.events);
+  const list = (title, rows) => el("section", { className: "panel", attrs: { "aria-label": title } },
+    el("header", {}, el("h2", { textContent: title })),
+    el("ul", { className: "chgs" }, ...rows.map(resultRow)));
   const restart = applied.mcp_written || applied.hints.length > 0
     ? [banner("info", "Reinicie o agente para as mudanças de MCP valerem", applied.hints.join("\n"))]
     : [];
   return [
     head,
-    ...restart,
-    rows.length > 0 ? el("section", { className: "panel", attrs: { "aria-label": "Resultado por item" } },
-      el("header", {}, el("h2", { textContent: "Resultado por item" })),
-      el("ul", { className: "chgs" }, ...rows)) : "",
-    ...skippedPanel(applied.skipped),
-    failed ? el("p", { className: "muted" }, "Tentar de novo lê o plano outra vez: só o que falhou continua nele, e você confirma de novo.") : "",
-    actions,
     logNote,
+    failed ? el("p", { className: "muted" }, "Tentar de novo lê o plano outra vez: só o que falhou continua nele, e você confirma de novo.") : "",
+    ...(bad.length > 0 ? [list("Falhou", bad)] : []),
+    ...restart,
+    rest.length > 0 ? list(bad.length > 0 ? "O que foi aplicado" : "Resultado por item", rest) : "",
+    ...skippedPanel(applied.skipped),
+    el("div", { className: "row" }, el("a", { className: "btn", href: "#painel", textContent: "Voltar ao painel" })),
   ];
+}
+
+async function openLog(note) {
+  try {
+    await invoke("open_logs");
+    note.textContent = "Pasta de logs aberta no gerenciador de arquivos.";
+  } catch (error) {
+    note.textContent = `Não consegui abrir a pasta de logs: ${message(error)}`;
+  }
 }

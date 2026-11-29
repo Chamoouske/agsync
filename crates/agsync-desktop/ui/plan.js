@@ -86,6 +86,33 @@ export function splitSkipped(line) {
  */
 
 /**
+ * "1 pasta" / "3 pastas".
+ * @param {number} n
+ * @param {string} one
+ * @param {string} many
+ */
+export function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "1 mudança" / "3 mudanças". @param {number} n */
+export function changes(n) {
+  return plural(n, "mudança", "mudanças");
+}
+
+/**
+ * The commit of the plan is the one already applied, yet something is still pending: an
+ * apply ended with failures (the core records the commit anyway) or a tracked item was
+ * changed by hand. The arrow "x → x" would only confuse.
+ * @param {StatusView} plan
+ */
+export function isPending(plan) {
+  return plan.applied !== null && plan.applied === plan.remote && countChanges(plan) > 0;
+}
+
+/**
+ * One line of the result. The pill already says applied or failed, so the note adds only
+ * what the pill does not.
  * @param {ApplyEvent} event
  * @returns {Row}
  */
@@ -96,22 +123,32 @@ export function describe(event) {
     case "build_done":
       return { state: "ok", tag: "build", title: `Build do mcp ${event.name}`, note: "concluído" };
     case "build_failed":
-      return { state: "fail", title: `Build do mcp ${event.name}`, note: "falhou; o mcp foi pulado", output: event.error };
+      return { state: "fail", title: `Build do mcp ${event.name}`, note: "o mcp foi pulado", output: event.error };
     case "backup_failed":
-      return { state: "fail", title: `${event.agent}: backup`, note: "falhou; nada deste agente foi escrito", output: event.error };
+      return { state: "fail", title: `${event.agent}: backup`, note: "nada deste agente foi escrito", output: event.error };
     case "written":
-      return { state: "ok", title: `${event.agent} · ${event.kind} ${event.name}`, note: `aplicado (${op(event.action).done})` };
+      return { state: "ok", title: `${event.agent} · ${event.kind} ${event.name}`, note: op(event.action).done };
     case "item_failed":
-      return { state: "fail", title: `${event.agent} · ${event.kind} ${event.name}`, note: "falhou", output: event.error };
+      return { state: "fail", title: `${event.agent} · ${event.kind} ${event.name}`, output: event.error };
     case "state_save_failed":
-      return { state: "fail", title: "Gravar state.json", note: "falhou", output: event.error };
+      return { state: "fail", title: "Gravar state.json", output: event.error };
     case "cleaned":
-      return { state: "info", tag: "limpeza", title: `Limpeza: ${event.count} pasta(s) sem uso removida(s)` };
+      return { state: "info", tag: "limpeza", title: `Limpeza: ${plural(event.count, "pasta sem uso removida", "pastas sem uso removidas")}` };
     case "cleanup_failed":
-      return { state: "info", tag: "aviso", title: "Limpeza do cache", note: "falhou (não afeta o apply)", output: event.error };
+      return { state: "info", tag: "aviso", title: "Limpeza do cache", note: "não afeta o apply", output: event.error };
     default:
       return { state: "info", title: String(event.event) };
   }
+}
+
+/**
+ * Rows of a finished apply, what failed first (it is what needs a decision).
+ * @param {ApplyEvent[]} events
+ * @returns {{ failed: Row[], rest: Row[] }}
+ */
+export function splitRows(events) {
+  const rows = events.filter((e) => e.event !== "build_started").map(describe);
+  return { failed: rows.filter((r) => r.state === "fail"), rest: rows.filter((r) => r.state !== "fail") };
 }
 
 /**
@@ -126,16 +163,10 @@ export function summarize(applied) {
   };
 }
 
-/** "1 mudança" / "3 mudanças". @param {number} n */
-export function changes(n) {
-  return n === 1 ? "1 mudança" : `${n} mudanças`;
-}
-
 /**
  * The closing line: "5 aplicados · 1 pulado · 0 falhas".
  * @param {{ applied: number, skipped: number, failed: number }} sum
  */
 export function closing(sum) {
-  const part = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  return [part(sum.applied, "aplicado", "aplicados"), part(sum.skipped, "pulado", "pulados"), part(sum.failed, "falha", "falhas")].join(" · ");
+  return [plural(sum.applied, "aplicado", "aplicados"), plural(sum.skipped, "pulado", "pulados"), plural(sum.failed, "falha", "falhas")].join(" · ");
 }
