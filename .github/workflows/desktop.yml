@@ -1,0 +1,88 @@
+name: desktop
+
+on:
+  push:
+    branches: [stage, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/agsync-desktop
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether the pull request touches the desktop app
+        id: changes
+        working-directory: .
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] \
+            || git diff --name-only "origin/$BASE_REF...HEAD" \
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|\.github/workflows/desktop\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No desktop or agsync-core changes; skipping." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install the Tauri system dependencies
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+
+      - name: Install the stable Rust toolchain with rustfmt and clippy
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - name: Cache cargo registry and build output
+        if: steps.changes.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: crates/agsync-desktop
+
+      - name: Install Node.js
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/agsync-desktop/ui/package-lock.json
+
+      - name: Install the frontend dependencies
+        if: steps.changes.outputs.run == 'true'
+        run: npm ci --prefix ui
+
+      - name: Build the frontend
+        if: steps.changes.outputs.run == 'true'
+        run: npm run build --prefix ui
+
+      - name: Check formatting
+        if: steps.changes.outputs.run == 'true'
+        run: cargo fmt --check
+
+      - name: Run clippy with warnings as errors
+        if: steps.changes.outputs.run == 'true'
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run every test
+        if: steps.changes.outputs.run == 'true'
+        run: cargo test --all-targets --no-fail-fast

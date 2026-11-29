@@ -16,10 +16,10 @@ pub fn init(
     let dirs = Dirs::from_env()?;
     let url = match url {
         Some(url) => url,
-        None => agsync_core::prompt::ask("URL do repo de config")?,
+        None => crate::prompt::ask("URL do repo de config")?,
     };
     let profiles = if profiles.is_empty() {
-        split_profiles(&agsync_core::prompt::ask(
+        split_profiles(&crate::prompt::ask(
             "Perfis desta maquina (separados por virgula)",
         )?)
     } else {
@@ -45,14 +45,13 @@ pub fn init(
     print_schedule(&agsync_core::init::schedule());
 
     println!("[4/5] hook de shell");
-    let hooked =
-        agsync_core::shell::install(agsync_core::prompt::from_flag(yes)).unwrap_or_else(|e| {
-            eprintln!("hook de shell falhou: {e:#}");
-            false
-        });
+    let hooked = agsync_core::shell::install(crate::prompt::from_flag(yes)).unwrap_or_else(|e| {
+        eprintln!("hook de shell falhou: {e:#}");
+        false
+    });
 
     println!("[5/5] primeiro apply");
-    let apply = agsync_core::init::first_apply(&access, yes, silent);
+    let apply = agsync_core::init::first_apply(&access, &crate::prompt::Terminal, yes, silent);
     print_apply(&apply);
 
     let reachable = matches!(access, Access::Reachable { .. });
