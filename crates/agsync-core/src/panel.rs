@@ -134,7 +134,8 @@ pub fn load_with(dirs: &Dirs, agents: Vec<AgentView>) -> anyhow::Result<PanelVie
     let pending = Pending::load(&dirs.pending_file());
     let watch = Watch::load(&dirs.watch_file());
     let repo = RepoView {
-        repo: machine.repo,
+        // a URL with a token in it must not reach the screen
+        repo: crate::secret::mask_userinfo(&machine.repo),
         git_ref: machine.git_ref,
         profiles: machine.profiles,
         applied: state.commit.clone(),

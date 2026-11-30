@@ -61,7 +61,7 @@ pub struct BuildView {
 impl StatusView {
     pub fn of(report: &Report) -> StatusView {
         StatusView {
-            repo: report.machine.repo.clone(),
+            repo: crate::secret::mask_userinfo(&report.machine.repo),
             git_ref: report.machine.git_ref.clone(),
             profiles: report.machine.profiles.clone(),
             applied: report.state.commit.clone(),

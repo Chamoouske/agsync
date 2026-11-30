@@ -86,6 +86,36 @@ fn without_machine_toml_nothing_is_configured() {
 }
 
 #[test]
+fn a_token_in_the_repo_url_never_reaches_the_view() {
+    let tmp = TempDir::new("agsync-panel").unwrap();
+    let dirs = dirs(&tmp);
+    for (written, shown) in [
+        (
+            "https://usuario:ghp_segredo123@github.com/exemplo/config.git",
+            "https://***@github.com/exemplo/config.git",
+        ),
+        (
+            "https://ghp_segredo123@github.com/exemplo/config.git",
+            "https://***@github.com/exemplo/config.git",
+        ),
+        (
+            "ssh://git@github.com/exemplo/config.git",
+            "ssh://git@github.com/exemplo/config.git",
+        ),
+    ] {
+        std::fs::write(
+            dirs.machine_file(),
+            format!("repo = \"{written}\"\nref = \"main\"\n"),
+        )
+        .unwrap();
+        let view = load_with(&dirs, all_here()).unwrap();
+        assert_eq!(view.repo.as_ref().unwrap().repo, shown);
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains("segredo123"), "{json}");
+    }
+}
+
+#[test]
 fn the_repo_comes_from_machine_state_and_the_last_plan() {
     let tmp = TempDir::new("agsync-panel").unwrap();
     let dirs = dirs(&tmp);
