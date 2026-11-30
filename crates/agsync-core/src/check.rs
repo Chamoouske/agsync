@@ -42,6 +42,7 @@ fn check_in(dirs: &Dirs) -> anyhow::Result<Outcome> {
     checklog::write(dirs, &crate::update::refresh(dirs));
     match run(dirs) {
         Ok(text) => {
+            let text = crate::secret::redact(&text);
             checklog::write(dirs, &text);
             Ok(Outcome::Done(text))
         }

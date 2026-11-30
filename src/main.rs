@@ -188,7 +188,7 @@ fn main() {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),
         Err(e) => {
-            eprintln!("erro: {e:#}");
+            eprintln!("erro: {}", agsync_core::secret::redact(&format!("{e:#}")));
             std::process::exit(1);
         }
     }

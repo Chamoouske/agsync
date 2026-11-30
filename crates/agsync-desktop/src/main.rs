@@ -13,9 +13,10 @@ use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
 use tauri::ipc::Channel;
 
-/// Logs a command that failed and hands the message to the window as it is: the window shows
-/// the real output, the log keeps it.
+/// Logs a command that failed and hands the message to the window: the window shows the real
+/// output, with the secrets it may quote redacted by the core, as the log has them.
 fn failed(command: &str, message: String) -> String {
+    let message = agsync_core::secret::redact(&message);
     applog::error(&format!("{command}: {message}"));
     message
 }
@@ -51,7 +52,7 @@ async fn panel() -> Result<PanelView, String> {
             Ok(view)
         }
         Err(e) => {
-            let message = format!("{e:#}");
+            let message = agsync_core::secret::redact(&format!("{e:#}"));
             if last.as_deref() != Some(message.as_str()) {
                 applog::error(&format!("panel: {message}"));
                 *last = Some(message.clone());
