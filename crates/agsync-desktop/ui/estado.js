@@ -25,6 +25,11 @@ export function span(ms) {
   return plural(Math.floor(ms / DAY), "dia", "dias");
 }
 
+/** "Última verificação" with its value: "há 2 h", or "nunca" without a line in check.log. @param {string | null | undefined} iso @param {number} now */
+export function lastCheck(iso, now) {
+  return ago(iso, now) ?? "nunca";
+}
+
 /**
  * "há 2 h" for a UTC time, or "agora há pouco" under a minute (a clock a little ahead counts
  * as that too). `null` for no time.
@@ -137,20 +142,20 @@ export function counters(data) {
 }
 
 /**
- * Whether Revisar can be pressed, and if not, why. With nothing pending the reason is the
- * banner's own text.
+ * Whether Revisar can be pressed, and if not, why: the reason is shown beside the button and tied
+ * to it with `aria-describedby`, so it is not only a dimmed button.
  * @param {PanelView} data
  * @returns {{ enabled: boolean, label: string, reason: string }}
  */
 export function review(data) {
   if (invalid(data)) {
-    return { enabled: false, label: "Revisar", reason: "O agsync.yaml está inválido: nada pode ser aplicado até corrigir." };
+    return { enabled: false, label: "Revisar", reason: "agsync.yaml inválido" };
   }
   if (data.changes === 0 && data.repo && !data.repo.checked_at) {
-    return { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda: use Verificar agora." };
+    return { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda" };
   }
   if (data.changes === 0) {
-    return { enabled: false, label: "Revisar", reason: "Em dia. Nada a revisar." };
+    return { enabled: false, label: "Revisar", reason: "Nada a revisar" };
   }
   return { enabled: true, label: `Revisar ${changes(data.changes)}`, reason: "" };
 }

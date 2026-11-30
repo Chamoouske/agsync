@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, alerts, counters, describeCheck, itemStatus, nextCheck, review, situation, span, unchecked } from "./estado.js";
+import { ago, alerts, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, unchecked } from "./estado.js";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 
@@ -93,10 +93,10 @@ test("the counters lead to the review, and skipped leads nowhere yet", () => {
 test("Revisar is open with something pending and closed, saying why, without", () => {
   assert.deepEqual(review(panel({ changes: 5, pending: changesPending() })), { enabled: true, label: "Revisar 5 mudanças", reason: "" });
   assert.equal(review(panel({ changes: 1, pending: changesPending() })).label, "Revisar 1 mudança");
-  assert.deepEqual(review(panel()), { enabled: false, label: "Revisar", reason: "Em dia. Nada a revisar." });
+  assert.deepEqual(review(panel()), { enabled: false, label: "Revisar", reason: "Nada a revisar" });
   const bad = panel({ pending: { commit: "x", checked_at: "x", sources: [], kind: "invalid", line: null, reason: "x" } });
   assert.equal(review(bad).enabled, false);
-  assert.match(review(bad).reason, /inválido/);
+  assert.equal(review(bad).reason, "agsync.yaml inválido");
 });
 
 test("third-party builds and manual installs are the alerts", () => {
@@ -125,7 +125,13 @@ test("a machine no check has ever read is not up to date, it is unknown", () => 
   const data = panel();
   data.repo.checked_at = null;
   assert.equal(unchecked(data), true);
-  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda: use Verificar agora." });
+  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda" });
   assert.equal(unchecked(panel()), false);
   assert.equal(unchecked({ ...data, changes: 2 }), false, "com pendência, o banner de pendência vale");
+});
+
+test("the last check reads 'há 2 h', or 'nunca' when check.log has no line", () => {
+  assert.equal(lastCheck("2026-11-30T09:55:00Z", NOW), "há 2 h");
+  assert.equal(lastCheck(null, NOW), "nunca");
+  assert.equal(lastCheck(undefined, NOW), "nunca");
 });

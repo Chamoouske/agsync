@@ -8,7 +8,7 @@
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
-import { alerts, ago, clock, counters, describeCheck, invalid, itemStatus, nextCheck, remoteCommit, review, situation, stamp, unchecked } from "./estado.js";
+import { alerts, clock, counters, describeCheck, invalid, itemStatus, lastCheck, nextCheck, remoteCommit, review, situation, stamp, unchecked } from "./estado.js";
 import { invoke } from "./ipc.js";
 import { plural, shortSha } from "./plan.js";
 
@@ -105,6 +105,10 @@ async function refresh({ silent = false } = {}) {
     if (mine !== reads) {
       return;
     }
+    // Only a new error appears: the same one, minute after minute, is not drawn nor announced again.
+    if (view.state === "error" && view.error === message(error)) {
+      return;
+    }
     view.error = message(error);
     view.state = "error";
     view.key = "";
@@ -124,14 +128,19 @@ function shareStatus(data) {
 /** Redraws, and gives the keyboard back to the button it was on. */
 function draw() {
   const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
+  const scroller = root.parentElement;
+  const top = scroller?.scrollTop ?? 0;
   try {
     root.replaceChildren(...content());
   } catch (error) {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
   }
+  if (scroller) {
+    scroller.scrollTop = top;
+  }
   if (focused) {
-    root.querySelector(`#${focused}`)?.focus();
+    root.querySelector(`#${focused}`)?.focus({ preventScroll: true });
   }
 }
 
@@ -139,7 +148,7 @@ function draw() {
 function tick() {
   const now = Date.now();
   for (const node of root.querySelectorAll("[data-ago]")) {
-    node.textContent = ago(node.getAttribute("data-ago"), now) ?? "nunca verificado";
+    node.textContent = lastCheck(node.getAttribute("data-ago"), now);
   }
   const read = root.querySelector("#lido");
   if (read && view.readAt) {
@@ -185,16 +194,15 @@ function errorView() {
   const box = banner("bad", "Não consegui ler o estado desta máquina", view.error, el("div", { className: "actions" }, logButton(logNote), again));
   box.setAttribute("role", "alert");
   return el("div", { className: "stack" }, box, logNote,
-    el("p", { className: "muted" }, "Próximo passo: confira os arquivos de configuração do agsync (machine.toml e state.json) ou rode ", el("code", {}, "agsync status"), " no terminal para ver a saída completa."));
+    el("p", { className: "muted" }, "Próximo passo: corrija o que a mensagem aponta (ex.: agsync.yaml) e use Tentar de novo; se continuar, rode ", el("code", {}, "agsync doctor"), " no terminal."));
 }
 
 /** No machine.toml: nothing was set up here. */
 function emptyView() {
   return [
     el("div", { className: "empty" },
-      el("h2", { textContent: "Esta máquina ainda não está configurada" }),
-      el("p", {}, "Falta o machine.toml, que o primeiro uso cria. Próximo passo: rode ", el("code", {}, "agsync init <repo>"), " no terminal. A tela Primeiro uso fará isso por aqui."),
-      el("p", { className: "muted" }, "Enquanto isso, o app mostra aqui os agentes que encontrou.")),
+      el("h2", { textContent: "Esta máquina ainda não foi configurada." }),
+      el("p", {}, "Próximo passo: rode ", el("code", {}, "agsync init"), " no terminal (o assistente de Primeiro uso ainda não chegou).")),
     agentsPanel(view.data.agents),
   ];
 }
@@ -210,8 +218,8 @@ function toolbar(data) {
   reload.id = "btn-recarregar";
   const checkBtn = button(view.checking ? "Verificando…" : "Verificar agora", "btn", view.checking, check);
   checkBtn.id = "btn-verificar";
-  // The banner already says it in plain sight; this is for the screen reader and the tooltip.
-  const reason = el("span", { id: "motivo-revisar", className: "sr-only", textContent: r.enabled ? "" : r.reason });
+  // The reason is in plain sight, and tied to the button, so it is not only a dimmed button.
+  const reason = el("span", { id: "motivo-revisar", className: "muted", textContent: r.enabled ? "" : r.reason });
   const revisar = button(r.label, "btn pri", !r.enabled, () => {
     location.hash = "#revisao";
   });
@@ -230,7 +238,7 @@ function banners(data) {
   const out = [];
   const bad = invalid(data);
   const when = data.repo?.checked_at;
-  const checked = el("span", { className: "muted" }, "Verificado ", el("span", { attrs: { "data-ago": when ?? "" } }, ago(when, Date.now()) ?? "nunca verificado"));
+  const checked = el("span", { className: "muted" }, "Última verificação: ", el("span", { attrs: { "data-ago": when ?? "" }, title: stamp(when) ?? "" }, lastCheck(when, Date.now())));
   if (bad) {
     const box = banner("bad", `agsync.yaml inválido no commit ${shortSha(bad.commit)}`, bad.reason);
     box.setAttribute("role", "alert");
@@ -246,7 +254,9 @@ function banners(data) {
     }
     out.push(box);
   } else if (unchecked(data)) {
-    out.push(banner("info", "Nenhum check leu o repo ainda", "Use Verificar agora para ver o que há de novo no repo."));
+    const box = banner("info", "Nenhum check leu o repo ainda", "Use Verificar agora para ver o que há de novo no repo.");
+    box.querySelector(".grow").append(el("p", {}, checked));
+    out.push(box);
   } else {
     const box = banner("ok", "Em dia. Nada a revisar.");
     box.querySelector(".grow").append(el("p", {}, checked));
@@ -299,7 +309,7 @@ function repoPanel(data) {
       row("Perfis", repo.profiles.length > 0 ? repo.profiles.map((p) => pill("info", p)) : el("span", { className: "muted", textContent: "nenhum" })),
       row("Commit aplicado", repo.applied ? [el("span", { className: "mono", textContent: shortSha(repo.applied), title: repo.applied }), appliedAt ? el("span", { className: "muted", textContent: ` · ${appliedAt}` }) : ""] : el("span", { className: "muted", textContent: "nada aplicado ainda" })),
       row("Commit remoto", repo.remote ? [el("span", { className: "mono", textContent: shortSha(repo.remote), title: repo.remote }), el("span", { className: "muted", textContent: " · visto no último check" })] : el("span", { className: "muted", textContent: "nenhum check viu o repo ainda" })),
-      row("Último check", el("span", { attrs: { "data-ago": repo.checked_at ?? "" } }, ago(repo.checked_at, Date.now()) ?? "nunca verificado")),
+      row("Última verificação", el("span", { attrs: { "data-ago": repo.checked_at ?? "" }, title: stamp(repo.checked_at) ?? "" }, lastCheck(repo.checked_at, Date.now()))),
       row("Próximo check", el("span", { id: "proximo", textContent: next?.text ?? "—" }), el("span", { className: "muted", textContent: ` · a cada ${repo.check_interval_minutes} min` }))));
 }
 
@@ -352,5 +362,5 @@ async function check() {
   await refresh({ silent: true });
   draw();
   // The button was disabled while the check ran, so the keyboard left it: give it back.
-  root.querySelector("#btn-verificar")?.focus();
+  root.querySelector("#btn-verificar")?.focus({ preventScroll: true });
 }
