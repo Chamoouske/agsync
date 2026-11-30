@@ -232,7 +232,8 @@ function accessStep() {
     el("header", {}, el("h2", { id: "titulo-acesso", textContent: "Acesso ao repo", tabIndex: -1 })),
     el("div", { className: "body stack" }, el("p", { className: "step-lead", textContent: "Confere se esta máquina consegue ler o repo. O agsync nunca pede senha." }),
       ...body, ...saveNote(tested), el("div", { className: "actions" }, back, again, save),
-      tested && !sure ? el("p", { className: "muted", textContent: "O primeiro apply será pulado." }) : ""));
+      tested && !sure ? el("p", { className: "muted", textContent: "O primeiro apply será pulado." }) : "",
+      state.test === "failed" ? el("p", { className: "muted", textContent: "Seguir mesmo assim só vale depois de um teste que termine, mesmo com o repo inacessível: use Testar de novo." }) : ""));
 }
 
 /** The banner of a test that could not run at all (the command failed). */
