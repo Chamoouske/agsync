@@ -193,9 +193,10 @@ async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked
 #[tauri::command]
 async fn health() -> Result<Health, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        // Without the CLI next to the app (a dev build) the doctor still runs, for this binary.
-        let exe = cli().or_else(|_| agsync_core::paths::current_exe())?;
-        Ok(doctor::health_for(&exe))
+        // Without the CLI next to the app the doctor still runs, but leaves the schedule
+        // unchecked: the task is the CLI's, and the app is not what it should run.
+        let exe = cli().ok();
+        Ok(doctor::health_for(exe.as_deref()))
     })
     .await
     .map_err(|e| failed("health", e.to_string()))?

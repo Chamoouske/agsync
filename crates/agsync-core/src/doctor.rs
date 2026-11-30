@@ -122,7 +122,7 @@ pub fn doctor() -> anyhow::Result<bool> {
 /// Runs every check without printing.
 pub fn report() -> Report {
     match crate::paths::current_exe() {
-        Ok(exe) => report_for(&exe),
+        Ok(exe) => report_for(Some(&exe)),
         Err(e) => Report {
             error: Some(format!("{e:#}")),
             ..Report::default()
@@ -131,8 +131,9 @@ pub fn report() -> Report {
 }
 
 /// [`report`] when the check is registered for `exe`, not for the running binary: the app
-/// registers the CLI that sits next to it.
-pub fn report_for(exe: &std::path::Path) -> Report {
+/// registers the CLI that sits next to it. With no CLI to judge it against (`None`), the
+/// schedule is not checked here: judging it against the app would call the user's own task wrong.
+pub fn report_for(exe: Option<&std::path::Path>) -> Report {
     let mut report = Report::default();
     match run(&mut report, exe) {
         Ok(complete) => report.complete = complete,
@@ -158,7 +159,7 @@ fn print(report: &Report) {
     }
 }
 
-fn run(checks: &mut Report, exe: &std::path::Path) -> anyhow::Result<bool> {
+fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<bool> {
     if let Some(note) = crate::host::current().doctor_note() {
         checks.info(&note);
     }
@@ -190,8 +191,8 @@ pub struct Health {
     pub ran_at: String,
 }
 
-/// Runs the checks for the check registered for `exe`, with the texts redacted.
-pub fn health_for(exe: &std::path::Path) -> Health {
+/// Runs the checks for the check registered for `exe` (see [`report_for`]), with the texts redacted.
+pub fn health_for(exe: Option<&std::path::Path>) -> Health {
     let report = report_for(exe).redacted();
     Health {
         report,
@@ -208,10 +209,16 @@ pub struct Reinstalled {
 
 /// Registers the check of `exe` again and runs the doctor, so the screen shows the result.
 pub fn reinstall_schedule(exe: &std::path::Path) -> Reinstalled {
-    let scheduling = crate::init::schedule_exe(exe);
+    // The reason is a command's output, and a window shows it.
+    let scheduling = match crate::init::schedule_exe(exe) {
+        crate::init::Scheduling::Failed { reason } => crate::init::Scheduling::Failed {
+            reason: crate::secret::redact(&reason),
+        },
+        done => done,
+    };
     Reinstalled {
         scheduling,
-        health: health_for(exe),
+        health: health_for(Some(exe)),
     }
 }
 
@@ -315,7 +322,13 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
     }
 }
 
-fn check_schedule(checks: &mut Report, exe: &std::path::Path) {
+fn check_schedule(checks: &mut Report, exe: Option<&std::path::Path>) {
+    let Some(exe) = exe else {
+        checks.info(
+            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal",
+        );
+        return;
+    };
     // Missing or registered for another agsync: registering it again is the fix.
     match schedule::for_this_machine().status(exe) {
         Ok(found @ Status::Current) => checks.ok(&schedule::describe(&found, exe)),

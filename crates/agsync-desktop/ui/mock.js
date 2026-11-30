@@ -356,13 +356,15 @@ async function checkNow() {
  * Saúde: `?saude=` picks what the doctor finds. `normal` has a missing schedule (the warning
  * with its fix) and a missing secret; `limpo` finds nothing wrong; `problema` has the schedule
  * pointing to another agsync; `parou` stops before the end; `erro` fails; `lento` takes 20 s;
- * `sem-agendador` makes "Reinstalar agendamento" fail. Reinstalling fixes the schedule.
+ * `sem-cli` has no agsync next to the app, so the schedule is not judged; `sem-agendador` makes "Reinstalar agendamento" fail. Reinstalling fixes the schedule.
  */
 const healthScenario = new URLSearchParams(globalThis.location?.search).get("saude") ?? "normal";
 let scheduleFixed = false;
 
 function healthChecks() {
-  const schedule = scheduleFixed || healthScenario === "limpo"
+  const schedule = healthScenario === "sem-cli"
+    ? { level: "info", text: "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal" }
+    : scheduleFixed || healthScenario === "limpo"
     ? { level: "ok", text: "agendamento ok: roda `/opt/agsync/agsync check`" }
     : healthScenario === "problema"
       ? { level: "problem", text: "agendamento aponta para outro binario (/old/agsync); rode `agsync schedule install` para usar /opt/agsync/agsync", fix: "schedule" }

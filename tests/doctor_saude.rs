@@ -36,7 +36,7 @@ fn the_schedule_check_offers_the_fix_until_the_cli_is_registered() {
     let other = env.root.path().join("elsewhere").join("agsync");
 
     // Nothing registered: a warning that can be fixed.
-    let report = doctor::report_for(&cli);
+    let report = doctor::report_for(Some(&cli));
     let found = fixable(&report);
     assert_eq!(found.len(), 1, "{report:?}");
     assert_eq!(found[0].fix, Some(Fix::Schedule));
@@ -44,11 +44,11 @@ fn the_schedule_check_offers_the_fix_until_the_cli_is_registered() {
 
     // Registered for the CLI: the check is ok and nothing is offered.
     assert!(matches!(init::schedule_exe(&cli), Scheduling::Scheduled(_)));
-    let report = doctor::report_for(&cli);
+    let report = doctor::report_for(Some(&cli));
     assert!(fixable(&report).is_empty(), "{report:?}");
 
     // Registered for another agsync: a problem that can be fixed, and reinstalling fixes it.
-    let wrong = doctor::report_for(&other);
+    let wrong = doctor::report_for(Some(&other));
     assert_eq!(fixable(&wrong).len(), 1, "{wrong:?}");
     let again = doctor::reinstall_schedule(&other);
     assert!(matches!(again.scheduling, Scheduling::Scheduled(_)));
@@ -61,10 +61,31 @@ fn the_schedule_check_offers_the_fix_until_the_cli_is_registered() {
     assert!(matches!(init::schedule_exe(&cli), Scheduling::Scheduled(_)));
 
     // Registered for another agsync: a problem that can be fixed.
-    let report = doctor::report_for(&other);
+    let report = doctor::report_for(Some(&other));
     let found = fixable(&report);
     assert_eq!(found.len(), 1, "{report:?}");
     assert_eq!(found[0].level, Level::Problem);
+
+    // No CLI next to the app: the schedule is not judged against the app, so nothing is wrong
+    // with it and nothing is offered, whatever is registered.
+    let unjudged = doctor::report_for(None);
+    assert!(fixable(&unjudged).is_empty(), "{unjudged:?}");
+    let schedule: Vec<_> = unjudged
+        .checks
+        .iter()
+        .filter(|c| c.text.contains("agendamento"))
+        .collect();
+    assert_eq!(schedule.len(), 1, "{unjudged:?}");
+    assert_eq!(schedule[0].level, Level::Info);
+    assert!(
+        schedule[0].text.contains("agsync doctor"),
+        "{}",
+        schedule[0].text
+    );
+    assert_eq!(
+        doctor::health_for(None).report.problems(),
+        unjudged.problems()
+    );
 
     // The JSON of a check carries `fix` only when there is one.
     let json = serde_json::to_value(&report).unwrap();
