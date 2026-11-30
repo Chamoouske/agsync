@@ -27,7 +27,7 @@ export function fixLabel(fix) {
 
 /**
  * The line over the list: how many problems, or that nothing is wrong. A doctor that stopped
- * early did not look at everything, so it never says "Tudo certo".
+ * early did not look at everything, so it never says "Nenhum problema".
  * @param {import("./ipc.js").DoctorReport} report
  * @returns {{ kind: "ok" | "warn" | "bad", text: string }}
  */
@@ -35,12 +35,12 @@ export function summary(report) {
   const problems = report.checks.filter((c) => c.level === "problem").length;
   const warns = report.checks.filter((c) => c.level === "warn").length;
   if (problems > 0) {
-    return { kind: "bad", text: `${plural(problems, "problema", "problemas")}${warns > 0 ? ` e ${plural(warns, "aviso", "avisos")}` : ""}` };
+    return { kind: "bad", text: `${plural(problems, "problema", "problemas")}${warns > 0 ? `, ${plural(warns, "aviso", "avisos")}` : ""}.` };
   }
   if (!report.complete) {
-    return { kind: "warn", text: "O diagnóstico parou antes do fim" };
+    return { kind: "warn", text: "O diagnóstico parou antes do fim." };
   }
-  return warns > 0 ? { kind: "warn", text: plural(warns, "aviso", "avisos") } : { kind: "ok", text: "Tudo certo" };
+  return warns > 0 ? { kind: "warn", text: `${plural(warns, "aviso", "avisos")}.` } : { kind: "ok", text: "Nenhum problema." };
 }
 
 /**
@@ -50,7 +50,7 @@ export function summary(report) {
  */
 export function reinstallSummary(scheduling) {
   if (scheduling.status === "scheduled") {
-    return { ok: true, title: `Agendamento reinstalado: o check roda a cada ${scheduling.minutes} min.`, detail: "" };
+    return { ok: true, title: `Agendamento reinstalado. Diagnóstico atualizado.`, detail: "" };
   }
   return { ok: false, title: "Não foi possível reinstalar o agendamento. Rode agsync schedule install no terminal.", detail: scheduling.reason };
 }

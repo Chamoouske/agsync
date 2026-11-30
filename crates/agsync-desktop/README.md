@@ -40,7 +40,7 @@ No modo navegador, `?estado=vazio#init` abre o assistente. O texto da URL escolh
 
 ## Saúde e segredos
 
-A tela mostra o `agsync doctor`: uma linha por verificação, com o nível (ok, info, aviso, problema), o texto do CLI, o resumo no alto ("Tudo certo", "N avisos", "N problemas") e há quanto tempo rodou. O diagnóstico usa a rede (repo, git), por isso só roda no botão **Rodar diagnóstico**; antes disso a tela diz que ele ainda não rodou, e o resultado fica ao trocar de tela. Os textos passam pela redação central de segredos antes de chegar à janela.
+A tela mostra o `agsync doctor`: uma linha por verificação, com o nível (ok, info, aviso, problema), o texto do CLI, o resumo no alto ("Nenhum problema.", "N problemas, M avisos.", com o zero omitido), "Rodado há N min" e o "há N min" de cada linha. Textos confirmados pelo UX (PER-50-03). O diagnóstico usa a rede (repo, git), por isso só roda no botão **Rodar diagnóstico**; antes disso a tela diz que ele ainda não rodou, e o resultado fica ao trocar de tela. Os textos passam pela redação central de segredos antes de chegar à janela.
 
 **Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
 

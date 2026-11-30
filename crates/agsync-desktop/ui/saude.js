@@ -66,10 +66,10 @@ async function run() {
 }
 
 /** Registers the schedule again, then shows what the doctor says now. */
-async function reinstall() {
+async function reinstall(row) {
   view.fixing = true;
   view.note = null;
-  draw("rodar");
+  draw(`linha-${row}`);
   try {
     const answer = await invoke("reinstall_schedule");
     view.health = answer.health;
@@ -78,7 +78,8 @@ async function reinstall() {
     view.note = reinstallSummary({ status: "failed", reason: message(error) });
   }
   view.fixing = false;
-  draw("rodar");
+  // The fix is gone from a line that got fixed: the keyboard goes to the line, not to the top.
+  draw(`corrigir-${row}`);
 }
 
 /** Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone). */
@@ -90,20 +91,20 @@ function draw(fallback = "") {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
   }
-  (root.querySelector(`#${focused || "sem-id"}`) ?? root.querySelector(`#${fallback || "sem-id"}`))?.focus({ preventScroll: true });
+  const target = [focused, fallback, fallback.replace("corrigir-", "linha-")].find((id) => id && root.querySelector(`#${id}`));
+  root.querySelector(`#${target}`)?.focus({ preventScroll: true });
 }
 
 /** The relative time moves with the clock; only it is rewritten. */
 function tick() {
-  const node = root.querySelector("[data-ago]");
-  if (node) {
+  for (const node of root.querySelectorAll("[data-ago]")) {
     node.textContent = ago(node.getAttribute("data-ago"), Date.now()) ?? "";
   }
 }
 
 function content() {
   const busy = view.state === "loading" || view.fixing;
-  const run_ = button(view.state === "idle" ? "Rodar diagnóstico" : "Rodar de novo", view.state === "idle" ? "btn pri" : "btn", busy, run);
+  const run_ = button("Rodar diagnóstico", view.state === "idle" ? "btn pri" : "btn", busy, run);
   run_.id = "rodar";
   const bar = el("div", { className: "actions" }, run_);
   switch (view.state) {
@@ -125,7 +126,7 @@ function idleView() {
 }
 
 function loadingView() {
-  const text = view.slow ? "Ainda rodando: o diagnóstico consulta o repo pela rede. Pode levar mais um pouco." : "Rodando o diagnóstico: agsync doctor";
+  const text = view.slow ? "Ainda rodando: o diagnóstico consulta o repo pela rede. Pode levar mais um pouco." : "Rodando o diagnóstico… (agsync doctor)";
   return el("div", { className: "banner info" },
     el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
     el("div", { className: "grow" }, el("div", { className: "t" }, text)));
@@ -136,7 +137,7 @@ function errorView() {
   const box = banner("bad", "Não consegui rodar o diagnóstico", view.error, el("div", { className: "actions" }, logButton(logNote)));
   box.setAttribute("role", "alert");
   return el("div", { className: "stack" }, box, logNote,
-    el("p", { className: "muted" }, "Próximo passo: use Rodar de novo; se continuar, rode ", el("code", {}, "agsync doctor"), " no terminal."));
+    el("p", { className: "muted" }, "Próximo passo: use Rodar diagnóstico de novo."));
 }
 
 /** @param {import("./ipc.js").Health} health */
@@ -145,6 +146,11 @@ function readyView({ report, ran_at }) {
   const box = banner(found.kind, found.text);
   box.setAttribute("role", "status");
   const parts = [box];
+  if (view.fixing) {
+    parts.push(el("div", { className: "banner info" },
+      el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
+      el("div", { className: "grow" }, el("div", { className: "t" }, "Reinstalando o agendamento…"))));
+  }
   if (report.error) {
     const stopped = banner("bad", "O diagnóstico parou com um erro", report.error);
     stopped.setAttribute("role", "alert");
@@ -155,21 +161,27 @@ function readyView({ report, ran_at }) {
     note.setAttribute("role", view.note.ok ? "status" : "alert");
     parts.push(note);
   }
-  const rows = report.checks.map((check, i) => row(check, i));
+  const rows = report.checks.map((check, i) => row(check, i, ran_at));
   parts.push(el("section", { className: "panel", attrs: { "aria-label": "Verificações" } },
     el("header", {}, el("h2", { textContent: "Verificações" }),
-      el("span", { className: "muted" }, "rodou ", el("span", { attrs: { "data-ago": ran_at }, textContent: ago(ran_at, Date.now()) ?? "" }))),
+      el("span", { className: "muted" }, "Rodado ", agoNode(ran_at))),
     el("div", { className: "body" }, rows.length > 0 ? el("ul", { className: "plain stack" }, ...rows) : el("p", { className: "muted", textContent: "O diagnóstico não achou nada para conferir." }))));
   return parts;
 }
 
-/** @param {{ level: string, text: string, fix?: string }} check */
-function row(check, i) {
+/** @param {{ level: string, text: string, fix?: string }} check @param {number} i @param {string} ranAt */
+function row(check, i, ranAt) {
   const level = levelOf(check.level);
   const label = fixLabel(check.fix);
-  const fix = label ? button(view.fixing ? "Reinstalando…" : label, "btn", view.fixing, reinstall) : "";
+  const fix = label ? button(label, "btn", view.fixing, () => reinstall(i)) : "";
   if (fix) {
     fix.id = `corrigir-${i}`;
   }
-  return el("li", { className: "row" }, pill(level.pill, level.label), el("span", { className: "mono grow", textContent: check.text }), fix);
+  return el("li", { className: "row", id: `linha-${i}`, tabIndex: -1 }, pill(level.pill, level.label),
+    el("span", { className: "mono grow", textContent: check.text }), el("span", { className: "muted" }, agoNode(ranAt)), fix);
+}
+
+/** "há 3 min", rewritten by the clock. */
+function agoNode(iso) {
+  return el("span", { attrs: { "data-ago": iso }, textContent: ago(iso, Date.now()) ?? "" });
 }
