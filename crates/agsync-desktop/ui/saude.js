@@ -9,7 +9,7 @@ import { logButton, reportFailure } from "./erro.js";
 import { fixLabel, fixOf, levelOf, reinstallSummary, summary } from "./diagnostico.js";
 import { ago } from "./estado.js";
 import { invoke } from "./ipc.js";
-import { define, mountSecrets } from "./saude-segredos.js";
+import { define, leaveSecrets, mountSecrets } from "./saude-segredos.js";
 
 /** How often "há 3 min" is rewritten while the screen is open. */
 const TICK_MS = 30_000;
@@ -44,10 +44,11 @@ export function mountHealth() {
   return el("div", { className: "stack" }, root, mountSecrets());
 }
 
-/** The user went to another screen: stop the clock. */
+/** The user went to another screen: stop the clock, and leave no secret value in the page. */
 export function leaveHealth() {
   clearInterval(timer);
   timer = 0;
+  leaveSecrets();
 }
 
 /** Runs the doctor. */

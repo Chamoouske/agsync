@@ -10,7 +10,7 @@
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { invoke } from "./ipc.js";
-import { REPLACE_TEXT, actionOf, needsConfirmation, nameError, replaceTitle, savedText, sourceOf, usedBy, valueError } from "./segredos.js";
+import { REPLACE_TEXT, actionOf, createForm, needsConfirmation, nameError, replaceTitle, savedText, sourceOf, usedBy, valueError } from "./segredos.js";
 
 const view = {
   /** loading → ready | error */
@@ -20,8 +20,6 @@ const view = {
   error: "",
 };
 
-/** The name the user already agreed to replace, so saving it does not ask again. */
-let confirmed = "";
 let saving = false;
 
 const tableRoot = el("div", { className: "stack" });
@@ -30,6 +28,7 @@ const valueInput = el("input", { id: "segredo-valor", type: "password", name: "s
 const nameSlot = el("p", { className: "alert-bad", id: "segredo-nome-erro", hidden: true, attrs: { role: "alert" } });
 const valueSlot = el("p", { className: "alert-bad", id: "segredo-valor-erro", hidden: true, attrs: { role: "alert" } });
 const saveButton = button("Gravar segredo", "btn pri", false, () => submit());
+const formState = createForm({ name: nameInput, value: valueInput, reset: clearMessages });
 const status = el("p", { className: "muted", attrs: { role: "status" } });
 const failure = el("div", { className: "stack" });
 
@@ -166,11 +165,11 @@ function clearMessages() {
  * @param {string} name
  * @param {{ replacing?: boolean }} [options]
  */
-export function define(name, { replacing = false } = {}) {
-  clearMessages();
-  nameInput.value = name;
-  confirmed = replacing ? name : "";
-  (replacing ? valueInput : nameInput).focus();
+export const define = formState.define;
+
+/** The user went to another screen: the value typed is not left in the page. */
+export function leaveSecrets() {
+  formState.leave();
 }
 
 /** The user chose "Trocar valor": ask before the value is overwritten. @param {string} name */
@@ -191,8 +190,8 @@ async function submit() {
     (errors.name ? nameInput : valueInput).focus();
     return;
   }
-  if (needsConfirmation(view.table?.rows ?? [], name, confirmed)) {
-    askBefore(name, () => { confirmed = name; submit(); });
+  if (needsConfirmation(view.table?.rows ?? [], name, formState.confirmed)) {
+    askBefore(name, () => { formState.agree(name); submit(); });
     return;
   }
   await save(name);
@@ -205,7 +204,7 @@ async function save(name) {
     await invoke("secret_set", { name, value: valueInput.value });
     // Gone from the field as soon as it is saved; the table is read again for the new origin.
     valueInput.value = "";
-    confirmed = "";
+    formState.agree("");
     status.textContent = savedText(name);
     await load();
     nameInput.focus();

@@ -65,4 +65,44 @@ export function replaceTitle(name) {
   return `Trocar o valor de ${name}?`;
 }
 
+/**
+ * What the form does with its two fields, which are anything with a `value` and a `focus()`, so
+ * it runs without a page. The rule it keeps: the Valor field never holds a value typed for another
+ * secret, and nothing is left in it when the user goes away.
+ * @param {{ name: Field, value: Field, reset: () => void }} parts `reset` clears the messages of the form
+ * @typedef {{ value: string, focus: () => void }} Field
+ */
+export function createForm({ name, value, reset }) {
+  /** The name the user already agreed to replace, so saving it does not ask again. */
+  let confirmed = "";
+  return {
+    /**
+     * Puts a name in the form with an empty value, and focuses "Nome" to define it, or "Valor"
+     * when the user already agreed to replace it.
+     * @param {string} secret
+     * @param {{ replacing?: boolean }} [options]
+     */
+    define(secret, { replacing = false } = {}) {
+      reset();
+      name.value = secret;
+      value.value = "";
+      confirmed = replacing ? secret : "";
+      (replacing ? value : name).focus();
+    },
+    /** The user left the screen: no value stays in the field. */
+    leave() {
+      value.value = "";
+      confirmed = "";
+    },
+    /** The name the user agreed to replace, or "". */
+    get confirmed() {
+      return confirmed;
+    },
+    /** The user agreed to replace `secret` (or, with "", to nothing). @param {string} secret */
+    agree(secret) {
+      confirmed = secret;
+    },
+  };
+}
+
 export const REPLACE_TEXT = "O valor atual em secrets.env será sobrescrito e não dá para recuperar.";
