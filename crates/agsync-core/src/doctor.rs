@@ -33,11 +33,22 @@ impl Level {
     }
 }
 
+/// What a screen can offer to fix a check, when the fix is one command of the app.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Fix {
+    /// The periodic check is not registered for this agsync: register it again.
+    Schedule,
+}
+
 /// One line of `agsync doctor`.
 #[derive(Serialize, Debug)]
 pub struct Check {
     pub level: Level,
     pub text: String,
+    /// Absent from the JSON when the check has no fix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<Fix>,
 }
 
 /// Every check in run order. `complete` is false when doctor stopped early, either on
@@ -58,7 +69,27 @@ impl Report {
 
     fn push(&mut self, level: Level, text: &str) {
         let text = text.to_string();
-        self.checks.push(Check { level, text });
+        self.checks.push(Check {
+            level,
+            text,
+            fix: None,
+        });
+    }
+
+    /// Marks the last check as fixable by `fix`.
+    fn fixable(&mut self, fix: Fix) {
+        if let Some(last) = self.checks.last_mut() {
+            last.fix = Some(fix);
+        }
+    }
+
+    /// The report with the secrets of its texts masked: what a window may show.
+    pub fn redacted(mut self) -> Report {
+        for check in &mut self.checks {
+            check.text = crate::secret::redact(&check.text);
+        }
+        self.error = self.error.map(|e| crate::secret::redact(&e));
+        self
     }
 
     fn ok(&mut self, text: &str) {
@@ -90,8 +121,20 @@ pub fn doctor() -> anyhow::Result<bool> {
 
 /// Runs every check without printing.
 pub fn report() -> Report {
+    match crate::paths::current_exe() {
+        Ok(exe) => report_for(&exe),
+        Err(e) => Report {
+            error: Some(format!("{e:#}")),
+            ..Report::default()
+        },
+    }
+}
+
+/// [`report`] when the check is registered for `exe`, not for the running binary: the app
+/// registers the CLI that sits next to it.
+pub fn report_for(exe: &std::path::Path) -> Report {
     let mut report = Report::default();
-    match run(&mut report) {
+    match run(&mut report, exe) {
         Ok(complete) => report.complete = complete,
         Err(e) => report.error = Some(format!("{e:#}")),
     }
@@ -115,7 +158,7 @@ fn print(report: &Report) {
     }
 }
 
-fn run(checks: &mut Report) -> anyhow::Result<bool> {
+fn run(checks: &mut Report, exe: &std::path::Path) -> anyhow::Result<bool> {
     if let Some(note) = crate::host::current().doctor_note() {
         checks.info(&note);
     }
@@ -125,7 +168,7 @@ fn run(checks: &mut Report) -> anyhow::Result<bool> {
     check_agents(checks);
     check_secrets_file(checks, &dirs);
     check_backups(checks, &dirs);
-    check_schedule(checks);
+    check_schedule(checks, exe);
     let machine = match Machine::load(&dirs.machine_file()) {
         Ok(machine) => machine,
         Err(e) => {
@@ -137,6 +180,39 @@ fn run(checks: &mut Report) -> anyhow::Result<bool> {
         check_items(checks, &manifest, &machine.profiles, &dirs)?;
     }
     Ok(true)
+}
+
+/// What the Saúde screen shows: the redacted report and when it ran.
+#[derive(Serialize, Debug)]
+pub struct Health {
+    pub report: Report,
+    /// `YYYY-MM-DDTHH:MM:SSZ`
+    pub ran_at: String,
+}
+
+/// Runs the checks for the check registered for `exe`, with the texts redacted.
+pub fn health_for(exe: &std::path::Path) -> Health {
+    let report = report_for(exe).redacted();
+    Health {
+        report,
+        ran_at: crate::checklog::utc_now(),
+    }
+}
+
+/// The answer of "Reinstalar agendamento": what registering did, and the doctor run after it.
+#[derive(Serialize, Debug)]
+pub struct Reinstalled {
+    pub scheduling: crate::init::Scheduling,
+    pub health: Health,
+}
+
+/// Registers the check of `exe` again and runs the doctor, so the screen shows the result.
+pub fn reinstall_schedule(exe: &std::path::Path) -> Reinstalled {
+    let scheduling = crate::init::schedule_exe(exe);
+    Reinstalled {
+        scheduling,
+        health: health_for(exe),
+    }
 }
 
 /// Extra hint for git errors: TLS/certificate or authentication.
@@ -239,15 +315,18 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
     }
 }
 
-fn check_schedule(checks: &mut Report) {
-    let exe = match crate::paths::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => return checks.problem(&format!("{e:#}")),
-    };
-    match schedule::for_this_machine().status(&exe) {
-        Ok(found @ Status::Current) => checks.ok(&schedule::describe(&found, &exe)),
-        Ok(found @ Status::Missing) => checks.warn(&schedule::describe(&found, &exe)),
-        Ok(found @ Status::Other(_)) => checks.problem(&schedule::describe(&found, &exe)),
+fn check_schedule(checks: &mut Report, exe: &std::path::Path) {
+    // Missing or registered for another agsync: registering it again is the fix.
+    match schedule::for_this_machine().status(exe) {
+        Ok(found @ Status::Current) => checks.ok(&schedule::describe(&found, exe)),
+        Ok(found @ Status::Missing) => {
+            checks.warn(&schedule::describe(&found, exe));
+            checks.fixable(Fix::Schedule);
+        }
+        Ok(found @ Status::Other(_)) => {
+            checks.problem(&schedule::describe(&found, exe));
+            checks.fixable(Fix::Schedule);
+        }
         Err(e) => checks.problem(&format!("agendamento: {e:#}")),
     }
 }

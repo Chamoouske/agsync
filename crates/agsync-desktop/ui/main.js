@@ -10,6 +10,7 @@ import { invoke } from "./ipc.js";
 import { leavePanel, mountPanel } from "./painel.js";
 import { mountFirstUse } from "./primeiro-uso.js";
 import { mountReview } from "./revisao.js";
+import { leaveHealth, mountHealth } from "./saude.js";
 import { devScreens, screenFor, screens, visibleScreens } from "./screens.js";
 
 const all = import.meta.env.DEV ? [...screens, ...devScreens] : screens;
@@ -127,10 +128,14 @@ function renderScreen(entering) {
   if (screen.id !== "painel") {
     leavePanel();
   }
+  if (screen.id !== "saude") {
+    leaveHealth();
+  }
   const body = screen.id === "padrao" ? visual()
     : screen.id === "revisao" ? [mountReview(entering)]
       : screen.id === "painel" ? [mountPanel(entering)]
         : screen.id === "init" ? [mountFirstUse()]
+          : screen.id === "saude" ? [mountHealth()]
           : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();

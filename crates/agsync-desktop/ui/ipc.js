@@ -122,6 +122,33 @@
  */
 
 /**
+ * What `init_schedule` and `reinstall_schedule` say of the periodic check, as `agsync_core::init::Scheduling` serializes it.
+ * @typedef {{ status: "scheduled", exe: string, minutes: number, notes: string[] } | { status: "failed", reason: string }} InitSchedule
+ */
+
+/**
+ * `Report` of `agsync_core::doctor`: one line per check. `fix` names what the app can do about it.
+ * @typedef {object} DoctorReport
+ * @property {{ level: "ok" | "info" | "warn" | "problem", text: string, fix?: "schedule" }[]} checks
+ * @property {boolean} complete false when the doctor stopped before the end
+ * @property {string | null} error
+ */
+
+/**
+ * The `health` command: the doctor with its texts redacted, and when it ran.
+ * @typedef {object} Health
+ * @property {DoctorReport} report
+ * @property {string} ran_at UTC time, `YYYY-MM-DDTHH:MM:SSZ`
+ */
+
+/**
+ * The `reinstall_schedule` command: what registering did, and the doctor run right after it.
+ * @typedef {object} Reinstalled
+ * @property {InitSchedule} scheduling
+ * @property {Health} health
+ */
+
+/**
  * Runs a Tauri command, or its mock when the page is open in a plain browser.
  *
  * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
@@ -175,6 +202,8 @@ const LABELS = {
   init_schedule: "O agendamento do check",
   init_shells: "A busca dos perfis de shell",
   init_hook: "A instalação do hook de shell",
+  health: "O diagnóstico",
+  reinstall_schedule: "A reinstalação do agendamento",
   open_logs: "A abertura do log",
 };
 

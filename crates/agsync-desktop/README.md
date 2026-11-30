@@ -38,6 +38,16 @@ Os testes de agendador e de hook rodam só em sandbox (HOME temporário, agendad
 
 No modo navegador, `?estado=vazio#init` abre o assistente. O texto da URL escolhe o resultado: `inacessivel`, `invalido`, `lento` (20 s), `erro` (o comando falha) e `falha-ao-salvar` valem para os passos 1 e 2; `sem-agendador`, `sem-shells` e `sem-hook` valem para os passos 3 e 4. Qualquer outra URL dá um repo válido e tudo certo.
 
+## Saúde e segredos
+
+A tela mostra o `agsync doctor`: uma linha por verificação, com o nível (ok, info, aviso, problema), o texto do CLI, o resumo no alto ("Tudo certo", "N avisos", "N problemas") e há quanto tempo rodou. O diagnóstico usa a rede (repo, git), por isso só roda no botão **Rodar diagnóstico**; antes disso a tela diz que ele ainda não rodou, e o resultado fica ao trocar de tela. Os textos passam pela redação central de segredos antes de chegar à janela.
+
+**Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
+
+Comandos IPC: `health` (roda o doctor e devolve o relatório com a hora) e `reinstall_schedule` (registra o check e devolve o resultado com um doctor novo). Os testes de agendamento rodam só em sandbox (agendador em arquivo, HOME temporário): ver `tests/doctor_saude.rs`.
+
+No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento ausente e um segredo ausente), `limpo`, `problema` (agendamento aponta para outro binário), `parou` (o doctor para antes do fim), `erro`, `lento` (20 s) e `sem-agendador` (reinstalar falha).
+
 ## Falhas inesperadas
 
 Falha que nenhuma tela esperava (exceção na tela, promessa sem tratamento, tela que não consegue ser desenhada) vai para o log e aparece como um banner vermelho no alto da tela, com a saída real, o próximo passo e os botões **Recarregar**, **Abrir log** e **Fechar** (Esc também fecha). O banner fica fixo no alto da área da tela, à vista mesmo com a tela rolada. A tela e a navegação continuam funcionando. Um banner só serve a uma sequência de falhas: a mesma falha repetida só muda a contagem (×3), e uma falha diferente só troca o texto. As falhas que as telas esperam (não ler o plano, um item que falhou) continuam sendo mostradas pela própria tela.
