@@ -114,6 +114,14 @@
  */
 
 /**
+ * What the test of the repo found, as `agsync_core::init::Probe` serializes it: whether the repo
+ * answers and, when it does, what its agsync.yaml is.
+ * @typedef {object} InitProbe
+ * @property {{ status: "reachable", commit: string } | { status: "unreachable", reason: string, hint: string | null }} access
+ * @property {{ status: "valid", profiles: string[], silent_update: boolean } | { status: "invalid", reason: string } | null} yaml
+ */
+
+/**
  * Runs a Tauri command, or its mock when the page is open in a plain browser.
  *
  * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
@@ -162,6 +170,8 @@ const LABELS = {
   status: "A leitura do plano",
   panel: "A leitura do estado",
   check_now: "A verificação",
+  init_test: "O teste do acesso ao repo",
+  init_save: "A gravação da configuração",
   open_logs: "A abertura do log",
 };
 

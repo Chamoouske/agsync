@@ -202,7 +202,8 @@ function emptyView() {
   return [
     el("div", { className: "empty" },
       el("h2", { textContent: "Esta máquina ainda não foi configurada." }),
-      el("p", {}, "Próximo passo: rode ", el("code", {}, "agsync init"), " no terminal (o assistente de Primeiro uso ainda não chegou).")),
+      el("p", {}, "Próximo passo: configure o repo em Primeiro uso, ou rode ", el("code", {}, "agsync init"), " no terminal."),
+      el("a", { className: "btn pri", href: "#init", textContent: "Ir para Primeiro uso" })),
     agentsPanel(view.data.agents),
   ];
 }
