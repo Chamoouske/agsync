@@ -28,6 +28,14 @@ O `apply` recusa, sem escrever nada, quando o repo mudou desde a revisão ou qua
 
 No modo navegador, `?estado=` escolhe o que a tela mostra, como os botões do protótipo: `normal` (padrão), `vazio`, `lento` (cada resposta leva 5 s), `erro`, `erro-uma-vez` (a primeira leitura falha) e `falha` (o primeiro apply falha em um item e o plano passa a mostrá-lo pendente no commit já aplicado; o seguinte funciona) e `build-mudou` (o apply recusa: um build mudou desde a revisão). Exemplo: http://localhost:5173/?estado=falha#revisao.
 
+## Primeiro uso
+
+A tela `Primeiro uso` é o assistente do `agsync init` e só aparece no menu enquanto a máquina não tem `machine.toml`; ao salvar, ela some e o app vai para o Painel. Sem `machine.toml`, o app abre nela. Esta etapa tem os passos 1 (repositório: URL, ref e perfis) e 2 (acesso ao repo); agendamento, hook de shell e primeiro apply ainda são feitos por `agsync init` no terminal.
+
+Comandos IPC: `init_test` (lê o repo com `git ls-remote` e o `agsync.yaml`; não grava nada) e `init_save` (grava o `machine.toml`; recusa quando ele já existe, sem sobrescrever). O agente nunca pede senha: o repo inacessível mostra a saída do git e a dica da credencial, com a URL já sem usuário e senha (`***`). A lógica pura fica em `ui/assistente.js`.
+
+No modo navegador, `?estado=vazio#init` abre o assistente. A URL escolhe o resultado do teste: com `inacessivel` o repo não responde, com `invalido` o `agsync.yaml` não valida, com `lento` o teste leva 20 s, com `erro` o comando falha e com `falha-ao-salvar` o salvamento falha. Qualquer outra URL dá um repo válido.
+
 ## Falhas inesperadas
 
 Falha que nenhuma tela esperava (exceção na tela, promessa sem tratamento, tela que não consegue ser desenhada) vai para o log e aparece como um banner vermelho no alto da tela, com a saída real, o próximo passo e os botões **Recarregar**, **Abrir log** e **Fechar** (Esc também fecha). O banner fica fixo no alto da área da tela, à vista mesmo com a tela rolada. A tela e a navegação continuam funcionando. Um banner só serve a uma sequência de falhas: a mesma falha repetida só muda a contagem (×3), e uma falha diferente só troca o texto. As falhas que as telas esperam (não ler o plano, um item que falhou) continuam sendo mostradas pela própria tela.

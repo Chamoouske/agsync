@@ -13,7 +13,10 @@
  * The panel has its own: `vazio` is a machine with no machine.toml, `em-dia` has nothing pending,
  * `invalido` has an agsync.yaml that does not validate, `nunca` has never applied nor checked,
  * `ocupado` answers that another agsync holds the lock when asked to check, and `inacessivel`
- * answers that the remote could not be reached. What it shows
+ * answers that the remote could not be reached. First use is the `vazio` one: the assistant tests
+ * the repo by what the url says (`inacessivel` in it: the repo cannot be reached; `invalido`: its
+ * agsync.yaml does not validate; `lento`: it takes 20 s; `erro`: the test itself fails;
+ * `falha-ao-salvar`: the save fails), and saving the machine makes the panel configured. What it shows
  * follows the plan of the review screen: after an apply there, the panel is up to date.
  */
 const scenario = new URLSearchParams(globalThis.location?.search).get("estado") ?? "normal";
@@ -209,7 +212,7 @@ async function panel() {
   if (scenario === "erro" || (scenario === "erro-uma-vez" && panelReads <= 1)) {
     throw new Error("ler machine.toml: expected an equals sign after a key (linha 2)");
   }
-  if (scenario === "vazio") {
+  if (scenario === "vazio" && !machineSaved) {
     return { configured: false, repo: null, agents, items: [], pending: null, changes: 0, manual: 0 };
   }
   const plan = planFor(false);
@@ -257,6 +260,43 @@ async function panel() {
   };
 }
 
+/** The assistant saved a machine.toml: the panel is no longer empty. */
+let machineSaved = false;
+
+/** The test of the repo of the first-use assistant, by what the url says. */
+async function initTest({ url }) {
+  if (/lento/.test(url)) {
+    await sleep(20_000);
+  }
+  if (/erro/.test(url)) {
+    throw new Error("sondar o repo: o app não conseguiu abrir o git");
+  }
+  await sleep(900);
+  if (/inacessivel/.test(url)) {
+    return {
+      access: {
+        status: "unreachable",
+        reason: `git ls-remote falhou: git@github.com: Permission denied (publickey).`,
+        hint: "erro de autenticacao: o agsync roda o git sem prompt de senha, entao a credencial precisa ja estar salva: use chave SSH carregada no ssh-agent; teste com `git ls-remote <url>`",
+      },
+      yaml: null,
+    };
+  }
+  const access = { status: "reachable", commit: remote };
+  if (/invalido/.test(url)) {
+    return { access, yaml: { status: "invalid", reason: "agsync.yaml linha 4: mcp 'context7': url e command juntos" } };
+  }
+  return { access, yaml: { status: "valid", profiles: status.profiles, silent_update: false } };
+}
+
+async function initSave({ url }) {
+  if (/falha-ao-salvar/.test(url)) {
+    throw new Error("gravar machine.toml: acesso negado");
+  }
+  await sleep(300);
+  machineSaved = true;
+}
+
 async function checkNow() {
   if (scenario === "lento") {
     await sleep(5000);
@@ -275,6 +315,8 @@ async function checkNow() {
 const commands = {
   status: read,
   panel,
+  init_test: initTest,
+  init_save: initSave,
   check_now: checkNow,
   apply,
   open_logs: async () => {

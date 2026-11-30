@@ -774,3 +774,95 @@ table.items th {
     gap: 2px;
   }
 }
+
+/* Primeiro uso */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.steps .n {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.steps .now {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.steps .now .n {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.steps .done .n {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.field label {
+  font-weight: 500;
+}
+
+.field p {
+  margin: 0;
+}
+
+input[type="text"] {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+input[type="text"]::placeholder {
+  color: var(--muted);
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+ul.chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip .x {
+  margin-left: 6px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chip .x:hover {
+  color: var(--bad);
+}

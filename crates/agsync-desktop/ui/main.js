@@ -8,8 +8,9 @@ import { banner, button, el, pill } from "./dom.js";
 import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { invoke } from "./ipc.js";
 import { leavePanel, mountPanel } from "./painel.js";
+import { mountFirstUse } from "./primeiro-uso.js";
 import { mountReview } from "./revisao.js";
-import { devScreens, screenFor, screens } from "./screens.js";
+import { devScreens, screenFor, screens, visibleScreens } from "./screens.js";
 
 const all = import.meta.env.DEV ? [...screens, ...devScreens] : screens;
 const nav = document.getElementById("nav");
@@ -17,6 +18,8 @@ const main = document.getElementById("main");
 const where = document.getElementById("where");
 
 let status = { state: "loading" };
+/** There is a machine.toml: `null` until a read says. "Primeiro uso" is in the menu only while it is `false`. */
+let configured = null;
 
 // Whatever nobody catches is logged and shown above the screen, never left as a blank page.
 mount(main);
@@ -104,10 +107,11 @@ function renderTitle() {
 }
 
 function renderScreen(entering) {
-  const screen = screenFor(location.hash, all);
+  const shown = visibleScreens(all, { configured });
+  const screen = screenFor(location.hash, shown);
   nav.replaceChildren();
   let group = "";
-  for (const s of all) {
+  for (const s of shown) {
     if (s.group !== group) {
       group = s.group;
       nav.append(el("div", { className: "grp", textContent: group }));
@@ -124,7 +128,8 @@ function renderScreen(entering) {
   const body = screen.id === "padrao" ? visual()
     : screen.id === "revisao" ? [mountReview(entering)]
       : screen.id === "painel" ? [mountPanel(entering)]
-        : [...statusBanner(), placeholder()];
+        : screen.id === "init" ? [mountFirstUse()]
+          : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
 }
@@ -175,13 +180,38 @@ window.addEventListener("hashchange", () => {
 window.addEventListener("agsync:status", (event) => {
   status = event.detail;
   renderTitle();
+  setConfigured({ ok: true, unconfigured: false }[status.state]);
 });
+
+/** Learns whether the machine has a machine.toml; the menu and the first screen follow it. @param {boolean | undefined} value */
+function setConfigured(value) {
+  if (value === undefined || value === configured) {
+    return;
+  }
+  configured = value;
+  render();
+}
+
+/** The first read of the machine: local files only, and the one the Painel makes anyway. */
+async function learnConfigured() {
+  try {
+    const panel = await invoke("panel");
+    if (!panel.configured && !location.hash) {
+      // Nothing was set up here: the first screen is the assistant, not an empty panel.
+      location.hash = "#init";
+    }
+    setConfigured(panel.configured);
+  } catch {
+    // The Painel shows its own error; the menu stays as it is.
+  }
+}
 render(true);
 // The first screen is up: boot.js can stand down.
 window.__agsyncBooted = true;
 // That screen's own read is the first one: no need to read the same thing twice.
 // The panel reads its own, local, and tells the title bar the same way.
-if (!["revisao", "painel"].includes(screenFor(location.hash, all).id)) {
+if (!["revisao", "painel", "init"].includes(screenFor(location.hash, visibleScreens(all, { configured })).id)) {
   load();
 }
+learnConfigured();
 
