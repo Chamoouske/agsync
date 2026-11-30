@@ -119,12 +119,14 @@ export function hookSummary(results) {
 }
 
 /**
- * What the last step offers: the review of the first apply, or the Painel when the repo was
- * not read (nothing to review).
- * @param {boolean} repoRead the test of step 2 read the repo with a valid agsync.yaml
+ * What the last step offers: the review of the first apply, or the Painel when there is nothing
+ * to review: the repo was not read, or its agsync.yaml does not validate.
+ * @param {"valid" | "invalid" | null} yaml what the test of step 2 found; `null`: the repo was not read
  */
-export function lastStep(repoRead) {
-  return repoRead
-    ? { text: "Revise o que será instalado e aplique.", review: true }
-    : { text: "Primeiro apply pulado: o repo não foi lido. Use Verificar agora no painel quando houver acesso.", review: false };
+export function lastStep(yaml) {
+  if (yaml === "valid") {
+    return { text: "Revise o que será instalado e aplique.", review: true };
+  }
+  const why = yaml === "invalid" ? "o agsync.yaml não valida. Corrija no repo e use Verificar agora no painel" : "o repo não foi lido. Use Verificar agora no painel quando houver acesso";
+  return { text: `Primeiro apply pulado: ${why}.`, review: false };
 }

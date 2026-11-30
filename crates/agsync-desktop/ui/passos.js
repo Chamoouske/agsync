@@ -156,8 +156,8 @@ export function laterSteps({ redraw, next, finish }) {
   }
 
   /** Step 5: the first apply is the Revisão screen's, never done here behind the user's back. */
-  function lastStepView(repoRead) {
-    const last = lastStep(repoRead);
+  function lastStepView(yaml) {
+    const last = lastStep(yaml);
     const actions = last.review
       ? [button("Revisar e aplicar", "btn pri", false, () => finish("#revisao")), button("Pular por agora", "btn", false, () => finish("#painel"))]
       : [button("Ir para o painel", "btn pri", false, () => finish("#painel"))];

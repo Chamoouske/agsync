@@ -90,8 +90,11 @@ test("each shell of the hook answer is one line, and a failure does not hide the
 });
 
 test("the last step reviews the first apply only when the repo was read", () => {
-  assert.equal(lastStep(true).review, true);
-  const skipped = lastStep(false);
-  assert.equal(skipped.review, false);
-  assert.match(skipped.text, /Verificar agora/);
+  assert.equal(lastStep("valid").review, true);
+  const unread = lastStep(null);
+  assert.equal(unread.review, false);
+  assert.match(unread.text, /o repo não foi lido/);
+  const invalid = lastStep("invalid");
+  assert.equal(invalid.review, false);
+  assert.match(invalid.text, /agsync.yaml não valida/);
 });

@@ -55,7 +55,7 @@ function currentStep() {
     case 2: return accessStep();
     case 3: return later.schedule();
     case 4: return later.hook();
-    default: return later.last(state.test === "done" && probeSummary(state.probe, form.profiles).yaml === "valid");
+    default: return later.last(state.test === "done" ? probeSummary(state.probe, form.profiles).yaml : null);
   }
 }
 
