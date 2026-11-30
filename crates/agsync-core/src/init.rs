@@ -48,6 +48,28 @@ pub enum Access {
     },
 }
 
+/// What `agsync.yaml` of the commit says, once the repo answers.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Yaml {
+    /// It validates: the profiles it declares, and whether it asks to apply without asking.
+    Valid {
+        profiles: Vec<String>,
+        silent_update: bool,
+    },
+    /// It is there and does not validate, or is missing: `reason` is the error, redacted.
+    Invalid { reason: String },
+}
+
+/// Step 2 as the app shows it: whether the repo answers and, when it does, what its
+/// `agsync.yaml` is. Nothing is written but the snapshot cache.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Probe {
+    pub access: Access,
+    /// `None` while the repo is unreachable.
+    pub yaml: Option<Yaml>,
+}
+
 /// Step 3: the periodic check.
 #[derive(Serialize, Debug)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -154,12 +176,84 @@ pub fn save(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
 pub fn check_access(machine: &Machine) -> Access {
     match git::resolve(&machine.repo, &machine.git_ref) {
         Ok(commit) => Access::Reachable { commit },
-        Err(e) => {
-            let reason = format!("{e:#}");
-            let hint = crate::doctor::hint(&reason);
-            Access::Unreachable { reason, hint }
-        }
+        Err(e) => unreachable(&e),
     }
+}
+
+/// The failure of a git call as step 2 reports it: the output redacted (it may quote the URL
+/// with its token) and the hint for the credential.
+fn unreachable(error: &anyhow::Error) -> Access {
+    let reason = format!("{error:#}");
+    let hint = crate::doctor::hint(&reason);
+    Access::Unreachable {
+        reason: crate::secret::redact(&reason),
+        hint,
+    }
+}
+
+/// Step 2 for the app: [`check_access`], then the files of that commit (kept in the snapshot
+/// cache of `dirs`, which the first apply uses) and their `agsync.yaml`. A repo that answers
+/// `ls-remote` but cannot be checked out is unreachable too.
+pub fn probe(dirs: &Dirs, machine: &Machine) -> Probe {
+    let commit = match check_access(machine) {
+        Access::Reachable { commit } => commit,
+        access => return Probe { access, yaml: None },
+    };
+    let snapshot = crate::git::Snapshot::cached(
+        &dirs.snapshot_cache(),
+        &machine.repo,
+        &machine.git_ref,
+        &commit,
+    );
+    let snapshot = match snapshot {
+        Ok(snapshot) => snapshot,
+        Err(e) => {
+            return Probe {
+                access: unreachable(&e),
+                yaml: None,
+            };
+        }
+    };
+    let read = crate::report::read_manifest(&snapshot);
+    let _ = snapshot.close();
+    let yaml = match read {
+        Ok(manifest) => Yaml::Valid {
+            profiles: manifest.profiles,
+            silent_update: manifest.silent_update,
+        },
+        Err(e) => Yaml::Invalid {
+            reason: crate::secret::redact(&format!("{e:#}")),
+        },
+    };
+    Probe {
+        access: Access::Reachable { commit },
+        yaml: Some(yaml),
+    }
+}
+
+/// Step 1 for the app: [`save`] on a machine that has no `machine.toml` yet. The CLI may run
+/// `init` again over an old one; the app only sets up a new machine, so it does not overwrite a
+/// configuration it did not read. The url and at least one profile are required.
+pub fn save_new(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
+    if dirs.machine_file().is_file() {
+        anyhow::bail!(
+            "esta maquina ja tem machine.toml; para configurar de novo, rode `agsync init` no terminal"
+        );
+    }
+    if options.url.trim().is_empty() {
+        anyhow::bail!("informe a URL do repo");
+    }
+    if options.profiles.is_empty() {
+        anyhow::bail!("informe ao menos um perfil");
+    }
+    if let Some(bad) = options
+        .profiles
+        .iter()
+        .find(|p| p.is_empty() || p.contains(|c: char| c.is_whitespace() || c == ','))
+    {
+        anyhow::bail!("perfil '{bad}' invalido: sem espacos nem virgulas");
+    }
+    save(dirs, options)
 }
 
 /// Step 3: registers the periodic check.

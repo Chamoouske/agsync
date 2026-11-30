@@ -6,7 +6,9 @@ use std::sync::Mutex;
 
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
 use agsync_core::check::{self, Outcome};
+use agsync_core::init::{self, Options, Probe};
 use agsync_core::lock::Lock;
+use agsync_core::machine::Machine;
 use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
@@ -60,6 +62,58 @@ async fn panel() -> Result<PanelView, String> {
             Err(message)
         }
     }
+}
+
+/// The ref the user typed: nothing (or only blanks) means the default one.
+fn wanted_ref(git_ref: Option<String>) -> Option<String> {
+    git_ref
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+}
+
+/// First use, step 2: does the repo answer, and what is its `agsync.yaml`? Uses the network and
+/// writes nothing of the machine's configuration (see `agsync_core::init::probe`).
+#[tauri::command]
+async fn init_test(
+    url: String,
+    git_ref: Option<String>,
+    profiles: Vec<String>,
+) -> Result<Probe, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = url.trim().to_string();
+        if url.is_empty() {
+            anyhow::bail!("informe a URL do repo");
+        }
+        let machine = Machine::new(url, wanted_ref(git_ref), profiles);
+        Ok(init::probe(&Dirs::from_env()?, &machine))
+    })
+    .await
+    .map_err(|e| failed("init_test", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("init_test", format!("{e:#}")))
+}
+
+/// First use, step 1 done: writes `machine.toml` of a machine that has none.
+#[tauri::command]
+async fn init_save(
+    url: String,
+    git_ref: Option<String>,
+    profiles: Vec<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let options = Options {
+            url: url.trim().to_string(),
+            git_ref: wanted_ref(git_ref),
+            profiles,
+            yes: false,
+            silent: false,
+        };
+        init::save_new(&Dirs::from_env()?, &options)?;
+        applog::info("primeiro uso: machine.toml gravado");
+        Ok(())
+    })
+    .await
+    .map_err(|e| failed("init_save", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("init_save", format!("{e:#}")))
 }
 
 /// `agsync check` now: reads the remote, records what it found and says whether it ran. It
@@ -191,6 +245,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             status,
             panel,
+            init_test,
+            init_save,
             check_now,
             apply,
             open_logs,
