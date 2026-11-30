@@ -905,3 +905,9 @@ label.check {
   color: var(--bad);
   font-weight: 500;
 }
+
+.saude .grow {
+  flex: 1 1 20rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
 use agsync_core::check::{self, Outcome};
+use agsync_core::doctor::{self, Health, Reinstalled};
 use agsync_core::init::{self, Options, Probe};
 use agsync_core::lock::Lock;
 use agsync_core::machine::Machine;
@@ -187,6 +188,35 @@ async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked
     .map_err(|e: anyhow::Error| failed("init_hook", format!("{e:#}")))
 }
 
+/// `agsync doctor` as data for the Saúde screen. The schedule is judged against the CLI next to
+/// the app, the one it registers. It reads the remote, so it uses the network.
+#[tauri::command]
+async fn health() -> Result<Health, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        // Without the CLI next to the app the doctor still runs, but leaves the schedule
+        // unchecked: the task is the CLI's, and the app is not what it should run.
+        let exe = cli().ok();
+        Ok(doctor::health_for(exe.as_deref()))
+    })
+    .await
+    .map_err(|e| failed("health", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("health", format!("{e:#}")))
+}
+
+/// "Reinstalar agendamento": registers the check of the CLI next to the app again and runs the
+/// doctor, so the screen shows what is left.
+#[tauri::command]
+async fn reinstall_schedule() -> Result<Reinstalled, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let done = doctor::reinstall_schedule(&cli()?);
+        applog::info("saúde: agendamento reinstalado");
+        Ok(done)
+    })
+    .await
+    .map_err(|e| failed("reinstall_schedule", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("reinstall_schedule", format!("{e:#}")))
+}
+
 /// `agsync check` now: reads the remote, records what it found and says whether it ran. It
 /// uses the network; another agsync holding the lock is answered, not waited for.
 #[tauri::command]
@@ -321,6 +351,8 @@ fn main() {
             init_schedule,
             init_shells,
             init_hook,
+            health,
+            reinstall_schedule,
             check_now,
             apply,
             open_logs,

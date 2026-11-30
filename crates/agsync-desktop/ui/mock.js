@@ -352,6 +352,57 @@ async function checkNow() {
   return { outcome: "done", text: scenario === "inacessivel" ? "remoto inacessivel, nada mudou: fatal: Could not read from remote repository." : `sem novidade em ${remote.slice(0, 7)}` };
 }
 
+/**
+ * Saúde: `?saude=` picks what the doctor finds. `normal` has a missing schedule (the warning
+ * with its fix) and a missing secret; `limpo` finds nothing wrong; `problema` has the schedule
+ * pointing to another agsync; `parou` stops before the end; `erro` fails; `lento` takes 20 s;
+ * `sem-cli` has no agsync next to the app, so the schedule is not judged; `sem-agendador` makes "Reinstalar agendamento" fail. Reinstalling fixes the schedule.
+ */
+const healthScenario = new URLSearchParams(globalThis.location?.search).get("saude") ?? "normal";
+let scheduleFixed = false;
+
+function healthChecks() {
+  const schedule = healthScenario === "sem-cli"
+    ? { level: "info", text: "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal" }
+    : scheduleFixed || healthScenario === "limpo"
+    ? { level: "ok", text: "agendamento ok: roda `/opt/agsync/agsync check`" }
+    : healthScenario === "problema"
+      ? { level: "problem", text: "agendamento aponta para outro binario (/old/agsync); rode `agsync schedule install` para usar /opt/agsync/agsync", fix: "schedule" }
+      : { level: "warn", text: "agendamento ausente; o `agsync hook` dispara o check quando o shell abre; rode `agsync schedule install`", fix: "schedule" };
+  const checks = [
+    { level: "ok", text: "git 2.45.1" },
+    { level: "info", text: "agentes: claude-code, codex detectados; gemini ausente" },
+    { level: "ok", text: "secrets.env acessivel so pelo usuario" },
+    { level: "ok", text: "backups em ~/.local/share/agsync/backups" },
+    schedule,
+    { level: "ok", text: "repo acessivel: git@github.com:exemplo/agsync-config.git (main)" },
+  ];
+  if (healthScenario === "normal") {
+    checks.push({ level: "problem", text: "segredo CONTEXT7_API_KEY ausente (usado por mcp context7)" });
+  }
+  return { checks, complete: healthScenario !== "parou", error: healthScenario === "parou" ? "ler machine.toml: arquivo ilegivel" : null };
+}
+
+async function health() {
+  if (healthScenario === "lento") {
+    await sleep(20_000);
+  }
+  if (healthScenario === "erro") {
+    throw new Error("o agsync ao lado do app nao respondeu");
+  }
+  await sleep(900);
+  return { report: healthChecks(), ran_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
+}
+
+async function reinstallSchedule() {
+  await sleep(900);
+  if (healthScenario === "sem-agendador") {
+    return { scheduling: { status: "failed", reason: "schtasks /Create: acesso negado" }, health: await health() };
+  }
+  scheduleFixed = true;
+  return { scheduling: { status: "scheduled", exe: "/opt/agsync/agsync", minutes: 15, notes: [] }, health: await health() };
+}
+
 const commands = {
   status: read,
   panel,
@@ -360,6 +411,8 @@ const commands = {
   init_schedule: initSchedule,
   init_shells: initShells,
   init_hook: initHook,
+  health,
+  reinstall_schedule: reinstallSchedule,
   check_now: checkNow,
   apply,
   open_logs: async () => {
