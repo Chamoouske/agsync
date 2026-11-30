@@ -9,6 +9,12 @@
  * (the apply refuses: a build moved since the review), `travado` (a read never answers: with
  * `&timeout=2000` the screen gives up after 2 s) and `excecao` (the apply answers something the
  * screen cannot draw: an exception outside the screens' own error handling).
+ *
+ * The panel has its own: `vazio` is a machine with no machine.toml, `em-dia` has nothing pending,
+ * `invalido` has an agsync.yaml that does not validate, `nunca` has never applied nor checked,
+ * `ocupado` answers that another agsync holds the lock when asked to check, and `inacessivel`
+ * answers that the remote could not be reached. What it shows
+ * follows the plan of the review screen: after an apply there, the panel is up to date.
  */
 const scenario = new URLSearchParams(globalThis.location?.search).get("estado") ?? "normal";
 
@@ -167,8 +173,109 @@ async function apply(args, onEvent) {
   };
 }
 
+let panelReads = 0;
+/** When the last check ran: twelve minutes ago, until the user checks. */
+let checkedAt = Date.now() - 12 * 60_000;
+/** When the last apply wrote state.json: a day ago, fixed, so two reads of the same state are equal. */
+const appliedAt = new Date(Date.now() - 26 * 3_600_000).toISOString().replace(/.d+Z$/, "Z");
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+
+const upToDate = [
+  { name: "filesystem", kind: "mcp", agents: ["claude", "codex", "opencode"], status: "up_to_date", reason: null },
+  { name: "grug-brain-code", kind: "skill", agents: ["claude", "codex", "opencode"], status: "up_to_date", reason: null },
+  { name: "filesystem", kind: "mcp", agents: ["hermes"], status: "skipped", reason: "hermes não encontrado no PATH" },
+  { name: "grug-brain-code", kind: "skill", agents: ["antigravity"], status: "skipped", reason: "agy não encontrado no PATH" },
+];
+
+const agents = [
+  { name: "claude", detected: true, reason: null },
+  { name: "codex", detected: true, reason: null },
+  { name: "opencode", detected: true, reason: null },
+  { name: "hermes", detected: false, reason: "hermes não encontrado no PATH" },
+  { name: "antigravity", detected: false, reason: "agy não encontrado no PATH" },
+];
+
+const asStatus = { add: "new", adopt: "new", update: "changed", overwrite: "changed", remove: "removed", forget: "removed", conflict: "manual" };
+
+/** The panel as the local files of this machine would say it. */
+async function panel() {
+  panelReads += 1;
+  if (scenario === "lento") {
+    await sleep(5000);
+  }
+  if (scenario === "travado") {
+    await new Promise(() => {});
+  }
+  if (scenario === "erro" || (scenario === "erro-uma-vez" && panelReads <= 1)) {
+    throw new Error("ler machine.toml: expected an equals sign after a key (linha 2)");
+  }
+  if (scenario === "vazio") {
+    return { configured: false, repo: null, agents, items: [], pending: null, changes: 0, manual: 0 };
+  }
+  const plan = planFor(false);
+  const items = [...upToDate];
+  const counts = { changes: 0, manual: 0 };
+  const summaries = {};
+  for (const agent of plan.agents) {
+    const sum = { added: [], changed: [], removed: [], conflicts: [] };
+    for (const change of agent.changes) {
+      items.push({ name: change.name, kind: change.kind, agents: [agent.agent], status: asStatus[change.action], reason: null });
+      const key = `${change.kind} ${change.name}`;
+      const bucket = { new: sum.added, changed: sum.changed, removed: sum.removed, manual: sum.conflicts }[asStatus[change.action]];
+      bucket.push(key);
+      counts[change.action === "conflict" ? "manual" : "changes"] += 1;
+    }
+    if (agent.changes.length > 0) {
+      summaries[agent.agent] = sum;
+    }
+  }
+  const never = scenario === "nunca";
+  const invalid = scenario === "invalido";
+  const pending = invalid
+    ? { commit: remote, checked_at: iso(checkedAt), sources: [], kind: "invalid", line: 4, reason: "agsync.yaml linha 4: mcp 'context7': url e command juntos" }
+    : counts.changes + counts.manual > 0 && scenario !== "em-dia" && !never
+      ? { commit: remote, checked_at: iso(checkedAt), sources: [], kind: "changes", agents: summaries, builds: plan.builds.map((b) => ({ name: b.name, repo: b.repo, sha: b.sha })) }
+      : null;
+  const shown = scenario === "em-dia" || never ? { changes: 0, manual: 0 } : counts;
+  return {
+    configured: true,
+    repo: {
+      repo: status.repo,
+      git_ref: status.git_ref,
+      profiles: status.profiles,
+      applied: never ? null : applied,
+      applied_at: never ? null : appliedAt,
+      remote: never ? null : remote,
+      checked_at: never ? null : iso(checkedAt),
+      check_interval_minutes: 15,
+    },
+    agents,
+    items: scenario === "em-dia" || invalid ? [...upToDate, ...items.filter((i) => !upToDate.includes(i) && i.status === "up_to_date")] : never ? [] : items,
+    pending,
+    changes: invalid ? 0 : shown.changes,
+    manual: invalid ? 0 : shown.manual,
+  };
+}
+
+async function checkNow() {
+  if (scenario === "lento") {
+    await sleep(5000);
+  }
+  if (scenario === "ocupado") {
+    return { outcome: "busy" };
+  }
+  if (scenario === "erro") {
+    throw new Error("git ls-remote git@github.com:exemplo/agsync-config.git: Permission denied (publickey).");
+  }
+  await sleep(1200);
+  checkedAt = Date.now();
+  return { outcome: "done", text: scenario === "inacessivel" ? "remoto inacessivel, nada mudou: fatal: Could not read from remote repository." : `sem novidade em ${remote.slice(0, 7)}` };
+}
+
 const commands = {
   status: read,
+  panel,
+  check_now: checkNow,
   apply,
   open_logs: async () => {
     console.info("mock: abriria o log do app");

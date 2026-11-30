@@ -51,6 +51,55 @@
  */
 
 /**
+ * `PanelView` of `agsync_core::panel`, as the `panel` command returns it: the local files of this machine
+ * (no network), read into one value.
+ * @typedef {object} PanelView
+ * @property {boolean} configured false without a machine.toml: first use
+ * @property {PanelRepo | null} repo
+ * @property {PanelAgent[]} agents
+ * @property {PanelItem[]} items
+ * @property {PanelPending | null} pending what the last check found
+ * @property {number} changes
+ * @property {number} manual
+ */
+
+/**
+ * @typedef {object} PanelRepo
+ * @property {string} repo
+ * @property {string} git_ref
+ * @property {string[]} profiles
+ * @property {string | null} applied commit of the last apply
+ * @property {string | null} applied_at UTC time state.json was last written
+ * @property {string | null} remote newest commit a check saw
+ * @property {string | null} checked_at UTC time of the last line of check.log
+ * @property {number} check_interval_minutes
+ */
+
+/**
+ * @typedef {object} PanelAgent
+ * @property {string} name
+ * @property {boolean} detected
+ * @property {string | null} reason
+ */
+
+/**
+ * @typedef {object} PanelItem
+ * @property {string} name
+ * @property {"mcp" | "skill" | "plugin"} kind
+ * @property {string[]} agents
+ * @property {"up_to_date" | "new" | "changed" | "removed" | "manual" | "skipped"} status
+ * @property {string | null} reason
+ */
+
+/**
+ * `pending.json`: changes the last check found, or an agsync.yaml that does not validate.
+ * @typedef {{ commit: string, checked_at: string, sources: unknown[] } & (
+ *   { kind: "changes", agents: Record<string, { added: string[], changed: string[], removed: string[], conflicts: string[] }>, builds: { name: string, repo: string, sha: string }[] }
+ *   | { kind: "invalid", line: number | null, reason: string }
+ * )} PanelPending
+ */
+
+/**
  * `Applied` of `agsync_core::apply`, as the `apply` command returns it.
  * @typedef {object} Applied
  * @property {{ agents: AgentChanges[], builds: BuildView[], warnings: string[] }} plan
@@ -109,7 +158,12 @@ export async function invoke(command, args, onEvent, options = {}) {
 const NO_DEADLINE = new Set(["apply"]);
 
 /** What a command is called in a message to a person. */
-const LABELS = { status: "A leitura do plano", open_logs: "A abertura do log" };
+const LABELS = {
+  status: "A leitura do plano",
+  panel: "A leitura do estado",
+  check_now: "A verificação",
+  open_logs: "A abertura do log",
+};
 
 /** Calls still running, by command and arguments, so asking again joins them. */
 const inflight = new Map();
