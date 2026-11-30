@@ -2,14 +2,16 @@
 //! and the build commands that run in them.
 
 use std::fs::File;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 
 use crate::git;
+use crate::secret::redact;
 
 /// Written in the checkout root only after every build command succeeded.
 /// Holds a hash of the commands, so changed commands mean a new build.
@@ -83,24 +85,39 @@ impl BuildJob {
 }
 
 /// Runs `commands` in `dir` with the user's environment, then writes [`BUILT_MARK`].
+///
+/// What a command prints goes to `log` line by line, through [`redact`]: a build may print the
+/// secrets of the environment it runs in, and the log stays on disk. A secret that a command
+/// splits over two lines is not recognised.
 pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut out = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    let out = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    let out = Arc::new(Mutex::new(out));
     for command in commands {
-        writeln!(out, "$ {command}")?;
-        out.flush()?;
-        let status = shell(command)
+        write_line(&out, &format!("$ {command}"))?;
+        let mut child = shell(command)
             .current_dir(dir)
             .stdin(Stdio::null())
-            .stdout(out.try_clone()?)
-            .stderr(out.try_clone()?)
-            .status()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .with_context(|| format!("executar '{command}'"))?;
+        let copies = [
+            copy_redacted(child.stdout.take(), &out),
+            copy_redacted(child.stderr.take(), &out),
+        ];
+        let status = child
+            .wait()
+            .with_context(|| format!("executar '{command}'"))?;
+        for done in copies {
+            // A process the command left running keeps the pipe open: do not wait for it.
+            let _ = done.recv_timeout(PIPE_GRACE);
+        }
         if !status.success() {
             let code = status.code().unwrap_or(-1);
-            writeln!(out, "exit {code}")?;
+            write_line(&out, &format!("exit {code}"))?;
             anyhow::bail!(
                 "build falhou em '{command}' (exit {code}); log: {}",
                 log.display()
@@ -109,6 +126,41 @@ pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> 
     }
     std::fs::write(dir.join(BUILT_MARK), build_id(commands))
         .with_context(|| format!("marcar build em {}", dir.display()))
+}
+
+/// How long after a command ends its output is still collected.
+const PIPE_GRACE: Duration = Duration::from_secs(5);
+
+type Log = Arc<Mutex<File>>;
+
+/// One redacted line of the build log.
+fn write_line(log: &Log, line: &str) -> std::io::Result<()> {
+    let mut file = log.lock().unwrap_or_else(PoisonError::into_inner);
+    writeln!(file, "{}", redact(line))?;
+    file.flush()
+}
+
+/// Copies `pipe` to the log, a redacted line at a time, on a thread of its own; the receiver
+/// gets a message when the pipe is at its end.
+fn copy_redacted(pipe: Option<impl Read + Send + 'static>, log: &Log) -> mpsc::Receiver<()> {
+    let (done, wait) = mpsc::channel();
+    let log = Arc::clone(log);
+    std::thread::spawn(move || {
+        if let Some(pipe) = pipe {
+            let mut lines = BufReader::new(pipe);
+            let mut raw = Vec::new();
+            while matches!(lines.read_until(b'\n', &mut raw), Ok(n) if n > 0) {
+                let text = String::from_utf8_lossy(&raw);
+                let line = text.trim_end_matches(['\n', '\r']);
+                if write_line(&log, line).is_err() {
+                    break;
+                }
+                raw.clear();
+            }
+        }
+        let _ = done.send(());
+    });
+    wait
 }
 
 #[cfg(windows)]
@@ -190,6 +242,68 @@ mod tests {
         let text = std::fs::read_to_string(log.path()).unwrap();
         assert!(text.contains("$ echo built> out.txt"), "{text}");
         assert!(text.contains("$ echo second"), "{text}");
+    }
+
+    /// `echo` of an environment variable, as each shell spells it.
+    fn echo_var(name: &str) -> String {
+        if cfg!(windows) {
+            format!("echo %{name}%")
+        } else {
+            format!("echo \"${name}\"")
+        }
+    }
+
+    #[test]
+    fn the_build_log_never_holds_a_secret_the_build_prints() {
+        use crate::secret::Secrets;
+        use std::collections::BTreeMap;
+
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (url, sha) = repo(tmp.path());
+        let logs = tmp.path().join("logs");
+        let name = "AGSYNC_TEST_BUILD_LOG_ENV";
+        let value = "so-do-ambiente-bl1";
+        // The environment the build runs in, and a value agsync resolved from it.
+        unsafe { std::env::set_var(name, value) };
+        let _ = Secrets::from_file_values(BTreeMap::new()).lookup(name);
+        let job = job(
+            tmp.path(),
+            &url,
+            &sha,
+            &[
+                &echo_var(name),
+                &format!("{} 1>&2", echo_var(name)),
+                "echo clone https://dono:ghp_bl2tok@h.io/r.git",
+                "echo linha sem segredo",
+            ],
+        );
+        let result = job.run(&logs);
+        unsafe { std::env::remove_var(name) };
+        result.unwrap();
+        let log = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap();
+        let text = std::fs::read_to_string(log.path()).unwrap();
+        assert!(!text.contains(value), "{text}");
+        assert!(!text.contains("ghp_bl2tok"), "{text}");
+        assert!(text.contains("clone https://***@h.io/r.git"), "{text}");
+        assert!(text.contains("linha sem segredo"), "{text}");
+        assert_eq!(
+            text.lines().filter(|l| l.trim() == "***").count(),
+            2,
+            "stdout e stderr, um valor mascarado em cada: {text}"
+        );
+    }
+
+    #[test]
+    fn a_failing_build_keeps_its_exit_line_and_the_error_names_the_log() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (url, sha) = repo(tmp.path());
+        let logs = tmp.path().join("logs");
+        let bad = job(tmp.path(), &url, &sha, &["echo antes", "exit 4"]);
+        let err = bad.run(&logs).unwrap_err().to_string();
+        assert!(err.contains("exit 4") && err.contains("log:"), "{err}");
+        let log = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap();
+        let text = std::fs::read_to_string(log.path()).unwrap();
+        assert!(text.contains("antes") && text.contains("exit 4"), "{text}");
     }
 
     #[test]

@@ -132,6 +132,7 @@ pub fn run(
 
     let mut events = Vec::new();
     let mut emit = |event: Event| {
+        let event = event.redacted();
         on(&event);
         events.push(event);
     };

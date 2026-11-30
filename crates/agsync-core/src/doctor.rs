@@ -100,7 +100,11 @@ pub fn report() -> Report {
 
 fn print(report: &Report) {
     for check in &report.checks {
-        println!("{}{}", check.level.label(), check.text);
+        println!(
+            "{}{}",
+            check.level.label(),
+            crate::secret::redact(&check.text)
+        );
     }
     if !report.complete {
         return;

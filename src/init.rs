@@ -46,7 +46,10 @@ pub fn init(
 
     println!("[4/5] hook de shell");
     let hooked = agsync_core::shell::install(crate::prompt::from_flag(yes)).unwrap_or_else(|e| {
-        eprintln!("hook de shell falhou: {e:#}");
+        eprintln!(
+            "hook de shell falhou: {}",
+            agsync_core::secret::redact(&format!("{e:#}"))
+        );
         false
     });
 
@@ -81,7 +84,10 @@ fn print_access(machine: &Machine, access: &Access) {
         }
         Access::Unreachable { reason, hint } => {
             let hint = hint.map(|h| format!("; {h}")).unwrap_or_default();
-            eprintln!("repo inacessivel: {reason}{hint}");
+            eprintln!(
+                "repo inacessivel: {}",
+                agsync_core::secret::redact(&format!("{reason}{hint}"))
+            );
         }
     }
 }
@@ -90,7 +96,10 @@ fn print_schedule(schedule: &Scheduling) {
     match schedule {
         Scheduling::Scheduled(scheduled) => scheduled.print(),
         Scheduling::Failed { reason } => {
-            eprintln!("aviso: agendamento nao registrado: {reason}");
+            eprintln!(
+                "aviso: agendamento nao registrado: {}",
+                agsync_core::secret::redact(reason)
+            );
             eprintln!("o `agsync hook` dispara o check quando o shell abre");
         }
     }
@@ -105,7 +114,7 @@ fn first_apply(access: &Access, yes: bool, silent: bool) -> FirstApply {
         Ok(true) => FirstApply::Applied,
         Ok(false) => FirstApply::NoTty,
         Err(e) => FirstApply::Failed {
-            reason: format!("{e:#}"),
+            reason: agsync_core::secret::redact(&format!("{e:#}")),
         },
     }
 }

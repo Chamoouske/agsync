@@ -28,6 +28,7 @@ Um repo em `imports` também vira quem escreve na sua máquina. Por isso:
 - `secrets.env` e a pasta de backups são acessíveis só pelo usuário (`0600`/`0700` no Linux; ACL protegida com uma única entrada no Windows). O `doctor` confere.
 - Valores de `env` e `headers` nunca aparecem na saída do agsync, e o hash do state não depende deles.
 - Quando o valor vem do ambiente, o agente que expande variáveis recebe `${VAR}`, não o valor.
+- Uma só redação no core vale para a saída do terminal, o `check.log`, os logs de build, o `app.log` e os dados que o app desenha: todo valor que o agsync resolveu de um `${VAR}` (do ambiente ou do `secrets.env`, a partir de 3 caracteres) viram `***`; no `check.log` e no `app.log` também todo valor do `secrets.env`, mesmo que ainda não tenha sido resolvido. O usuário e o token de uma URL viram `https://***@host`. O usuário `git` de `ssh://git@host` fica. A redação roda antes de qualquer corte de linha. Não alcança o que já estava gravado em logs antigos, nem um segredo que um build imprime partido em duas linhas, nem um valor que o agsync nunca viu (fora do `secrets.env` e de qualquer `${VAR}` resolvido).
 
 ## O que nunca acontece
 
