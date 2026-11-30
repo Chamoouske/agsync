@@ -4,6 +4,47 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.17.0] - 2026-11-30
+
+### Adicionado
+
+- App shell with window, grouped navigation and visual standard (PER-61)
+- Plano com --adopt e trava de revisão para front ends
+- Tela Revisão e aplicação
+- Log do app com rotação e sem segredos
+- Tratamento global de falhas da tela
+
+### Alterado
+
+- Move report and apply terminal output into the CLI crate (PER-65)
+
+### Corrigido
+
+- Ajustes de UX da casca (review do #103)
+- Aplica o devCsp no modo dev e ajusta o banner de erro
+- DevCsp libera o worker blob: do cliente do Vite
+- A trava de revisão confere também os builds
+- Builds revisados no apply e ajustes de UX da revisão
+- O log mascara todo segredo que o core usou e o userinfo de URL
+- Ajustes de UX e robustez do tratamento global de falhas
+
+### CI
+
+- Publish the desktop installers with each release (PER-59)
+- Keep the CLI release going when the desktop build fails (PER-59)
+- Temporary job that runs tests/snapshots 50 times on Windows and Linux (PER-69)
+- Drop the temporary tests/snapshots repeat job (PER-69)
+- Temporary job that runs tests/snapshots 200 times on Windows and Linux (PER-69)
+- Drop the temporary tests/snapshots 200x job (PER-69)
+- One desktop platform failing no longer cancels the other (PER-72)
+- Corrige a condição do passo de testes do frontend
+
+### Manutenção
+
+- Bump the cargo-minor-patch group across 1 directory with 4 updates
+
+[0.17.0]: https://github.com/Chamoouske/agsync/compare/v0.16.1...v0.17.0
+
 ## [0.16.1] - 2026-11-29
 
 [0.16.1]: https://github.com/Chamoouske/agsync/compare/v0.16.0...v0.16.1
