@@ -24,6 +24,7 @@ pub mod machine;
 pub mod manifest;
 pub mod mcp;
 pub mod notify;
+pub mod panel;
 pub mod paths;
 pub mod pending;
 pub mod plan;

@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import { banner, button, el, pill } from "./dom.js";
 import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { invoke } from "./ipc.js";
+import { leavePanel, mountPanel } from "./painel.js";
 import { mountReview } from "./revisao.js";
 import { devScreens, screenFor, screens } from "./screens.js";
 
@@ -98,7 +99,7 @@ function renderTitle() {
   if (status.state === "ok") {
     where.textContent = `${status.view.repo} · ${status.view.git_ref}`;
   } else {
-    where.textContent = status.state === "loading" ? "Carregando…" : "estado indisponível";
+    where.textContent = { loading: "Carregando…", unconfigured: "sem repo" }[status.state] ?? "estado indisponível";
   }
 }
 
@@ -117,7 +118,13 @@ function renderScreen(entering) {
     }
     nav.append(link);
   }
-  const body = screen.id === "padrao" ? visual() : screen.id === "revisao" ? [mountReview(entering)] : [...statusBanner(), placeholder()];
+  if (screen.id !== "painel") {
+    leavePanel();
+  }
+  const body = screen.id === "padrao" ? visual()
+    : screen.id === "revisao" ? [mountReview(entering)]
+      : screen.id === "painel" ? [mountPanel(entering)]
+        : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
 }
@@ -173,7 +180,8 @@ render(true);
 // The first screen is up: boot.js can stand down.
 window.__agsyncBooted = true;
 // That screen's own read is the first one: no need to read the same thing twice.
-if (screenFor(location.hash, all).id !== "revisao") {
+// The panel reads its own, local, and tells the title bar the same way.
+if (!["revisao", "painel"].includes(screenFor(location.hash, all).id)) {
   load();
 }
 

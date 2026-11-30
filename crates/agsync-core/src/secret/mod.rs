@@ -40,6 +40,33 @@ pub fn used_values() -> Vec<String> {
     used.iter().cloned().collect()
 }
 
+/// What stands for a secret in any text shown to a person.
+pub const MASK: &str = "***";
+
+/// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
+/// `@` that comes before the next `/`, `?`, `#` or space. The bare user `git` of `ssh://git@host`
+/// stays, as it is no secret and says which kind of URL it was.
+pub fn mask_userinfo(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (head, tail) = rest.split_at(at + 3);
+        out.push_str(head);
+        let end = tail
+            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
+            .unwrap_or(tail.len());
+        match tail[..end].rfind('@') {
+            Some(i) if &tail[..i] != "git" => {
+                out.push_str(MASK);
+                rest = &tail[i..];
+            }
+            _ => rest = tail,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn remember(value: &str) {
     if !value.is_empty() {
         let mut used = USED
@@ -188,6 +215,19 @@ fn ref_names(text: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn userinfo_of_a_url_is_masked_but_the_ssh_git_user_stays() {
+        for (text, masked) in [
+            ("https://u:ghp_x1@h.io/r.git", "https://***@h.io/r.git"),
+            ("https://ghp_x1@h.io:8443/r", "https://***@h.io:8443/r"),
+            ("ssh://git@h.io/r.git", "ssh://git@h.io/r.git"),
+            ("git@h.io:o/r.git", "git@h.io:o/r.git"),
+            ("https://h.io/a@b", "https://h.io/a@b"),
+        ] {
+            assert_eq!(mask_userinfo(text), masked);
+        }
+    }
 
     #[test]
     fn parses_env_file() {

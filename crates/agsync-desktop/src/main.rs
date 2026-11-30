@@ -2,8 +2,12 @@
 
 mod applog;
 
+use std::sync::Mutex;
+
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
+use agsync_core::check::{self, Outcome};
 use agsync_core::lock::Lock;
+use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
@@ -24,6 +28,53 @@ async fn status(adopt: Option<bool>) -> Result<StatusView, String> {
         .await
         .map_err(|e| failed("status", e.to_string()))?
         .map_err(|e| failed("status", format!("{e:#}")))
+}
+
+/// The last error of `panel` that went to the log. The panel is read again on every focus and
+/// every minute, so an error that stays (a broken `machine.toml`) is logged when it appears and
+/// when it changes, not once a minute.
+static PANEL_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+/// What the status panel shows, read from local files only: no network, no agent CLI. See
+/// `agsync_core::panel`.
+#[tauri::command]
+async fn panel() -> Result<PanelView, String> {
+    let read = tauri::async_runtime::spawn_blocking(|| panel::load(&Dirs::from_env()?))
+        .await
+        .map_err(|e| failed("panel", e.to_string()))?;
+    let mut last = PANEL_ERROR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match read {
+        Ok(view) => {
+            *last = None;
+            Ok(view)
+        }
+        Err(e) => {
+            let message = format!("{e:#}");
+            if last.as_deref() != Some(message.as_str()) {
+                applog::error(&format!("panel: {message}"));
+                *last = Some(message.clone());
+            }
+            Err(message)
+        }
+    }
+}
+
+/// `agsync check` now: reads the remote, records what it found and says whether it ran. It
+/// uses the network; another agsync holding the lock is answered, not waited for.
+#[tauri::command]
+async fn check_now() -> Result<Outcome, String> {
+    applog::info("check: iniciado pelo usuário");
+    let outcome = tauri::async_runtime::spawn_blocking(check::check_outcome)
+        .await
+        .map_err(|e| failed("check_now", e.to_string()))?
+        .map_err(|e| failed("check_now", format!("{e:#}")))?;
+    match &outcome {
+        Outcome::Busy => applog::info("check: outro agsync tem o lock, nada foi feito"),
+        Outcome::Done(text) => applog::info(&format!("check: {text}")),
+    }
+    Ok(outcome)
 }
 
 /// `agsync apply` for the plan the user reviewed: the repo at commit `reviewed` and the
@@ -138,6 +189,8 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             status,
+            panel,
+            check_now,
             apply,
             open_logs,
             log_ui_error

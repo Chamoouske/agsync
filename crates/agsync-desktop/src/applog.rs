@@ -25,7 +25,7 @@ use agsync_core::secret;
 const MAX_BYTES: u64 = 1024 * 1024;
 /// A line longer than this is cut: a stack trace is not worth a megabyte.
 const MAX_LINE: usize = 4096;
-const MASK: &str = "***";
+const MASK: &str = secret::MASK;
 /// A value the core resolved a `${NAME}` to is masked only from this length: a one- or
 /// two-character value (a flag, a level) is no secret and would shred every line it is in.
 const MIN_USED_LEN: usize = 3;
@@ -112,7 +112,7 @@ pub fn clean(text: &str, secrets: &[String]) -> String {
     for value in values {
         text = text.replace(value, MASK);
     }
-    let text = mask_userinfo(&text);
+    let text = secret::mask_userinfo(&text);
     let text = text.replace("\r\n", "\\n").replace(['\n', '\r'], "\\n");
     if text.chars().count() <= MAX_LINE {
         return text;
@@ -120,30 +120,6 @@ pub fn clean(text: &str, secrets: &[String]) -> String {
     let mut cut: String = text.chars().take(MAX_LINE).collect();
     cut.push_str("…[cortado]");
     cut
-}
-
-/// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
-/// `@` that comes before the next `/`, `?`, `#` or space. The bare user `git` of `ssh://git@host`
-/// stays, as it is no secret and says which kind of URL it was.
-fn mask_userinfo(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let (head, tail) = rest.split_at(at + 3);
-        out.push_str(head);
-        let end = tail
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(tail.len());
-        match tail[..end].rfind('@') {
-            Some(i) if &tail[..i] != "git" => {
-                out.push_str(MASK);
-                rest = &tail[i..];
-            }
-            _ => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// What the window reports about an unexpected failure of its own, as one line.
