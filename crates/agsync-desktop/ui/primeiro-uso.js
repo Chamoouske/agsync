@@ -1,14 +1,16 @@
 /**
- * "Primeiro uso": the assistant of `agsync init`. This screen has its first two steps: the
- * repository (url, ref, profiles) and the test of the access. The test reads the repo and its
- * `agsync.yaml` and writes nothing of the machine; only "Salvar e continuar" writes
- * `machine.toml`, and the menu entry goes away with it. The agent never asks for a password: a
+ * "Primeiro uso": the assistant of `agsync init`. Steps 1 and 2 are here: the repository (url,
+ * ref, profiles) and the test of the access. The test reads the repo and its `agsync.yaml` and
+ * writes nothing of the machine; only "Salvar e continuar" writes `machine.toml`. Steps 3 to 5
+ * (schedule, shell hook, first apply) are in `passos.js` and run after it. The menu entry stays
+ * while the assistant runs and goes away when it ends. The agent never asks for a password: a
  * repo that git cannot reach shows git's own output and the hint for the credential.
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
-import { addProfiles, BUILT_STEPS, formErrors, probeSummary, STEPS, wantedRef } from "./assistente.js";
+import { addProfiles, formErrors, probeSummary, STEPS, wantedRef } from "./assistente.js";
 import { invoke } from "./ipc.js";
+import { laterSteps } from "./passos.js";
 
 const form = { url: "", ref: "", profiles: [] };
 const state = {
@@ -27,6 +29,36 @@ const state = {
 const root = el("div", { className: "stack primeiro-uso" });
 let runs = 0;
 
+const later = laterSteps({ redraw: (focus) => draw(focus), next, finish });
+
+/** Goes to the following step; the shell step reads the profiles when it opens. */
+function next() {
+  state.step += 1;
+  state.step === 4 ? later.enterHook() : draw("titulo-passo");
+}
+
+/** The assistant ends: the menu entry goes, the form is cleared and the chosen screen opens. */
+function finish(hash) {
+  window.dispatchEvent(new CustomEvent("agsync:wizard", { detail: false }));
+  later.reset();
+  form.url = "";
+  form.ref = "";
+  form.profiles = [];
+  Object.assign(state, { step: 1, test: "idle", probe: null, errors: {}, saveError: "" });
+  location.hash = hash;
+}
+
+/** The steps of the screen, by number. */
+function currentStep() {
+  switch (state.step) {
+    case 1: return repoStep();
+    case 2: return accessStep();
+    case 3: return later.schedule();
+    case 4: return later.hook();
+    default: return later.last(state.test === "done" && probeSummary(state.probe, form.profiles).yaml === "valid");
+  }
+}
+
 function message(error) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -43,7 +75,7 @@ export function mountFirstUse() {
 function draw(focus = "") {
   const was = root.contains(document.activeElement) ? document.activeElement.id : "";
   try {
-    root.replaceChildren(indicator(), state.step === 1 ? repoStep() : accessStep());
+    root.replaceChildren(indicator(), currentStep());
   } catch (error) {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
@@ -52,7 +84,7 @@ function draw(focus = "") {
   (focus || was) && root.querySelector(`#${focus || was}`)?.focus({ preventScroll: true });
 }
 
-/** The five steps; the current one is marked, the ones not built yet say so. */
+/** The five steps; the current one is marked. */
 function indicator() {
   const now = el("p", { className: "muted", textContent: `Passo ${state.step} de ${STEPS.length}: ${STEPS[state.step - 1]}` });
   return el("div", { className: "stack" }, now, stepList());
@@ -63,8 +95,7 @@ function stepList() {
     ...STEPS.map((name, i) => {
       const n = i + 1;
       const item = el("li", { className: n === state.step ? "now" : n < state.step ? "done" : "" },
-        el("span", { className: "n", textContent: String(n) }), name,
-        n > BUILT_STEPS ? el("span", { className: "muted", textContent: " (em breve)" }) : "");
+        el("span", { className: "n", textContent: String(n) }), name);
       if (n === state.step) {
         item.setAttribute("aria-current", "step");
       }
@@ -200,7 +231,7 @@ function accessStep() {
   return el("section", { className: "panel", attrs: { "aria-label": "Acesso ao repo" } },
     el("header", {}, el("h2", { id: "titulo-acesso", textContent: "Acesso ao repo", tabIndex: -1 })),
     el("div", { className: "body stack" }, el("p", { className: "step-lead", textContent: "Confere se esta máquina consegue ler o repo. O agsync nunca pede senha." }),
-      ...body, ...notBuilt(tested), el("div", { className: "actions" }, back, again, save),
+      ...body, ...saveNote(tested), el("div", { className: "actions" }, back, again, save),
       tested && !sure ? el("p", { className: "muted", textContent: "O primeiro apply será pulado." }) : ""));
 }
 
@@ -241,10 +272,9 @@ function result(sum) {
   return [box];
 }
 
-/** Steps 3 to 5 come in the next PR; saying so keeps "Salvar e continuar" honest. */
-function notBuilt(tested) {
-  const note = tested ? "Ao salvar, esta máquina fica configurada e o app vai para o Painel. Os passos 3 a 5 (agendamento, hook de shell e primeiro apply) ainda não estão aqui: para o agendamento e o hook, rode agsync init no terminal; o primeiro apply sai por Verificar agora e Revisar, no Painel."
-    : "";
+/** What "Salvar e continuar" does, said before it is pressed, and the failure of the last try. */
+function saveNote(tested) {
+  const note = tested ? "Salvar grava o machine.toml desta máquina; depois vêm o agendamento, o hook de shell e o primeiro apply." : "";
   return [note ? el("p", { className: "muted", textContent: note }) : "", state.saveError ? saveFailure() : ""];
 }
 
@@ -256,7 +286,7 @@ function saveFailure() {
   return box;
 }
 
-/** Writes machine.toml and goes to the Painel, which reads it and shows the repo. */
+/** Writes machine.toml and goes on to the schedule; the menu keeps the screen until the end. */
 async function saveAndGo() {
   state.saving = true;
   state.saveError = "";
@@ -264,11 +294,9 @@ async function saveAndGo() {
   try {
     await invoke("init_save", { url: form.url.trim(), gitRef: wantedRef(form.ref), profiles: form.profiles });
     state.saving = false;
-    form.url = "";
-    form.ref = "";
-    form.profiles = [];
-    Object.assign(state, { step: 1, test: "idle", probe: null });
-    location.hash = "#painel";
+    window.dispatchEvent(new CustomEvent("agsync:wizard", { detail: true }));
+    state.step = 3;
+    draw("titulo-passo");
   } catch (error) {
     state.saving = false;
     state.saveError = message(error);

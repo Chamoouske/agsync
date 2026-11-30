@@ -119,7 +119,11 @@ async fn init_save(
 /// The CLI that sits next to the app (D-004: two executables in one folder). The schedule and
 /// the shell hook must run this one: the app has no `check` nor `hook` to be called by them.
 fn cli_next_to(app: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
-    let name = if cfg!(windows) { "agsync.exe" } else { "agsync" };
+    let name = if cfg!(windows) {
+        "agsync.exe"
+    } else {
+        "agsync"
+    };
     let cli = app.with_file_name(name);
     if cli.is_file() {
         return Ok(cli);
@@ -147,9 +151,9 @@ async fn init_schedule() -> Result<init::Scheduling, String> {
         };
         match &scheduling {
             init::Scheduling::Scheduled(_) => applog::info("primeiro uso: check agendado"),
-            init::Scheduling::Failed { reason } => {
-                applog::info(&format!("primeiro uso: agendamento falhou (aviso): {reason}"))
-            }
+            init::Scheduling::Failed { reason } => applog::info(&format!(
+                "primeiro uso: agendamento falhou (aviso): {reason}"
+            )),
         }
         scheduling
     })
@@ -172,7 +176,10 @@ async fn init_shells() -> Result<Vec<agsync_core::shell::Candidate>, String> {
 async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let done = agsync_core::shell::install_in(&cli()?, &shells)?;
-        applog::info(&format!("primeiro uso: hook de shell em {} perfil(is)", done.len()));
+        applog::info(&format!(
+            "primeiro uso: hook de shell em {} perfil(is)",
+            done.len()
+        ));
         Ok(done)
     })
     .await
@@ -335,7 +342,11 @@ mod tests {
         let missing = cli_next_to(&app).unwrap_err().to_string();
         assert!(missing.contains("não está ao lado do app"), "{missing}");
 
-        let name = if cfg!(windows) { "agsync.exe" } else { "agsync" };
+        let name = if cfg!(windows) {
+            "agsync.exe"
+        } else {
+            "agsync"
+        };
         std::fs::write(dir.join(name), "").unwrap();
         assert_eq!(cli_next_to(&app).unwrap(), dir.join(name));
         std::fs::remove_dir_all(&dir).unwrap();

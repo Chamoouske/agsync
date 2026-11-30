@@ -11,11 +11,12 @@
  * What the navigation knows about the machine. `configured` is `null` until the first read.
  * @typedef {object} ScreenContext
  * @property {boolean | null} configured there is a machine.toml
+ * @property {boolean} [wizard] the first-use assistant is running: its screen stays until it ends
  */
 
 /** @type {Screen[]} */
 export const screens = [
-  { id: "init", label: "Primeiro uso", group: "Configurar", summary: "Equivale ao agsync init.", visible: (context) => context.configured === false },
+  { id: "init", label: "Primeiro uso", group: "Configurar", summary: "Equivale ao agsync init.", visible: (context) => context.configured === false || context.wizard === true },
   { id: "painel", label: "Painel", group: "Máquina", summary: "O que está aplicado nesta máquina e o que mudou no repo." },
   { id: "revisao", label: "Revisão e aplicação", group: "Máquina", summary: "Equivale ao agsync diff e agsync apply." },
   { id: "historico", label: "Histórico e rollback", group: "Máquina", summary: "Commit aplicado, o anterior e os backups." },

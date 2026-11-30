@@ -30,11 +30,13 @@ No modo navegador, `?estado=` escolhe o que a tela mostra, como os botões do pr
 
 ## Primeiro uso
 
-A tela `Primeiro uso` é o assistente do `agsync init` e só aparece no menu enquanto a máquina não tem `machine.toml`; ao salvar, ela some e o app vai para o Painel. Sem `machine.toml`, o app abre nela. Esta etapa tem os passos 1 (repositório: URL, ref e perfis) e 2 (acesso ao repo); agendamento, hook de shell e primeiro apply ainda são feitos por `agsync init` no terminal.
+A tela `Primeiro uso` é o assistente do `agsync init` em 5 passos: repositório (URL, ref e perfis), acesso ao repo, agendamento, hook de shell e primeiro apply. Ela só aparece no menu enquanto a máquina não tem `machine.toml`, e o app abre nela. Ao salvar o passo 2, o menu a mantém até o assistente acabar (Revisar e aplicar, Pular por agora ou Ir para o painel).
 
-Comandos IPC: `init_test` (lê o repo com `git ls-remote` e o `agsync.yaml`; não grava nada) e `init_save` (grava o `machine.toml`; recusa quando ele já existe, sem sobrescrever). O agente nunca pede senha: o repo inacessível mostra a saída do git e a dica da credencial, com a URL já sem usuário e senha (`***`). A lógica pura fica em `ui/assistente.js`.
+Comandos IPC: `init_test` (lê o repo com `git ls-remote` e o `agsync.yaml`; não grava nada), `init_save` (grava o `machine.toml`; recusa quando ele já existe), `init_schedule` (registra o check), `init_shells` (os shells com perfil e a pasta de backup) e `init_hook` (instala o hook só nos shells marcados, com backup do perfil). O agendamento e o hook apontam para a CLI `agsync` ao lado do app (D-004), nunca para o `agsync-desktop`; sem ela vira aviso com o comando de terminal. Falha no agendamento ou no hook não para o assistente. O primeiro apply é da tela Revisão, nunca feito às escondidas. O agente nunca pede senha: o repo inacessível mostra a saída do git e a dica da credencial, com a URL sem usuário e senha (`***`). A lógica pura fica em `ui/assistente.js`; os passos 3 a 5 em `ui/passos.js`.
 
-No modo navegador, `?estado=vazio#init` abre o assistente. A URL escolhe o resultado do teste: com `inacessivel` o repo não responde, com `invalido` o `agsync.yaml` não valida, com `lento` o teste leva 20 s, com `erro` o comando falha e com `falha-ao-salvar` o salvamento falha. Qualquer outra URL dá um repo válido.
+Os testes de agendador e de hook rodam só em sandbox (HOME temporário, agendador em arquivo, shells falsos): ver `tests/init_wizard.rs`.
+
+No modo navegador, `?estado=vazio#init` abre o assistente. O texto da URL escolhe o resultado: `inacessivel`, `invalido`, `lento` (20 s), `erro` (o comando falha) e `falha-ao-salvar` valem para os passos 1 e 2; `sem-agendador`, `sem-shells` e `sem-hook` valem para os passos 3 e 4. Qualquer outra URL dá um repo válido e tudo certo.
 
 ## Falhas inesperadas
 

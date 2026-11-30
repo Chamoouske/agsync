@@ -172,6 +172,9 @@ const LABELS = {
   check_now: "A verificação",
   init_test: "O teste do acesso ao repo",
   init_save: "A gravação da configuração",
+  init_schedule: "O agendamento do check",
+  init_shells: "A busca dos perfis de shell",
+  init_hook: "A instalação do hook de shell",
   open_logs: "A abertura do log",
 };
 

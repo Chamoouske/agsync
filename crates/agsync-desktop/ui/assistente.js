@@ -7,9 +7,6 @@ import { shortSha } from "./plan.js";
 /** The five steps of `agsync init`, in order. */
 export const STEPS = ["Repositório", "Acesso ao repo", "Agendamento", "Hook de shell", "Primeiro apply"];
 
-/** The steps this screen has today: the others come with the next PR of the issue. */
-export const BUILT_STEPS = 2;
-
 /**
  * A profile name as `machine.toml` takes it: no blanks, no commas. `null` when nothing is left.
  * @param {string} text
@@ -74,4 +71,60 @@ export function probeSummary(probe, chosen) {
     return { ...summary, yaml: "valid", repoProfiles, unknown };
   }
   return { ...summary, yaml: "invalid", yamlError: probe.yaml?.reason ?? "agsync.yaml não foi lido." };
+}
+
+/**
+ * The line under the title of step 3: what registers the check on this OS.
+ * @param {string} userAgent
+ */
+export function schedulerNote(userAgent) {
+  return /Windows/i.test(userAgent)
+    ? "Tarefa do seu usuário no Agendador de Tarefas, sem admin."
+    : "Timer de usuário do systemd ou, sem ele, uma linha no cron.";
+}
+
+/**
+ * How the answer of `init_schedule` reads.
+ * @param {import("./ipc.js").InitSchedule} answer
+ * @returns {{ ok: boolean, title: string, detail: string }}
+ */
+export function scheduleSummary(answer) {
+  if (answer.status === "scheduled") {
+    return { ok: true, title: `Check agendado a cada ${answer.minutes} min.`, detail: answer.notes.join("\n") };
+  }
+  return { ok: false, title: "Não foi possível agendar o check. Rode agsync init no terminal para tentar de novo.", detail: answer.reason };
+}
+
+/**
+ * One line per shell of the answer of `init_hook`; a failure is a warning that lets the
+ * assistant go on.
+ * @param {import("./ipc.js").InitHooked[]} results
+ * @returns {{ ok: boolean, text: string }[]}
+ */
+export function hookSummary(results) {
+  return results.map((r) => {
+    switch (r.outcome) {
+      case "installed":
+        return { ok: true, text: `${r.shell}: hook instalado em ${r.profile}` };
+      case "already_there":
+        return { ok: true, text: `${r.shell}: o hook já estava em ${r.profile}` };
+      case "declined":
+        return { ok: true, text: `${r.shell}: não instalado, como pedido` };
+      case "no_profile":
+        return { ok: false, text: `${r.shell}: perfil não encontrado; hook não instalado` };
+      default:
+        return { ok: false, text: `${r.shell}: hook não instalado: ${r.reason}` };
+    }
+  });
+}
+
+/**
+ * What the last step offers: the review of the first apply, or the Painel when the repo was
+ * not read (nothing to review).
+ * @param {boolean} repoRead the test of step 2 read the repo with a valid agsync.yaml
+ */
+export function lastStep(repoRead) {
+  return repoRead
+    ? { text: "Revise o que será instalado e aplique.", review: true }
+    : { text: "Primeiro apply pulado: o repo não foi lido. Use Verificar agora no painel quando houver acesso.", review: false };
 }

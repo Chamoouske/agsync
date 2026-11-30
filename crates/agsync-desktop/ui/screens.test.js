@@ -22,3 +22,9 @@ test("a hidden screen falls back to the panel, a shown one is found", () => {
   assert.equal(screenFor("#init", visibleScreens(screens, { configured: true })).id, "painel");
   assert.equal(screenFor("#init", visibleScreens(screens, { configured: false })).id, "init");
 });
+
+test("Primeiro uso stays in the menu while the assistant runs, after it saved the machine.toml", () => {
+  assert.ok(ids({ configured: true, wizard: true }).includes("init"));
+  assert.ok(!ids({ configured: true, wizard: false }).includes("init"));
+  assert.equal(screenFor("#init", visibleScreens(screens, { configured: true, wizard: true })).id, "init");
+});
