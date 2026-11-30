@@ -7,9 +7,14 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <h1>agsync status</h1>
-    <p id="state">Carregando...</p>
-    <pre id="status"></pre>
+    <div class="window">
+      <header class="titlebar"><b>agsync</b><span id="where"></span></header>
+      <div class="app">
+        <nav class="side" id="nav" aria-label="Telas"></nav>
+        <main id="main" tabindex="-1" aria-labelledby="screen-title"></main>
+      </div>
+    </div>
+    <script src="/boot.js"></script>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

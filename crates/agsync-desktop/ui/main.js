@@ -1,16 +1,179 @@
+import "@fontsource/space-grotesk/latin-600.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import { banner, button, el, pill } from "./dom.js";
+import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { invoke } from "./ipc.js";
+import { mountReview } from "./revisao.js";
+import { devScreens, screenFor, screens } from "./screens.js";
 
-const state = document.getElementById("state");
-const output = document.getElementById("status");
+const all = import.meta.env.DEV ? [...screens, ...devScreens] : screens;
+const nav = document.getElementById("nav");
+const main = document.getElementById("main");
+const where = document.getElementById("where");
 
-async function load() {
-  try {
-    const status = await invoke("status");
-    state.textContent = `${status.repo} @ ${status.git_ref}`;
-    output.textContent = JSON.stringify(status, null, 2);
-  } catch (error) {
-    state.textContent = `Erro: ${error}`;
+let status = { state: "loading" };
+
+// Whatever nobody catches is logged and shown above the screen, never left as a blank page.
+mount(main);
+install();
+
+function head(screen) {
+  return el("div", { className: "head" },
+    el("div", {}, el("h1", { id: "screen-title", textContent: screen.label }), el("p", { textContent: screen.summary })));
+}
+
+function statusBanner() {
+  if (status.state === "loading") {
+    const box = el("div", { className: "banner info" },
+      el("div", { className: "spin", role: "status", ariaLabel: "Carregando" }),
+      el("div", { className: "grow" }, el("div", { className: "t" }, "Lendo o estado: agsync status")));
+    const skeleton = el("div", { className: "panel" },
+      el("div", { className: "body stack" }, ...["72%", "54%", "86%"].map((w) => el("div", { className: "sk", style: `width:${w}` }))));
+    return [box, skeleton];
+  }
+  if (status.state === "error") {
+    const retry = button("Tentar de novo", "btn", false, reload);
+    const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+    const failure = banner("bad", "Não consegui ler o estado desta máquina", status.error, el("div", { className: "actions" }, logButton(logNote), retry));
+    failure.setAttribute("role", "alert");
+    return [failure, logNote];
+  }
+  return [];
+}
+
+function placeholder() {
+  return el("div", { className: "empty" },
+    el("h2", { textContent: "Tela em construção" }),
+    el("p", { textContent: "O conteúdo desta tela chega na issue dela. A casca, a navegação e o padrão visual já valem." }));
+}
+
+function swatch(token, use) {
+  return el("div", { className: "sw" },
+    el("div", { style: `background:var(${token})` }),
+    el("p", {}, el("b", { textContent: token }), use));
+}
+
+function visual() {
+  const colors = [
+    ["--accent", "ação principal, foco, seleção"],
+    ["--fg", "texto"],
+    ["--muted", "texto secundário"],
+    ["--line", "bordas, divisores"],
+    ["--side", "barra lateral, título"],
+    ["--ok", "em dia, aplicado"],
+    ["--warn", "pendência, manual"],
+    ["--bad", "erro, ausente, build"],
+    ["--info", "neutro, detectado/pulado"],
+  ];
+  return [
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Cores" })),
+      el("div", { className: "body swatches" }, ...colors.map(([t, u]) => swatch(t, u)))),
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Tipografia" })),
+      el("div", { className: "body stack" },
+        el("h1", { textContent: "Space Grotesk 22 · título de tela" }),
+        el("h2", { textContent: "Space Grotesk 17 · seção" }),
+        el("div", { textContent: "IBM Plex Sans 14 · texto e controles" }),
+        el("div", { className: "mono", textContent: "IBM Plex Mono 12.5 · commits, caminhos, nomes de itens, saída de comando" }))),
+    el("div", { className: "panel" },
+      el("header", {}, el("h2", { textContent: "Componentes" })),
+      el("div", { className: "body stack" },
+        el("div", { className: "row" },
+          button("Primário", "btn pri"), button("Secundário", "btn"), button("Destrutivo", "btn danger"), button("Desabilitado", "btn", true)),
+        el("div", { className: "row" },
+          pill("ok", "em dia"), pill("warn", "pendente"), pill("bad", "problema"), pill("info", "info"), el("span", { className: "badge", textContent: "9" })),
+        banner("ok", "Repo acessível", "main = 8b41d07"),
+        banner("warn", "3 mudanças pendentes (8b41d07)"),
+        banner("bad", "agsync.yaml inválido", "agsync.yaml linha 4: mcp 'context7': url e command juntos"),
+        banner("info", "Voltar para 1c07e9b"))),
+  ];
+}
+
+function renderTitle() {
+  if (status.state === "ok") {
+    where.textContent = `${status.view.repo} · ${status.view.git_ref}`;
+  } else {
+    where.textContent = status.state === "loading" ? "Carregando…" : "estado indisponível";
   }
 }
 
-load();
+function renderScreen(entering) {
+  const screen = screenFor(location.hash, all);
+  nav.replaceChildren();
+  let group = "";
+  for (const s of all) {
+    if (s.group !== group) {
+      group = s.group;
+      nav.append(el("div", { className: "grp", textContent: group }));
+    }
+    const link = el("a", { href: `#${s.id}`, textContent: s.label });
+    if (s.id === screen.id) {
+      link.setAttribute("aria-current", "page");
+    }
+    nav.append(link);
+  }
+  const body = screen.id === "padrao" ? visual() : screen.id === "revisao" ? [mountReview(entering)] : [...statusBanner(), placeholder()];
+  main.replaceChildren(head(screen), ...body);
+  renderTitle();
+}
+
+/**
+ * Draws the screen. If drawing itself throws, the failure is logged and shown, and the
+ * navigation still works. `entering`: the user just arrived on the screen (not a redraw
+ * for the same visit).
+ */
+function render(entering = false) {
+  try {
+    renderScreen(entering);
+  } catch (error) {
+    reportFailure("tela", error);
+  }
+  restore();
+}
+
+/** Moves focus to `<main>`, so a screen reader announces the new screen (its name is the `<h1>`). */
+function announceScreen() {
+  main.focus({ preventScroll: true });
+  main.scrollTop = 0;
+}
+
+function reload() {
+  status = { state: "loading" };
+  render();
+  announceScreen();
+  load();
+}
+
+async function load() {
+  try {
+    status = { state: "ok", view: await invoke("status") };
+  } catch (error) {
+    // Tauri rejects with the plain text; the mock rejects with an Error, whose String() adds "Error: ".
+    status = { state: "error", error: error instanceof Error ? error.message : String(error) };
+  }
+  render();
+}
+
+window.addEventListener("hashchange", () => {
+  render(true);
+  announceScreen();
+});
+// A screen that reads the status itself (Revisão e aplicação) tells the title bar what it
+// found, so the two never disagree.
+window.addEventListener("agsync:status", (event) => {
+  status = event.detail;
+  renderTitle();
+});
+render(true);
+// The first screen is up: boot.js can stand down.
+window.__agsyncBooted = true;
+// That screen's own read is the first one: no need to read the same thing twice.
+if (screenFor(location.hash, all).id !== "revisao") {
+  load();
+}
+

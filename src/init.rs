@@ -51,7 +51,7 @@ pub fn init(
     });
 
     println!("[5/5] primeiro apply");
-    let apply = agsync_core::init::first_apply(&access, &crate::prompt::Terminal, yes, silent);
+    let apply = first_apply(&access, yes, silent);
     print_apply(&apply);
 
     let reachable = matches!(access, Access::Reachable { .. });
@@ -93,6 +93,20 @@ fn print_schedule(schedule: &Scheduling) {
             eprintln!("aviso: agendamento nao registrado: {reason}");
             eprintln!("o `agsync hook` dispara o check quando o shell abre");
         }
+    }
+}
+
+/// Step 5 printing the plan and each step: skipped when the repo is unreachable.
+fn first_apply(access: &Access, yes: bool, silent: bool) -> FirstApply {
+    if !matches!(access, Access::Reachable { .. }) {
+        return FirstApply::Unreachable;
+    }
+    match crate::apply::init_apply(yes, silent) {
+        Ok(true) => FirstApply::Applied,
+        Ok(false) => FirstApply::NoTty,
+        Err(e) => FirstApply::Failed {
+            reason: format!("{e:#}"),
+        },
     }
 }
 

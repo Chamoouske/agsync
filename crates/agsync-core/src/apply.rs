@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
+
 use crate::agent::link;
 use crate::cleanup;
 use crate::lock::Lock;
@@ -14,29 +16,37 @@ use crate::state::State;
 use crate::watch::Watch;
 
 mod outcome;
-mod print;
 
 pub use outcome::{Applied, Event};
 
 /// What a clean write does last: `apply` settles the check, `rollback` does not.
 pub type AfterClean = fn(&Report) -> anyhow::Result<()>;
 
-/// `agsync apply`: plans the remote head and writes it.
-pub fn apply(confirm: &dyn Confirm, adopt: bool) -> anyhow::Result<()> {
-    let _lock = Lock::wait(&Dirs::from_env()?)?;
-    let report = Report::build(adopt)?;
-    write(report, confirm, "agsync apply", settle_check).map(|_| ())
+/// `agsync init`'s first apply, planned and not written yet.
+pub enum InitPlan {
+    /// It would have to ask and `confirm` cannot answer; nothing is written. `note` as
+    /// in [`InitPlan::Ready`], none when the plan itself failed.
+    Skipped { note: Option<&'static str> },
+    /// Ready for [`run`]; `lock` must be held until it ends.
+    Ready {
+        lock: Lock,
+        report: Box<Report>,
+        /// What to tell before the plan, when it applies without asking or cannot.
+        note: Option<&'static str>,
+        /// Apply without asking: `--yes`, `--silent-update` or `silentUpdate`.
+        skip_prompt: bool,
+    },
 }
 
-/// `agsync init`'s last step: [`apply`] that does not ask when `silent` is set or
-/// agsync.yaml has `silentUpdate: true`, unless a build comes from an import. Returns
-/// false when it would have to ask and `asker` cannot answer; nothing is written then.
-pub fn init_apply(asker: &dyn Confirm, yes: bool, silent: bool) -> anyhow::Result<bool> {
-    let _lock = Lock::wait(&Dirs::from_env()?)?;
-    let no_tty = !asker.can_answer();
+/// Plans `agsync init`'s last step without printing: does not ask when `silent` is set
+/// or agsync.yaml has `silentUpdate: true`, unless a build comes from an import.
+/// [`InitPlan::Skipped`] when it would have to ask and `confirm` cannot answer.
+pub fn init_plan(yes: bool, silent: bool, confirm: &dyn Confirm) -> anyhow::Result<InitPlan> {
+    let lock = Lock::wait(&Dirs::from_env()?)?;
+    let no_tty = !confirm.can_answer();
     let skip_without_asking = !yes && !silent && no_tty;
     let report = match Report::build(false) {
-        Err(_) if skip_without_asking => return Ok(false),
+        Err(_) if skip_without_asking => return Ok(InitPlan::Skipped { note: None }),
         built => built?,
     };
     let (skip_prompt, note) = init_confirm(
@@ -45,16 +55,16 @@ pub fn init_apply(asker: &dyn Confirm, yes: bool, silent: bool) -> anyhow::Resul
         report.silent_update,
         report.has_imported_build(),
     );
-    if let Some(note) = note {
-        println!("{note}");
-    }
     if !skip_prompt && no_tty {
         report.snapshot.close()?;
-        return Ok(false);
+        return Ok(InitPlan::Skipped { note });
     }
-    let confirm = crate::prompt::yes_or(skip_prompt, asker);
-    write(report, confirm, "agsync apply", settle_check)?;
-    Ok(true)
+    Ok(InitPlan::Ready {
+        lock,
+        report: Box::new(report),
+        note,
+        skip_prompt,
+    })
 }
 
 /// Whether `init` applies without asking, and what to tell about it. `--yes` always
@@ -88,25 +98,8 @@ fn init_confirm(
     (false, None)
 }
 
-/// Shows the diff, asks for confirmation, applies, updates state, deletes the snapshot.
-/// Returns false when the user said no; `command` is named when `--yes` is missing.
-/// The caller holds the lock.
-pub fn write(
-    report: Report,
-    confirm: &dyn Confirm,
-    command: &str,
-    after_clean: AfterClean,
-) -> anyhow::Result<bool> {
-    report.print_plan();
-    let applied = run(report, confirm, command, after_clean, &mut |event| {
-        event.print()
-    })?;
-    applied.finish()?;
-    Ok(applied.confirmed)
-}
-
-/// [`write`] without printing: asks when something is pending, then builds, writes each
-/// agent, updates state and deletes the snapshot. Nothing is built or written on a no.
+/// Asks when something is pending, then builds, writes each agent, updates state and
+/// deletes the snapshot; nothing is printed. Nothing is built or written on a no.
 /// Each step goes to `on` as it happens. The caller holds the lock.
 pub fn run(
     report: Report,
@@ -166,8 +159,74 @@ pub fn run(
     Ok(applied)
 }
 
+/// A build as the plan showed it to the user: its name and the commit it resolved to.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ReviewedBuild {
+    pub name: String,
+    pub sha: String,
+}
+
+impl ReviewedBuild {
+    /// The builds apply would run for `report`.
+    pub fn of(report: &Report) -> Vec<ReviewedBuild> {
+        let job = |j: &crate::source::BuildJob| ReviewedBuild {
+            name: j.name.clone(),
+            sha: j.sha.clone(),
+        };
+        report.builds.iter().map(job).collect()
+    }
+}
+
+/// What a front end that reviewed the plan before applying checks under the lock, before
+/// anything is built or written: the plan it showed is still the remote head, every build
+/// is the one it showed (a branch or tag source, or an import, may have moved since: the
+/// user agreed to run one commit, not another), and the user agreed to run the builds
+/// (third-party code), if there are any. `builds` are the ones apply would run now.
+pub fn ensure_reviewed(
+    remote: &str,
+    reviewed: &str,
+    builds: &[ReviewedBuild],
+    reviewed_builds: &[ReviewedBuild],
+    third_party_ok: bool,
+) -> anyhow::Result<()> {
+    if remote != reviewed {
+        anyhow::bail!(
+            "o repo mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+            short(reviewed),
+            short(remote)
+        );
+    }
+    for build in builds {
+        match reviewed_builds.iter().find(|r| r.name == build.name) {
+            None => anyhow::bail!(
+                "o build {} nao estava na revisao: nada foi aplicado; revise de novo",
+                build.name
+            ),
+            Some(seen) if seen.sha != build.sha => anyhow::bail!(
+                "o build {} mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+                build.name,
+                short(&seen.sha),
+                short(&build.sha)
+            ),
+            Some(_) => {}
+        }
+    }
+    if !builds.is_empty() && !third_party_ok {
+        let what = match builds.len() {
+            1 => "1 build executa codigo".to_string(),
+            n => format!("{n} builds executam codigo"),
+        };
+        anyhow::bail!("{what} de terceiros e nao foi confirmado: nada foi aplicado");
+    }
+    Ok(())
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
 /// After a clean apply nothing is pending, and `check` may stop early at this commit.
-fn settle_check(report: &Report) -> anyhow::Result<()> {
+pub fn settle_check(report: &Report) -> anyhow::Result<()> {
     Pending::clear(&report.dirs.pending_file())?;
     let watch = Watch {
         commit: report.remote.clone(),

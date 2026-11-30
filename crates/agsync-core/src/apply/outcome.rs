@@ -68,3 +68,16 @@ pub struct Applied {
     /// What to do in each agent that had something written for the change to take effect.
     pub hints: Vec<String>,
 }
+
+impl Applied {
+    /// An error naming how many items failed, if any; the rest was applied.
+    pub fn check(&self) -> anyhow::Result<()> {
+        if self.failures > 0 {
+            anyhow::bail!(
+                "{} item(ns) falharam; os demais foram aplicados",
+                self.failures
+            );
+        }
+        Ok(())
+    }
+}

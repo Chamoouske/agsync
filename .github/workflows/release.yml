@@ -20,6 +20,7 @@ permissions:
 
 env:
   GIT_CLIFF_VERSION: 2.14.2
+  TAURI_CLI_VERSION: 2.12.6
 
 jobs:
   ci:
@@ -94,9 +95,82 @@ jobs:
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
+  desktop:
+    name: desktop (${{ matrix.os }})
+    needs: [ci, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis,msi
+          - os: ubuntu-22.04
+            bundles: appimage,deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/agsync-desktop
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set the version in the app and agsync-core manifests and lock
+        working-directory: .
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i "0,/^version = .*/s//version = \"$VERSION\"/" Cargo.toml crates/agsync-desktop/Cargo.toml
+          sed -i -E "/^name = \"agsync-(desktop|core)\"$/{n;s/^version = .*/version = \"$VERSION\"/}" crates/agsync-desktop/Cargo.lock
+          sed -i -E "s/^  \"version\": .*/  \"version\": \"$VERSION\",/" crates/agsync-desktop/tauri.conf.json
+
+      - name: Install the Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+
+      - name: Install the stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/agsync-desktop/ui/package-lock.json
+
+      - name: Install the frontend dependencies
+        run: npm ci --prefix ui
+
+      - name: Build the installers
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} -- --locked
+
+      - name: Name the installers after the app and architecture
+        run: |
+          mkdir dist
+          bundle=target/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$bundle"/nsis/*-setup.exe dist/agsync-desktop-x86_64-setup.exe
+            cp "$bundle"/msi/*.msi dist/agsync-desktop-x86_64.msi
+          else
+            cp "$bundle"/appimage/*.AppImage dist/agsync-desktop-x86_64.AppImage
+            cp "$bundle"/deb/*.deb dist/agsync-desktop-amd64.deb
+          fi
+
+      - name: Upload the installers for the publish job
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: desktop-${{ runner.os }}
+          path: crates/agsync-desktop/dist/*
+          if-no-files-found: error
+
   publish:
     name: publish
-    needs: [version, build]
+    needs: [version, build, desktop]
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -132,9 +206,14 @@ jobs:
           tag_name: v${{ needs.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           make_latest: "true"
+          fail_on_unmatched_files: false
           files: |
             dist/agsync-x86_64-pc-windows-msvc.exe
             dist/agsync-x86_64-unknown-linux-musl
+            dist/agsync-desktop-x86_64-setup.exe
+            dist/agsync-desktop-x86_64.msi
+            dist/agsync-desktop-x86_64.AppImage
+            dist/agsync-desktop-amd64.deb
             dist/SHA256SUMS
           body_path: RELEASE_NOTES.md
 
@@ -149,6 +228,7 @@ jobs:
   manifests:
     name: manifests
     needs: [version, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -233,7 +313,7 @@ jobs:
   winget:
     name: winget
     needs: [version, manifests]
-    if: vars.WINGET_SUBMIT == 'true'
+    if: ${{ !cancelled() && needs.manifests.result == 'success' && vars.WINGET_SUBMIT == 'true' }}
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}

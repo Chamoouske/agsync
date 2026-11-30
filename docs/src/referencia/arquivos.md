@@ -27,6 +27,7 @@
 | `hook-started-check` | o mtime marca o último `check` disparado pelo `hook` |
 | `agsync.lock` | só uma execução por vez escreve state e pendências |
 | `logs/check.log` | uma linha por evento do `check`; renomeado para `check.log.1` acima de 1 MB |
+| `logs/app.log` | log do app desktop: uma linha por evento (início, falhas, apply); renomeado para `app.log.1` acima de 1 MB; sem segredos. Detalhes em [`crates/agsync-desktop/README.md`](https://github.com/Chamoouske/agsync/blob/stage/crates/agsync-desktop/README.md) |
 | `logs/build-<nome>-<sha>-<ms>.log` | saída de cada build de MCP com `source` |
 | `backups/` | cópias com timestamp dos arquivos de config dos agentes e dos perfis de shell, feitas antes de cada mudança; `legacy-<data>/` do `migrate-legacy`; acessível só pelo usuário |
 | `skills/` | cache das pastas de skill, por conteúdo; os agentes recebem links para cá |

@@ -11,14 +11,14 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "agsync", "width": 900, "height": 640 }],
+    "windows": [{ "title": "agsync", "width": 1024, "height": 680, "minWidth": 900, "minHeight": 600 }],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
-      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:5173"
+      "devCsp": "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:5173"
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }

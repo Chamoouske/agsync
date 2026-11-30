@@ -56,6 +56,8 @@ cargo test --workspace --no-fail-fast
 - Testes de unidade ficam nos módulos (`#[cfg(test)]`); testes de integração, em `tests/`, com utilitários em `tests/common/`.
 - `examples/fake_agent.rs` faz o papel dos CLIs `codex`, `hermes` e `agy`: os testes copiam o binário com esses nomes para uma pasta temporária no início do PATH, e cada chamada é registrada em `$FAKE_AGENT_LOG`.
 - Agendador, notificações, shells e o sistema legado são isolados por variáveis `AGSYNC_TEST_*`, então os testes não criam tarefas nem tocam perfis reais.
+- Os repositórios git dos testes não leem o gitconfig do sistema nem o do usuário. Se o `git` de um teste falhar por erro do SO (arquivo preso por antivírus, falta de memória), o teste tenta mais uma vez e registra no log.
+- Numa máquina com pouca memória, limite o paralelismo: `cargo test --workspace --no-fail-fast -j 2 -- --test-threads=2`.
 - Alguns testes só rodam em um SO (por exemplo `tests/linux_*.rs`, `tests/wsl.rs`, `tests/windows_cmd.rs`); o CI roda em Windows e Linux.
 
 Os scripts de packaging têm testes próprios, em bash:

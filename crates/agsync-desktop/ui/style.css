@@ -1,10 +1,667 @@
-body {
-  font-family: system-ui, sans-serif;
-  margin: 24px;
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --side: #f5f7f9;
+  --line: #dde3e9;
+  --fg: #17202a;
+  --muted: #5d6b78;
+  --accent: #1f6f8b;
+  --accent-fg: #ffffff;
+  --accent-soft: #e3f0f5;
+  --ok: #1d7a46;
+  --ok-soft: #e4f4ea;
+  --warn: #8a5800;
+  --warn-soft: #fcf1dc;
+  --bad: #b3261e;
+  --bad-soft: #fbe7e5;
+  --info: #45607a;
+  --info-soft: #e9eef3;
+  --code: #f3f5f7;
+  --skel: #e5e9ee;
+  --f-display: "Space Grotesk", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --r: 4px;
 }
 
-pre {
-  background: #f4f4f4;
-  padding: 12px;
-  overflow: auto;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #151d24;
+    --side: #121920;
+    --line: #26323d;
+    --fg: #e3e9ee;
+    --muted: #93a2b0;
+    --accent: #5fb3cf;
+    --accent-fg: #06161d;
+    --accent-soft: #173341;
+    --ok: #5cc98a;
+    --ok-soft: #16301f;
+    --warn: #e7b04a;
+    --warn-soft: #33270f;
+    --bad: #f07a70;
+    --bad-soft: #3a1916;
+    --info: #9db4c9;
+    --info-soft: #1d2833;
+    --code: #0f161c;
+    --skel: #22303b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 var(--f-body);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+h3 {
+  font-size: 14px;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.window {
+  display: grid;
+  grid-template-rows: 36px minmax(0, 1fr);
+  height: 100%;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+  color: var(--muted);
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.titlebar b {
+  color: var(--fg);
+  font-family: var(--f-display);
+  font-weight: 600;
+}
+
+.titlebar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  min-height: 0;
+}
+
+nav.side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 8px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+nav.side .grp {
+  padding: 12px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+nav.side a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+nav.side a:hover {
+  background: var(--accent-soft);
+}
+
+nav.side a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+main:focus {
+  outline: none;
+}
+
+main {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 24px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+}
+
+.btn.pri {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.btn.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn[disabled]:hover {
+  border-color: var(--line);
+}
+
+.btn.pri[disabled]:hover {
+  border-color: var(--accent);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.pill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.bad {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.info {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.badge {
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel .body {
+  padding: 12px 16px;
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.banner.ok {
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+
+.banner.warn {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+
+.banner.bad {
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+.banner.info {
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+}
+
+.banner .btn {
+  color: var(--fg);
+}
+
+.banner .grow {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+}
+
+.banner .t {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.banner p {
+  margin: 4px 0 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.empty p {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+.sk {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--skel);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: rot 0.8s linear infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk,
+  .spin {
+    animation: none;
+  }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* The line that says where the log opened is empty until it does. */
+p.muted:empty {
+  display: none;
+}
+
+/* The banner of an unexpected failure stays in view when the screen under it is scrolled. */
+main > .banner.fatal {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 35%);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 12px;
+}
+
+.sw {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sw div {
+  height: 48px;
+}
+
+.sw p {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.sw p b {
+  display: block;
+  font-family: var(--f-mono);
+  font-weight: 500;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* Revisão e aplicação */
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.plan .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.op {
+  font-family: var(--f-mono);
+  font-weight: 600;
+  text-align: center;
+}
+
+.op.add {
+  color: var(--ok);
+}
+
+.op.alt {
+  color: var(--warn);
+}
+
+.op.del {
+  color: var(--bad);
+}
+
+.op.keep {
+  color: var(--info);
+}
+
+.chgs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chg,
+.res {
+  display: grid;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.chgs > :first-child {
+  border-top: 0;
+}
+
+.chg {
+  grid-template-columns: 20px 56px minmax(0, 1fr);
+}
+
+.chg.skip {
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+
+.res {
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+
+.kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.what > * {
+  overflow-wrap: anywhere;
+}
+
+.nm {
+  font-weight: 500;
+}
+
+.det {
+  flex-basis: 100%;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.check input {
+  flex: none;
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+
+.build p {
+  margin: 4px 0 0;
+}
+
+pre.cmd,
+pre.out {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--code);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Buttons inside a banner (retry, open log) sit on its right, as the one of the read error. */
+.banner > .actions {
+  flex: none;
+  align-self: center;
+}
+
+a.btn {
+  display: inline-block;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+dialog.dlg {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-y: auto;
+}
+
+dialog.dlg::backdrop {
+  background: color-mix(in srgb, #000 55%, transparent);
+}
+
+dialog.dlg h2 {
+  margin-bottom: 12px;
+}
+
+dialog.dlg p {
+  margin: 0;
+}
+
+dialog.dlg .actions {
+  margin-top: 16px;
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  nav.side {
+    flex-direction: row;
+    padding: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+
+  nav.side .grp {
+    display: none;
+  }
+
+  nav.side a {
+    white-space: nowrap;
+  }
+
+  main {
+    padding: 16px;
+  }
 }
