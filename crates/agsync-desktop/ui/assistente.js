@@ -43,7 +43,7 @@ export function formErrors(form) {
     errors.ref = "A ref não pode ter espaços.";
   }
   if (form.profiles.length === 0) {
-    errors.profiles = "Informe ao menos um perfil.";
+    errors.profiles = "Escolha ao menos um perfil.";
   }
   return errors;
 }

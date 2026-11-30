@@ -54,6 +54,11 @@ function draw(focus = "") {
 
 /** The five steps; the current one is marked, the ones not built yet say so. */
 function indicator() {
+  const now = el("p", { className: "muted", textContent: `Passo ${state.step} de ${STEPS.length}: ${STEPS[state.step - 1]}` });
+  return el("div", { className: "stack" }, now, stepList());
+}
+
+function stepList() {
   return el("ol", { className: "steps", attrs: { "aria-label": "Passos do assistente" } },
     ...STEPS.map((name, i) => {
       const n = i + 1;
@@ -95,8 +100,9 @@ function repoStep() {
   const next = button("Testar acesso", "btn pri", false, test);
   next.id = "btn-testar";
   return el("section", { className: "panel", attrs: { "aria-label": "Repositório" } },
-    el("header", {}, el("h2", { textContent: "Repositório" })),
-    el("div", { className: "body stack" }, url, ref, profilesField(), el("div", { className: "actions" }, next)));
+    el("header", {}, el("h2", { id: "titulo-repo", textContent: "Repositório", tabIndex: -1 })),
+    el("div", { className: "body stack" }, el("p", { className: "step-lead", textContent: "Onde está o agsync.yaml desta máquina." }),
+      url, ref, profilesField(), el("div", { className: "actions" }, next)));
 }
 
 /** The profiles as chips, each removable, and a field to add more. */
@@ -125,9 +131,13 @@ function profilesField() {
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", "campo-perfil-erro");
   }
+  input.setAttribute("aria-label", "Novo perfil");
   const row = el("div", { className: "row" }, input, button("Adicionar", "btn", false, add));
-  return field("campo-perfil", "Perfis", el("div", { className: "stack" }, chips, row), state.errors.profiles,
-    "Ao menos um. Enter adiciona; separe vários por vírgula ou espaço.");
+  const error = state.errors.profiles;
+  return el("fieldset", { className: "field" },
+    el("legend", { textContent: "Perfis" }), el("div", { className: "stack" }, chips, row),
+    el("p", { className: "muted", id: "campo-perfil-ajuda", textContent: "Ao menos um. Enter adiciona; separe vários por vírgula ou espaço." }),
+    error ? el("p", { className: "alert-bad", id: "campo-perfil-erro", textContent: error, attrs: { role: "alert" } }) : "");
 }
 
 /** Goes to step 2 and tests the repo, unless the form is wrong. */
@@ -167,7 +177,8 @@ function accessStep() {
   if (state.test === "testing") {
     body.push(el("div", { className: "banner info" },
       el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
-      el("div", { className: "grow" }, el("div", { className: "t" }, "Testando o acesso: git ls-remote e agsync.yaml"),
+      el("div", { className: "grow" }, el("div", { className: "t" }, "Testando o acesso ao repo…"),
+        el("p", { className: "muted" }, "Em curso: ", el("code", {}, "git ls-remote"), " e leitura do agsync.yaml."),
         state.slow ? el("p", { className: "muted" }, "Ainda lendo: um repo grande ou uma rede lenta leva mais tempo. Pode esperar.") : "")));
   } else if (state.test === "failed") {
     body.push(failureBanner());
@@ -176,19 +187,21 @@ function accessStep() {
   }
   const tested = state.test === "done";
   const sure = tested && probeSummary(state.probe, form.profiles).yaml === "valid";
-  const save = button(state.saving ? "Salvando…" : sure ? "Salvar e continuar" : "Continuar mesmo assim", sure ? "btn pri" : "btn", !tested || state.saving, saveAndGo);
+  const save = button(state.saving ? "Salvando…" : sure ? "Salvar e continuar" : "Seguir mesmo assim", sure ? "btn pri" : "btn", !tested || state.saving, saveAndGo);
   save.id = "btn-salvar";
   const again = button("Testar de novo", "btn", state.test === "testing", () => runTest());
   again.id = "btn-de-novo";
   const back = button("Voltar", "btn", state.saving, () => {
     runs += 1;
     state.step = 1;
-    draw("btn-testar");
+    draw("titulo-repo");
   });
   back.id = "btn-voltar";
   return el("section", { className: "panel", attrs: { "aria-label": "Acesso ao repo" } },
     el("header", {}, el("h2", { id: "titulo-acesso", textContent: "Acesso ao repo", tabIndex: -1 })),
-    el("div", { className: "body stack" }, ...body, ...notBuilt(tested), el("div", { className: "actions" }, back, again, save)));
+    el("div", { className: "body stack" }, el("p", { className: "step-lead", textContent: "Confere se esta máquina consegue ler o repo. O agsync nunca pede senha." }),
+      ...body, ...notBuilt(tested), el("div", { className: "actions" }, back, again, save),
+      tested && !sure ? el("p", { className: "muted", textContent: "O primeiro apply será pulado." }) : ""));
 }
 
 /** The banner of a test that could not run at all (the command failed). */
@@ -203,33 +216,29 @@ function failureBanner() {
 /** What the test found: reached or not, and what `agsync.yaml` says. */
 function result(sum) {
   if (!sum.reachable) {
-    const box = banner("bad", "Repo inacessível", sum.reason);
+    const box = banner("bad", "Não foi possível ler o repo", sum.reason);
     const grow = box.querySelector(".grow");
     box.setAttribute("role", "alert");
     if (sum.hint) {
       grow.append(el("p", {}, sum.hint));
     }
-    grow.append(el("p", { className: "muted" }, "Próximo passo: corrija a URL, a ref ou a credencial e use Testar de novo. Dá para seguir assim mesmo: o primeiro apply é pulado e roda depois, pelo Painel."));
+    grow.append(el("p", { className: "muted" }, "Próximo passo: confira a URL e a credencial desta máquina (chave SSH, credential helper ou token na URL)."));
     return [box];
   }
-  const out = [banner("ok", `Repo acessível: ${form.ref.trim() || "main"} = ${sum.commit}`)];
   if (sum.yaml === "valid") {
-    const valid = banner("ok", "agsync.yaml válido", sum.repoProfiles.length > 0 ? undefined : "O repo não declara perfis.");
-    if (sum.repoProfiles.length > 0) {
-      valid.querySelector(".grow").append(el("p", {}, "Perfis do repo: ", ...sum.repoProfiles.map((p) => pill("info", p))));
-    }
-    out.push(valid);
+    const names = sum.repoProfiles.length > 0 ? sum.repoProfiles.join(", ") : "nenhum declarado";
+    const out = [banner("ok", `Acesso ok. Commit ${sum.commit}, agsync.yaml válido, perfis: ${names}.`)];
+    out[0].setAttribute("role", "status");
     if (sum.unknown.length > 0) {
       out.push(banner("warn", `${sum.unknown.length === 1 ? "Este perfil não existe" : "Estes perfis não existem"} no repo: ${sum.unknown.join(", ")}`,
         "Itens limitados a eles não valem aqui. Volte e corrija, ou siga se foi de propósito."));
     }
-  } else {
-    const box = banner("bad", "agsync.yaml inválido", sum.yamlError);
-    box.setAttribute("role", "alert");
-    box.querySelector(".grow").append(el("p", { className: "muted" }, "Próximo passo: corrija o agsync.yaml no repo e use Testar de novo. Dá para seguir assim mesmo; nada é aplicado até ele validar."));
-    out.push(box);
+    return out;
   }
-  return out;
+  const box = banner("bad", "agsync.yaml inválido", sum.yamlError);
+  box.setAttribute("role", "alert");
+  box.querySelector(".grow").append(el("p", { className: "muted" }, `Acesso ok. Commit ${sum.commit}, mas o agsync.yaml não valida. Próximo passo: corrija o agsync.yaml no repo e use Testar de novo.`));
+  return [box];
 }
 
 /** Steps 3 to 5 come in the next PR; saying so keeps "Salvar e continuar" honest. */

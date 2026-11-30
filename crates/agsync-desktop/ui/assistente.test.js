@@ -23,7 +23,7 @@ test("typing several profiles adds each once, in order", () => {
 });
 
 test("the form needs a url and a profile, and a ref without blanks", () => {
-  assert.deepEqual(formErrors({ url: "", ref: "", profiles: [] }), { url: "Informe a URL do repo.", profiles: "Informe ao menos um perfil." });
+  assert.deepEqual(formErrors({ url: "", ref: "", profiles: [] }), { url: "Informe a URL do repo.", profiles: "Escolha ao menos um perfil." });
   assert.deepEqual(formErrors({ url: "  ", ref: "", profiles: ["work"] }), { url: "Informe a URL do repo." });
   assert.deepEqual(formErrors({ url: "u", ref: "a b", profiles: ["work"] }), { ref: "A ref não pode ter espaços." });
   assert.deepEqual(formErrors({ url: "u", ref: "", profiles: ["work"] }), {});
