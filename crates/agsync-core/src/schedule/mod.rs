@@ -135,11 +135,16 @@ impl Scheduled {
 /// Registers the check every `check_interval_minutes` of `machine.toml` (default 15),
 /// without printing.
 pub fn register() -> anyhow::Result<Scheduled> {
-    let exe = crate::paths::current_exe()?;
+    register_exe(&crate::paths::current_exe()?)
+}
+
+/// [`register`] for the check of `exe`, which is not the running binary when the app
+/// registers the CLI that sits next to it.
+pub fn register_exe(exe: &Path) -> anyhow::Result<Scheduled> {
     let minutes = interval()?;
-    let notes = for_this_machine().install(&exe, minutes)?;
+    let notes = for_this_machine().install(exe, minutes)?;
     Ok(Scheduled {
-        exe,
+        exe: exe.to_path_buf(),
         minutes,
         notes,
     })
