@@ -34,11 +34,13 @@ impl Level {
 }
 
 /// What a screen can offer to fix a check, when the fix is one command of the app.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Fix {
     /// The periodic check is not registered for this agsync: register it again.
     Schedule,
+    /// `agsync.yaml` asks for this secret and nothing defines it: set it.
+    Secret(String),
 }
 
 /// One line of `agsync doctor`.
@@ -187,6 +189,9 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
 #[derive(Serialize, Debug)]
 pub struct Health {
     pub report: Report,
+    /// The schedule was judged against a CLI. False when there was none to judge it against, so
+    /// a report with no problem does not say the schedule is fine.
+    pub schedule_checked: bool,
     /// `YYYY-MM-DDTHH:MM:SSZ`
     pub ran_at: String,
 }
@@ -196,6 +201,7 @@ pub fn health_for(exe: Option<&std::path::Path>) -> Health {
     let report = report_for(exe).redacted();
     Health {
         report,
+        schedule_checked: exe.is_some(),
         ran_at: crate::checklog::utc_now(),
     }
 }
@@ -416,10 +422,13 @@ fn check_items(
                 Some((origin, _)) => {
                     checks.ok(&format!("mcp {name}: segredo {var} ({})", origin.label()))
                 }
-                None => checks.problem(&format!(
-                    "mcp {name}: {}",
-                    crate::deliver::missing_hint(&var)
-                )),
+                None => {
+                    checks.problem(&format!(
+                        "mcp {name}: {}",
+                        crate::deliver::missing_hint(&var)
+                    ));
+                    checks.fixable(Fix::Secret(var));
+                }
             }
         }
     }

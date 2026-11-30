@@ -14,6 +14,7 @@ use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
+use agsync_core::secret::{self, view::Table};
 use tauri::ipc::Channel;
 
 /// Logs a command that failed and hands the message to the window: the window shows the real
@@ -217,6 +218,38 @@ async fn reinstall_schedule() -> Result<Reinstalled, String> {
     .map_err(|e: anyhow::Error| failed("reinstall_schedule", format!("{e:#}")))
 }
 
+/// The secrets of this machine: names, where each comes from and who uses it. Local files and
+/// environment only, and never a value.
+#[tauri::command]
+async fn secrets() -> Result<Table, String> {
+    tauri::async_runtime::spawn_blocking(|| secret::view::table(&Dirs::from_env()?))
+        .await
+        .map_err(|e| failed("secrets", e.to_string()))?
+        .map_err(|e| failed("secrets", format!("{e:#}")))
+}
+
+/// `agsync secret set`: writes the value to `secrets.env`, replacing the one it had (the window
+/// asked the user first). The value comes in here and goes nowhere else: the answer has none, the
+/// log gets only the name, and an error is masked with the value before it leaves.
+#[tauri::command]
+async fn secret_set(name: String, value: String) -> Result<(), String> {
+    let shown = name.clone();
+    let written = tauri::async_runtime::spawn_blocking(move || {
+        let done = secret::view::set(&Dirs::from_env()?, &name, &value);
+        Ok::<_, anyhow::Error>(done.map_err(|e| secret::redact_with(&format!("{e:#}"), &[value])))
+    })
+    .await
+    .map_err(|e| failed("secret_set", e.to_string()))?
+    .map_err(|e| failed("secret_set", format!("{e:#}")))?;
+    match written {
+        Ok(()) => {
+            applog::info(&format!("segredos: {shown} gravado"));
+            Ok(())
+        }
+        Err(message) => Err(failed("secret_set", message)),
+    }
+}
+
 /// `agsync check` now: reads the remote, records what it found and says whether it ran. It
 /// uses the network; another agsync holding the lock is answered, not waited for.
 #[tauri::command]
@@ -353,6 +386,8 @@ fn main() {
             init_hook,
             health,
             reinstall_schedule,
+            secrets,
+            secret_set,
             check_now,
             apply,
             open_logs,
