@@ -20,6 +20,8 @@ const where = document.getElementById("where");
 let status = { state: "loading" };
 /** There is a machine.toml: `null` until a read says. "Primeiro uso" is in the menu only while it is `false`. */
 let configured = null;
+// The first-use assistant is running: its screen stays in the menu after it saved machine.toml.
+let wizard = false;
 
 // Whatever nobody catches is logged and shown above the screen, never left as a blank page.
 mount(main);
@@ -107,7 +109,7 @@ function renderTitle() {
 }
 
 function renderScreen(entering) {
-  const shown = visibleScreens(all, { configured });
+  const shown = visibleScreens(all, { configured, wizard });
   const screen = screenFor(location.hash, shown);
   nav.replaceChildren();
   let group = "";
@@ -183,6 +185,11 @@ window.addEventListener("agsync:status", (event) => {
   setConfigured({ ok: true, unconfigured: false }[status.state]);
 });
 
+window.addEventListener("agsync:wizard", (event) => {
+  wizard = event.detail === true;
+  render();
+});
+
 /** Learns whether the machine has a machine.toml; the menu and the first screen follow it. @param {boolean | undefined} value */
 function setConfigured(value) {
   if (value === undefined || value === configured) {
@@ -210,7 +217,7 @@ render(true);
 window.__agsyncBooted = true;
 // That screen's own read is the first one: no need to read the same thing twice.
 // The panel reads its own, local, and tells the title bar the same way.
-if (!["revisao", "painel", "init"].includes(screenFor(location.hash, visibleScreens(all, { configured })).id)) {
+if (!["revisao", "painel", "init"].includes(screenFor(location.hash, visibleScreens(all, { configured, wizard })).id)) {
   load();
 }
 learnConfigured();

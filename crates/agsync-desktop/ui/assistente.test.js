@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addProfiles, formErrors, normalizeProfile, probeSummary, STEPS, wantedRef } from "./assistente.js";
+import { addProfiles, formErrors, hookSummary, lastStep, normalizeProfile, probeSummary, scheduleSummary, schedulerNote, STEPS, wantedRef } from "./assistente.js";
 
 const COMMIT = "8d41e07a1b2c3d4e5f60718293a4b5c6d7e8f901";
 const reachable = (yaml) => ({ access: { status: "reachable", commit: COMMIT }, yaml });
@@ -61,4 +61,40 @@ test("an unreachable repo gives the git output and the hint, and no yaml", () =>
   assert.equal(sum.hint, "ssh-add");
   assert.equal(sum.yaml, null);
   assert.equal(sum.commit, null);
+});
+
+test("step 3 says what registers the check on this OS", () => {
+  assert.match(schedulerNote("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), /Agendador de Tarefas, sem admin/);
+  assert.match(schedulerNote("Mozilla/5.0 (X11; Linux x86_64)"), /systemd/);
+});
+
+test("a registered check says its interval; a failure is a warning with the terminal command", () => {
+  const ok = scheduleSummary({ status: "scheduled", exe: "agsync", minutes: 15, notes: ["nota"] });
+  assert.deepEqual(ok, { ok: true, title: "Check agendado a cada 15 min.", detail: "nota" });
+  const bad = scheduleSummary({ status: "failed", reason: "schtasks: acesso negado" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.title, /Rode agsync init no terminal/);
+  assert.equal(bad.detail, "schtasks: acesso negado");
+});
+
+test("each shell of the hook answer is one line, and a failure does not hide the others", () => {
+  const lines = hookSummary([
+    { outcome: "installed", shell: "bash", profile: "~/.bashrc" },
+    { outcome: "already_there", shell: "zsh", profile: "~/.zshrc" },
+    { outcome: "failed", shell: "fish", reason: "acesso negado" },
+    { outcome: "no_profile", shell: "pwsh" },
+  ]);
+  assert.deepEqual(lines.map((l) => l.ok), [true, true, false, false]);
+  assert.equal(lines[0].text, "bash: hook instalado em ~/.bashrc");
+  assert.equal(lines[2].text, "fish: hook não instalado: acesso negado");
+});
+
+test("the last step reviews the first apply only when the repo was read", () => {
+  assert.equal(lastStep("valid").review, true);
+  const unread = lastStep(null);
+  assert.equal(unread.review, false);
+  assert.match(unread.text, /o repo não foi lido/);
+  const invalid = lastStep("invalid");
+  assert.equal(invalid.review, false);
+  assert.match(invalid.text, /agsync.yaml não valida/);
 });

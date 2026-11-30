@@ -126,6 +126,64 @@ pub fn offer(
     Ok(())
 }
 
+/// A shell on this machine that can get the hook: what a screen shows before asking.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub shell: String,
+    pub profile: PathBuf,
+    /// Folder where the profile is copied before it changes.
+    pub backups: PathBuf,
+    /// The hook is already in the profile.
+    pub hooked: bool,
+}
+
+/// The shells present on this machine with a profile to change, in [`all`] order.
+pub fn candidates() -> anyhow::Result<Vec<Candidate>> {
+    let backups = Dirs::from_env()?.backups();
+    let mut found = Vec::new();
+    for shell in all().into_iter().filter(|s| s.present()) {
+        let Some(profile) = shell.profile() else {
+            continue;
+        };
+        let hooked = block::has_block(&read(&profile)?);
+        found.push(Candidate {
+            shell: shell.name().to_string(),
+            profile,
+            backups: backups.clone(),
+            hooked,
+        });
+    }
+    Ok(found)
+}
+
+/// Installs the hook of `exe` in each shell of `names` (as [`candidates`] names them), with
+/// no questions; the profile is copied to the backups folder first. One entry per name.
+pub fn install_in(exe: &Path, names: &[String]) -> anyhow::Result<Vec<Hooked>> {
+    let backups = Dirs::from_env()?.backups();
+    let shells = all();
+    let mut done = Vec::new();
+    for name in names {
+        let found = shells.iter().find(|s| s.name() == name && s.present());
+        let Some(profile) = found.and_then(|s| s.profile()) else {
+            done.push(Hooked::NoProfile {
+                shell: name.clone(),
+            });
+            continue;
+        };
+        let body = found.map(|s| s.body(exe)).unwrap_or_default();
+        let shell = name.clone();
+        done.push(match install_into(&profile, &body, &backups) {
+            Ok(true) => Hooked::Installed { shell, profile },
+            Ok(false) => Hooked::AlreadyThere { shell, profile },
+            Err(e) => Hooked::Failed {
+                shell,
+                reason: format!("{e:#}"),
+            },
+        });
+    }
+    Ok(done)
+}
+
 /// Removes the block from every known profile that has it.
 pub fn remove() -> anyhow::Result<()> {
     let backups = Dirs::from_env()?.backups();

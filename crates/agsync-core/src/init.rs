@@ -258,7 +258,16 @@ pub fn save_new(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
 
 /// Step 3: registers the periodic check.
 pub fn schedule() -> Scheduling {
-    match crate::schedule::register() {
+    scheduling(crate::schedule::register())
+}
+
+/// Step 3 for the check of `exe`, the CLI next to the app.
+pub fn schedule_exe(exe: &std::path::Path) -> Scheduling {
+    scheduling(crate::schedule::register_exe(exe))
+}
+
+fn scheduling(result: anyhow::Result<Scheduled>) -> Scheduling {
+    match result {
         Ok(scheduled) => Scheduling::Scheduled(scheduled),
         Err(e) => Scheduling::Failed {
             reason: format!("{e:#}"),

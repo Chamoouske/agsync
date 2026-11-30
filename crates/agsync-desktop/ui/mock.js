@@ -289,12 +289,52 @@ async function initTest({ url }) {
   return { access, yaml: { status: "valid", profiles: status.profiles, silent_update: false } };
 }
 
+/** The url the assistant saved: the later steps answer by what it says, as the test does. */
+let savedUrl = "";
+
 async function initSave({ url }) {
+  savedUrl = url;
   if (/falha-ao-salvar/.test(url)) {
     throw new Error("gravar machine.toml: acesso negado");
   }
   await sleep(300);
   machineSaved = true;
+}
+
+/** Step 3: the check is registered; `sem-agendador` in the url makes it fail, as a denied task would. */
+async function initSchedule() {
+  await sleep(700);
+  if (/sem-agendador/.test(savedUrl)) {
+    return { status: "failed", reason: "schtasks /Create: acesso negado" };
+  }
+  return { status: "scheduled", exe: "/opt/agsync/agsync", minutes: 15, notes: [] };
+}
+
+/** Step 4: the shells with a profile; `sem-shells` in the url leaves none. */
+async function initShells() {
+  await sleep(300);
+  if (/sem-shells/.test(savedUrl)) {
+    return [];
+  }
+  const backups = "~/.local/share/agsync/backups";
+  return [
+    { shell: "PowerShell 7", profile: "~/Documents/PowerShell/profile.ps1", backups, hooked: false },
+    { shell: "bash", profile: "~/.bashrc", backups, hooked: false },
+    { shell: "zsh", profile: "~/.zshrc", backups, hooked: true },
+  ];
+}
+
+/** Step 4: the hook of the marked shells; `sem-hook` in the url fails the first one. */
+async function initHook({ shells }) {
+  await sleep(600);
+  const found = await initShells();
+  return shells.map((name, i) => {
+    const one = found.find((s) => s.shell === name);
+    if (/sem-hook/.test(savedUrl) && i === 0) {
+      return { outcome: "failed", shell: name, reason: "escrever o perfil: acesso negado" };
+    }
+    return one?.hooked ? { outcome: "already_there", shell: name, profile: one.profile } : { outcome: "installed", shell: name, profile: one?.profile ?? "" };
+  });
 }
 
 async function checkNow() {
@@ -317,6 +357,9 @@ const commands = {
   panel,
   init_test: initTest,
   init_save: initSave,
+  init_schedule: initSchedule,
+  init_shells: initShells,
+  init_hook: initHook,
   check_now: checkNow,
   apply,
   open_logs: async () => {
