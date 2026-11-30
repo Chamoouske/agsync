@@ -42,11 +42,24 @@ No modo navegador, `?estado=vazio#init` abre o assistente. O texto da URL escolh
 
 A tela mostra o `agsync doctor`: uma linha por verificação, com o nível (ok, info, aviso, problema), o texto do CLI, o resumo no alto ("Nenhum problema.", "N problemas, M avisos.", com o zero omitido), "Rodado há N min" e o "há N min" de cada linha. Textos confirmados pelo UX (PER-50-03). O diagnóstico usa a rede (repo, git), por isso só roda no botão **Rodar diagnóstico**; antes disso a tela diz que ele ainda não rodou, e o resultado fica ao trocar de tela. Os textos passam pela redação central de segredos antes de chegar à janela.
 
-**Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Sem o `agsync` ao lado do app (os builds de hoje), o agendamento não é julgado: a linha vira info ("agendamento não verificado aqui") e sem botão, para não acusar de errada a tarefa do usuário. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
+**Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Sem o `agsync` ao lado do app (os builds de hoje), o agendamento não é julgado: a linha vira info ("agendamento não verificado aqui") e sem botão, para não acusar de errada a tarefa do usuário, e o resumo diz "Nenhum problema. O agendamento não foi verificado aqui." em vez de ficar verde. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
 
 Comandos IPC: `health` (roda o doctor e devolve o relatório com a hora) e `reinstall_schedule` (registra o check e devolve o resultado com um doctor novo). Os testes de agendamento rodam só em sandbox (agendador em arquivo, HOME temporário): ver `tests/doctor_saude.rs`.
 
 No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento ausente e um segredo ausente), `limpo`, `problema` (agendamento aponta para outro binário), `parou` (o doctor para antes do fim), `erro`, `lento` (20 s), `sem-cli` (sem o agsync ao lado do app: o agendamento não é julgado) e `sem-agendador` (reinstalar falha).
+
+### Segredos
+
+Abaixo do diagnóstico, a tabela de segredos (`agsync secret list`, com origem e "usado por") e o formulário para definir um (`agsync secret set`).
+
+- **Arquivo e permissão:** `secrets.env` na pasta de configuração do agsync (`secret::file_path(config_dir)`: `AGSYNC_CONFIG_DIR` ou o padrão do SO), escrito por `secret::file::write_private`: modo 0600 no Linux, DACL protegida só com o usuário atual no Windows, por arquivo temporário e rename. O doctor confere o mesmo ("acessivel so pelo usuario").
+- **Origem:** o ambiente vence o arquivo, como na resolução de `${VAR}`. Vindo do ambiente, a tela só informa e não oferece gravar por cima; ausente é o que o `agsync.yaml` pede e nada define.
+- **Usado por:** os `${VAR}` dos mcps do `agsync.yaml` do commit aplicado, lido do cache de snapshots, sem rede. Sem commit aplicado ou sem o cache, a coluna fica vazia e a tela avisa. Não cobre mcps de imports.
+- **Gravar:** nome só letras, números e `_` (sem começar por número); valor vazio não grava. Sobrescrever um valor que o `secrets.env` já tem pede confirmação (em "Trocar valor" e ao digitar um nome que já existe). Depois de gravar o campo é limpo e o valor não é mostrado de novo.
+- **Do doctor:** "Definir segredo" na linha de um segredo ausente leva o nome ao formulário e foca o campo Nome. O doctor só é lido de novo no botão.
+- **Valor (D-009):** a tabela e o diagnóstico não trazem valor; o único ponto em que um valor entra é o argumento de `secret_set`, da janela para o app, e nada o devolve. O log recebe só o nome ("segredos: NOME gravado"), uma falha é mascarada com o valor antes de sair, e `secret_set` fica fora do mapa de chamadas em curso do `ipc.js` (a chave dele seria feita dos argumentos). Teste: `tests/secret_saude.rs`, em sandbox.
+
+Comandos IPC: `secrets` (a tabela) e `secret_set` (nome e valor). No modo navegador, `?segredos=` escolhe a tabela: `normal`, `vazio`, `sem-yaml`, `erro`, `lento` e `falha-ao-gravar`; o mock guarda só os nomes.
 
 ## Falhas inesperadas
 

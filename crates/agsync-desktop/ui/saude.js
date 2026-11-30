@@ -1,14 +1,15 @@
 /**
- * "Saúde e segredos", the doctor half: what `agsync doctor` finds, one line per check with its
+ * "Saúde e segredos", the doctor half (the secrets are in saude-segredos.js): what `agsync doctor` finds, one line per check with its
  * level, when it ran and the fix the app can do itself ("Reinstalar agendamento"). The doctor
  * uses the network, so it runs when the user asks, not by itself when the screen opens; until
  * then the screen says it has not run. What it showed stays when the user goes to another screen.
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
-import { fixLabel, levelOf, reinstallSummary, summary } from "./diagnostico.js";
+import { fixLabel, fixOf, levelOf, reinstallSummary, summary } from "./diagnostico.js";
 import { ago } from "./estado.js";
 import { invoke } from "./ipc.js";
+import { define, leaveSecrets, mountSecrets } from "./saude-segredos.js";
 
 /** How often "há 3 min" is rewritten while the screen is open. */
 const TICK_MS = 30_000;
@@ -34,19 +35,20 @@ function message(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The content of the screen. */
+/** The content of the screen: the doctor, then the secrets. */
 export function mountHealth() {
   if (!timer) {
     timer = setInterval(tick, TICK_MS);
   }
   draw();
-  return root;
+  return el("div", { className: "stack" }, root, mountSecrets());
 }
 
-/** The user went to another screen: stop the clock. */
+/** The user went to another screen: stop the clock, and leave no secret value in the page. */
 export function leaveHealth() {
   clearInterval(timer);
   timer = 0;
+  leaveSecrets();
 }
 
 /** Runs the doctor. */
@@ -141,8 +143,8 @@ function errorView() {
 }
 
 /** @param {import("./ipc.js").Health} health */
-function readyView({ report, ran_at }) {
-  const found = summary(report);
+function readyView({ report, ran_at, schedule_checked }) {
+  const found = summary(report, schedule_checked);
   const box = banner(found.kind, found.text);
   box.setAttribute("role", "status");
   const parts = [box];
@@ -173,7 +175,10 @@ function readyView({ report, ran_at }) {
 function row(check, i, ranAt) {
   const level = levelOf(check.level);
   const label = fixLabel(check.fix);
-  const fix = label ? button(label, "btn", view.fixing, () => reinstall(i)) : "";
+  const found = fixOf(check.fix);
+  // "Definir segredo" only takes the user to the form: the secret is typed there, never here.
+  const act = found?.kind === "secret" ? () => define(found.name) : () => reinstall(i);
+  const fix = label ? button(label, "btn", view.fixing, act) : "";
   if (fix) {
     fix.id = `corrigir-${i}`;
   }

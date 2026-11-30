@@ -127,9 +127,14 @@
  */
 
 /**
+ * What the app can do about a check: reinstall the schedule, or set the secret the check names.
+ * @typedef {"schedule" | { secret: string }} DoctorFix
+ */
+
+/**
  * `Report` of `agsync_core::doctor`: one line per check. `fix` names what the app can do about it.
  * @typedef {object} DoctorReport
- * @property {{ level: "ok" | "info" | "warn" | "problem", text: string, fix?: "schedule" }[]} checks
+ * @property {{ level: "ok" | "info" | "warn" | "problem", text: string, fix?: DoctorFix }[]} checks
  * @property {boolean} complete false when the doctor stopped before the end
  * @property {string | null} error
  */
@@ -138,7 +143,24 @@
  * The `health` command: the doctor with its texts redacted, and when it ran.
  * @typedef {object} Health
  * @property {DoctorReport} report
+ * @property {boolean} schedule_checked false when there was no CLI to judge the schedule against
  * @property {string} ran_at UTC time, `YYYY-MM-DDTHH:MM:SSZ`
+ */
+
+/**
+ * The `secrets` command: the names of this machine's secrets and where each comes from. Never a value.
+ * @typedef {object} SecretsTable
+ * @property {string} file where `secrets.env` is
+ * @property {SecretRow[]} rows
+ * @property {boolean} references_read the applied agsync.yaml was read, so `used_by` is filled
+ */
+
+/**
+ * @typedef {object} SecretRow
+ * @property {string} name
+ * @property {"file" | "env" | "missing"} source
+ * @property {boolean} in_file `secrets.env` has a value for it, so setting it again replaces that value
+ * @property {string[]} used_by what asks for it, as `mcp context7`
  */
 
 /**
@@ -189,8 +211,12 @@ export async function invoke(command, args, onEvent, options = {}) {
   }
 }
 
-/** Commands that are not given up on: an apply can take as long as its builds do. */
-const NO_DEADLINE = new Set(["apply"]);
+/**
+ * Commands that are not given up on: an apply can take as long as its builds do. `secret_set`
+ * is here for another reason: its arguments hold a secret, and a call that waits under a key made
+ * of its arguments (below) would keep it in a map.
+ */
+const NO_DEADLINE = new Set(["apply", "secret_set"]);
 
 /** What a command is called in a message to a person. */
 const LABELS = {
@@ -203,6 +229,8 @@ const LABELS = {
   init_shells: "A busca dos perfis de shell",
   init_hook: "A instalação do hook de shell",
   health: "O diagnóstico",
+  secrets: "A leitura dos segredos",
+  secret_set: "A gravação do segredo",
   reinstall_schedule: "A reinstalação do agendamento",
   open_logs: "A abertura do log",
 };

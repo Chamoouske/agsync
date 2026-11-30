@@ -17,21 +17,37 @@ export function levelOf(level) {
   return LEVELS[level] ?? LEVELS.info;
 }
 
-/** What each fix of a check is called on its button. */
-const FIXES = { schedule: "Reinstalar agendamento" };
+/**
+ * What the app can do about a check: reinstall the schedule, or set the secret it names. The
+ * JSON of the core has `"schedule"` or `{ "secret": "NAME" }`.
+ * @param {import("./ipc.js").DoctorFix | undefined} fix
+ * @returns {{ kind: "schedule" } | { kind: "secret", name: string } | null}
+ */
+export function fixOf(fix) {
+  if (fix === "schedule") {
+    return { kind: "schedule" };
+  }
+  return typeof fix === "object" && fix?.secret ? { kind: "secret", name: fix.secret } : null;
+}
 
-/** @param {string | undefined} fix @returns {string | null} */
+/** The text of the button of a fix, or `null` when the check has none. @param {import("./ipc.js").DoctorFix | undefined} fix */
 export function fixLabel(fix) {
-  return (fix && FIXES[fix]) || null;
+  const found = fixOf(fix);
+  if (!found) {
+    return null;
+  }
+  return found.kind === "schedule" ? "Reinstalar agendamento" : "Definir segredo";
 }
 
 /**
  * The line over the list: how many problems, or that nothing is wrong. A doctor that stopped
- * early did not look at everything, so it never says "Nenhum problema".
+ * early did not look at everything, so it never says "Nenhum problema". Without a CLI to judge the
+ * schedule against (`scheduleChecked` false) it says so too, and is not green.
  * @param {import("./ipc.js").DoctorReport} report
- * @returns {{ kind: "ok" | "warn" | "bad", text: string }}
+ * @param {boolean} [scheduleChecked]
+ * @returns {{ kind: "ok" | "info" | "warn" | "bad", text: string }}
  */
-export function summary(report) {
+export function summary(report, scheduleChecked = true) {
   const problems = report.checks.filter((c) => c.level === "problem").length;
   const warns = report.checks.filter((c) => c.level === "warn").length;
   if (problems > 0) {
@@ -40,7 +56,11 @@ export function summary(report) {
   if (!report.complete) {
     return { kind: "warn", text: "O diagnóstico parou antes do fim." };
   }
-  return warns > 0 ? { kind: "warn", text: `${plural(warns, "aviso", "avisos")}.` } : { kind: "ok", text: "Nenhum problema." };
+  const unchecked = scheduleChecked ? "" : " O agendamento não foi verificado aqui.";
+  if (warns > 0) {
+    return { kind: "warn", text: `${plural(warns, "aviso", "avisos")}.${unchecked}` };
+  }
+  return { kind: scheduleChecked ? "ok" : "info", text: `Nenhum problema.${unchecked}` };
 }
 
 /**

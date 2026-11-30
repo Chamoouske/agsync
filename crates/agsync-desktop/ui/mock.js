@@ -359,6 +359,54 @@ async function checkNow() {
  * `sem-cli` has no agsync next to the app, so the schedule is not judged; `sem-agendador` makes "Reinstalar agendamento" fail. Reinstalling fixes the schedule.
  */
 const healthScenario = new URLSearchParams(globalThis.location?.search).get("saude") ?? "normal";
+
+/**
+ * Segredos: `?segredos=` picks the table. `normal` has one secret missing, one in secrets.env and
+ * one from the environment; `vazio` has none; `sem-yaml` has no agsync.yaml applied here, so nothing
+ * says who uses what; `erro` fails to read; `lento` takes 4 s; `falha-ao-gravar` fails to write.
+ * Setting one changes the table, and the doctor stops offering it. The mock keeps the names only:
+ * the value is never stored, as it is not in the app.
+ */
+const secretsScenario = new URLSearchParams(globalThis.location?.search).get("segredos") ?? "normal";
+const secretRows = secretsScenario === "vazio"
+  ? []
+  : [
+      { name: "CONTEXT7_API_KEY", source: "missing", in_file: false, used_by: secretsScenario === "sem-yaml" ? [] : ["mcp context7"] },
+      { name: "GITHUB_TOKEN", source: "file", in_file: true, used_by: secretsScenario === "sem-yaml" ? [] : ["mcp github"] },
+      { name: "OPENAI_API_KEY", source: "env", in_file: false, used_by: secretsScenario === "sem-yaml" ? [] : ["mcp docs", "mcp search"] },
+    ];
+
+async function secrets() {
+  if (secretsScenario === "lento") {
+    await sleep(4000);
+  }
+  await sleep(250);
+  if (secretsScenario === "erro") {
+    throw new Error("ler ~/.config/agsync/secrets.env: acesso negado");
+  }
+  return { file: "~/.config/agsync/secrets.env", rows: structuredClone(secretRows), references_read: secretsScenario !== "sem-yaml" };
+}
+
+async function secretSet({ name, value }) {
+  await sleep(500);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error("nome invalido (use letras, numeros e _)");
+  }
+  if (!value) {
+    throw new Error("valor vazio; nada gravado");
+  }
+  if (secretsScenario === "falha-ao-gravar") {
+    throw new Error("gravar ~/.config/agsync/secrets.env: acesso negado");
+  }
+  const row = secretRows.find((r) => r.name === name);
+  if (row) {
+    row.in_file = true;
+    row.source = row.source === "env" ? "env" : "file";
+  } else {
+    secretRows.push({ name, source: "file", in_file: true, used_by: [] });
+    secretRows.sort((a, b) => a.name.localeCompare(b.name));
+  }
+}
 let scheduleFixed = false;
 
 function healthChecks() {
@@ -377,8 +425,8 @@ function healthChecks() {
     schedule,
     { level: "ok", text: "repo acessivel: git@github.com:exemplo/agsync-config.git (main)" },
   ];
-  if (healthScenario === "normal") {
-    checks.push({ level: "problem", text: "segredo CONTEXT7_API_KEY ausente (usado por mcp context7)" });
+  for (const row of secretRows.filter((r) => r.source === "missing" && r.used_by.length > 0)) {
+    checks.push({ level: "problem", text: `mcp ${row.used_by[0].replace("mcp ", "")}: segredo ${row.name} ausente; defina com \`agsync secret set ${row.name}\` ou exporte ${row.name}`, fix: { secret: row.name } });
   }
   return { checks, complete: healthScenario !== "parou", error: healthScenario === "parou" ? "ler machine.toml: arquivo ilegivel" : null };
 }
@@ -391,7 +439,7 @@ async function health() {
     throw new Error("o agsync ao lado do app nao respondeu");
   }
   await sleep(900);
-  return { report: healthChecks(), ran_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
+  return { report: healthChecks(), schedule_checked: healthScenario !== "sem-cli", ran_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
 }
 
 async function reinstallSchedule() {
@@ -412,6 +460,8 @@ const commands = {
   init_shells: initShells,
   init_hook: initHook,
   health,
+  secrets,
+  secret_set: secretSet,
   reinstall_schedule: reinstallSchedule,
   check_now: checkNow,
   apply,
