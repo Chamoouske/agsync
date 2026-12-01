@@ -17,22 +17,47 @@ fn manifest(arg: &str) -> String {
     format!("version: 1\nmcps:\n  plain:\n    command: node\n    args: [\"{arg}\"]\n")
 }
 
-fn enter(env: &Env) {
-    let vars = [
-        ("CLAUDE_CONFIG_DIR", env.claude_dir.as_os_str()),
-        ("CODEX_HOME", env.codex_dir.as_os_str()),
-        ("AGSYNC_OPENCODE_CONFIG_DIR", env.opencode_dir.as_os_str()),
-        ("HERMES_HOME", env.hermes_dir.as_os_str()),
-        ("HOME", env.home.as_os_str()),
-        ("USERPROFILE", env.home.as_os_str()),
-        ("AGSYNC_CONFIG_DIR", env.config.as_os_str()),
-        ("AGSYNC_DATA_DIR", env.data.as_os_str()),
-        ("PATH", env.path.as_deref().unwrap()),
-    ];
-    for (key, value) in vars {
-        unsafe { std::env::set_var(key, value) };
+/// The process environment of one test, put back as it was when dropped: the next test builds
+/// the fake agent with `cargo`, which needs the real `PATH`.
+struct Entered(Vec<(&'static str, Option<std::ffi::OsString>)>);
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        for (key, old) in self.0.drain(..) {
+            match old {
+                Some(value) => unsafe { std::env::set_var(key, value) },
+                None => unsafe { std::env::remove_var(key) },
+            }
+        }
     }
-    unsafe { std::env::remove_var("OPENCODE_CONFIG_DIR") };
+}
+
+#[must_use]
+fn enter(env: &Env) -> Entered {
+    let vars = [
+        ("CLAUDE_CONFIG_DIR", Some(env.claude_dir.as_os_str())),
+        ("CODEX_HOME", Some(env.codex_dir.as_os_str())),
+        (
+            "AGSYNC_OPENCODE_CONFIG_DIR",
+            Some(env.opencode_dir.as_os_str()),
+        ),
+        ("HERMES_HOME", Some(env.hermes_dir.as_os_str())),
+        ("HOME", Some(env.home.as_os_str())),
+        ("USERPROFILE", Some(env.home.as_os_str())),
+        ("AGSYNC_CONFIG_DIR", Some(env.config.as_os_str())),
+        ("AGSYNC_DATA_DIR", Some(env.data.as_os_str())),
+        ("PATH", Some(env.path.as_deref().unwrap())),
+        ("OPENCODE_CONFIG_DIR", None),
+    ];
+    let mut saved = Vec::new();
+    for (key, value) in vars {
+        saved.push((key, std::env::var_os(key)));
+        match value {
+            Some(value) => unsafe { std::env::set_var(key, value) },
+            None => unsafe { std::env::remove_var(key) },
+        }
+    }
+    Entered(saved)
 }
 
 fn fixture() -> Env {
@@ -91,7 +116,7 @@ fn plan_view_shows_the_current_commit_as_applied_and_the_previous_as_remote() {
     let second = push_apply(&env, "v2.js");
     let before = guarded(&env);
 
-    enter(&env);
+    let _entered = enter(&env);
     let view = rollback::plan_view().unwrap();
     assert_eq!(view.applied.as_deref(), Some(second.as_str()));
     assert_eq!(view.remote, first);
@@ -108,7 +133,7 @@ fn plan_view_without_a_previous_commit_is_an_error_that_writes_nothing() {
     start(&env);
     let before = guarded(&env);
 
-    enter(&env);
+    let _entered = enter(&env);
     let err = rollback::plan_view().expect_err("plan sem commit anterior");
     assert!(err.to_string().contains("sem commit anterior"), "{err:#}");
     before.assert_same();
@@ -136,7 +161,7 @@ fn plan_view_after_a_partial_apply_goes_from_a_commit_to_itself() {
     assert_eq!(state(&env)["commit"], Value::from(second.clone()));
     assert_eq!(state(&env)["previous"], Value::from(second.clone()));
 
-    enter(&env);
+    let _entered = enter(&env);
     let view = rollback::plan_view().unwrap();
     assert_eq!(view.applied.as_deref(), Some(second.as_str()));
     assert_eq!(view.remote, second);
@@ -150,7 +175,7 @@ fn a_reviewed_rollback_applies_the_previous_commit_and_records_it() {
     let second = push_apply(&env, "v2.js");
     assert!(codex_config(&env).contains("v2.js"));
 
-    enter(&env);
+    let _entered = enter(&env);
     let mut events = 0;
     let done = rollback::run_reviewed(&second, &first, &[], false, &mut |_| events += 1).unwrap();
     let Reviewed::Applied { applied } = done else {
@@ -176,7 +201,7 @@ fn a_reviewed_rollback_is_refused_when_the_history_moved_after_the_review() {
     let config = codex_config(&env);
     let state_text = env.state();
 
-    enter(&env);
+    let _entered = enter(&env);
     let reason = refused(rollback::run_reviewed(&second, &first, &[], false, &mut |_| {}).unwrap());
     assert!(reason.contains("o historico mudou"), "{reason}");
     assert!(reason.contains("nada foi aplicado"), "{reason}");
@@ -197,7 +222,7 @@ fn a_reviewed_rollback_is_refused_when_only_the_target_differs() {
     let second = push_apply(&env, "v2.js");
     let before = guarded(&env);
 
-    enter(&env);
+    let _entered = enter(&env);
     let reason =
         refused(rollback::run_reviewed(&second, &second, &[], false, &mut |_| {}).unwrap());
     assert!(reason.contains("o historico mudou"), "{reason}");
@@ -213,7 +238,7 @@ fn a_reviewed_rollback_without_a_previous_commit_is_refused_with_nothing_written
     let first = start(&env);
     let before = guarded(&env);
 
-    enter(&env);
+    let _entered = enter(&env);
     let reason = refused(rollback::run_reviewed(&first, &first, &[], false, &mut |_| {}).unwrap());
     assert!(reason.contains("sem commit anterior"), "{reason}");
     before.assert_same();
@@ -231,7 +256,7 @@ fn a_reviewed_rollback_whose_previous_commit_cannot_be_read_is_refused() {
     std::fs::write(env.data.join("state.json"), moved.to_string()).unwrap();
     let before = guarded(&env);
 
-    enter(&env);
+    let _entered = enter(&env);
     let reason = refused(rollback::run_reviewed(&second, gone, &[], false, &mut |_| {}).unwrap());
     assert!(!reason.is_empty());
     before.assert_same();
@@ -256,7 +281,7 @@ fn an_applied_reviewed_rollback_serializes_with_the_applied_result_under_its_key
     let first = start(&env);
     let second = push_apply(&env, "v2.js");
 
-    enter(&env);
+    let _entered = enter(&env);
     let done = rollback::run_reviewed(&second, &first, &[], false, &mut |_| {}).unwrap();
     let json = serde_json::to_value(&done).unwrap();
     assert_eq!(json["outcome"], "applied");
