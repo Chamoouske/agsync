@@ -100,6 +100,8 @@ fn init_confirm(
 
 /// Asks when something is pending, then builds, writes each agent, updates state and
 /// deletes the snapshot; nothing is printed. Nothing is built or written on a no.
+/// The commit is recorded as applied only when nothing failed: after a partial apply the
+/// state keeps the last clean commit, which `previous` and `rollback` follow.
 /// Each step goes to `on` as it happens. The caller holds the lock.
 pub fn run(
     report: Report,
@@ -149,9 +151,12 @@ pub fn run(
                 .extend(plan.adapter.reload_hint().map(String::from));
         }
     }
-    state.applied(&report.snapshot.commit);
+    let clean = applied.failures == 0;
+    if clean {
+        state.applied(&report.snapshot.commit);
+    }
     state.save(&report.dirs.state_file())?;
-    if applied.failures == 0 {
+    if clean {
         clean_caches(&report.dirs, &state, &mut emit);
         after_clean(&report)?;
     }

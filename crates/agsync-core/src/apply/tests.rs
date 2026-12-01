@@ -499,6 +499,7 @@ fn yes_runs_the_imported_build_and_reports_each_step() {
     let world = World::new();
     let claude = world.agent("claude", &[]);
     let report = imported_build_report(&world, &claude);
+    let remote = report.snapshot.commit.clone();
     let yes = answer(true, true);
     let mut events = Vec::new();
     let applied = run(report, &yes, "agsync apply", |_| Ok(()), &mut |e| {
@@ -525,7 +526,30 @@ fn yes_runs_the_imported_build_and_reports_each_step() {
     assert_eq!(steps, expected.map(|s| format!("\"{s}\"")));
     let json = serde_json::to_value(&applied).unwrap();
     assert_eq!(json["plan"]["builds"][0]["name"], "x");
-    assert!(world.dirs.state_file().is_file());
+    assert_eq!(world.saved().commit, Some(remote));
+}
+
+#[test]
+fn a_partial_apply_keeps_the_last_clean_commit() {
+    let world = World::new();
+    let claude = world.agent("claude", &["s"]);
+    let mut report = imported_build_report(&world, &claude);
+    report.state.applied("old");
+    let applied = run(
+        report,
+        &answer(true, true),
+        "agsync apply",
+        |_| Ok(()),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    assert_eq!(applied.failures, 1);
+    let saved = world.saved();
+    assert_eq!(saved.commit.as_deref(), Some("old"));
+    assert_eq!(saved.previous, None);
+    assert!(saved.agent("claude").mcps.contains_key("x"));
+    assert!(!saved.agent("claude").skills.contains_key("s"));
 }
 
 fn build(name: &str, sha: &str) -> ReviewedBuild {
