@@ -95,6 +95,14 @@ impl State {
         }
     }
 
+    /// Records an apply with failures: [`State::commit`] stays the last clean commit and
+    /// becomes [`State::previous`], so `rollback` goes back to it.
+    pub fn partly_applied(&mut self) {
+        if let Some(clean) = self.commit.clone() {
+            self.previous = Some(clean);
+        }
+    }
+
     pub fn agent(&self, name: &str) -> AgentState {
         self.agents.get(name).cloned().unwrap_or_default()
     }
@@ -183,5 +191,27 @@ mod tests {
         assert_eq!(state.previous.as_deref(), Some("a"));
         state.applied("a");
         assert_eq!(state.previous.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn a_partial_apply_makes_the_last_clean_commit_the_rollback_target() {
+        let mut state = State::default();
+        state.partly_applied();
+        assert_eq!(
+            (state.commit.as_deref(), state.previous.as_deref()),
+            (None, None)
+        );
+        state.applied("a");
+        state.applied("b");
+        state.partly_applied();
+        assert_eq!(
+            (state.commit.as_deref(), state.previous.as_deref()),
+            (Some("b"), Some("b"))
+        );
+        state.applied("c");
+        assert_eq!(
+            (state.commit.as_deref(), state.previous.as_deref()),
+            (Some("c"), Some("b"))
+        );
     }
 }

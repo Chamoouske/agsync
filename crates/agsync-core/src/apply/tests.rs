@@ -547,7 +547,7 @@ fn a_partial_apply_keeps_the_last_clean_commit() {
     assert_eq!(applied.failures, 1);
     let saved = world.saved();
     assert_eq!(saved.commit.as_deref(), Some("old"));
-    assert_eq!(saved.previous, None);
+    assert_eq!(saved.previous.as_deref(), Some("old"));
     assert!(saved.agent("claude").mcps.contains_key("x"));
     assert!(!saved.agent("claude").skills.contains_key("s"));
 }

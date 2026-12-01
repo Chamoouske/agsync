@@ -131,7 +131,7 @@ fn rollback_applies_the_previous_commit_through_the_normal_plan() {
 }
 
 #[test]
-fn rollback_after_a_partial_apply_goes_back_from_the_last_clean_commit() {
+fn rollback_after_a_partial_apply_goes_back_to_the_last_clean_commit() {
     let mut env = Env::new();
     let bin = fake_bin(&env, &["codex"]);
     env.path = Some(path_with(&["git", "sh"], &[bin]));
@@ -163,14 +163,16 @@ fn rollback_after_a_partial_apply_goes_back_from_the_last_clean_commit() {
     assert!(out.contains("build falhou em 'exit 7'"), "{out}");
     assert_eq!(codex_args(&env), args(&["v3.js"]));
     assert_eq!(state(&env)["commit"], Value::from(second.clone()));
-    assert_eq!(state(&env)["previous"], Value::from(first.clone()));
+    assert_eq!(state(&env)["previous"], Value::from(second.clone()));
 
     let out = env.ok(&["rollback", "--yes"]);
     assert!(
-        out.contains(&format!("rollback: {second} -> {first}")),
+        out.contains(&format!("rollback: {second} -> {second}")),
         "{out}"
     );
-    assert_eq!(codex_args(&env), args(&["v1.js"]));
-    assert_eq!(state(&env)["commit"], Value::from(first));
+    assert!(out.contains("mcp plain: atualizar"), "{out}");
+    assert_eq!(codex_args(&env), args(&["v2.js"]));
+    assert_eq!(state(&env)["commit"], Value::from(second.clone()));
     assert_eq!(state(&env)["previous"], Value::from(second));
+    assert_ne!(state(&env)["previous"], Value::from(first));
 }

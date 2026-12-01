@@ -9,7 +9,7 @@ O `state.json` guarda, por agente e por tipo (MCPs, skills, plugins), cada entra
 - `mode`: como a skill foi ligada (`symlink`, `junction` ou `copy`);
 - `plugin`: o id que o agente usa para desinstalar o plugin.
 
-Também guarda o commit aplicado e o anterior, que o `rollback` usa. O commit aplicado é o último `apply` sem falhas: um `apply` com itens falhando não o avança.
+Também guarda o commit aplicado e o anterior, que o `rollback` usa. O commit aplicado é o último `apply` sem falhas: um `apply` com itens falhando não o avança, e o `rollback` depois dele volta para esse commit.
 
 ## As três fontes de um plano
 
