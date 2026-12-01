@@ -4,6 +4,33 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.18.0] - 2026-12-01
+
+### Adicionado
+
+- Painel de estado lido de arquivos locais e check com resultado
+- Tela Painel
+- Redacao central de segredos (check.log, logs de build, CLI e app)
+- Probe e save_new do init e comandos init_test/init_save (PER-46)
+- Tela Primeiro uso, passos 1 e 2 do assistente (PER-46)
+- Textos e passos da tela Primeiro uso conforme o UX (PER-46)
+- Agendamento e hook do init para a CLI ao lado do app (PER-46)
+- Passos 3 a 5 da tela Primeiro uso: agendamento, hook de shell e primeiro apply (PER-46)
+- Tela Saúde mostra o doctor e reinstala o agendamento
+- Tela Saúde lista e define segredos (PER-50 B)
+
+### Corrigido
+
+- Textos do painel confirmados pelo UX e recarga silenciosa
+- Mascara o userinfo da URL do repo no painel e no status
+- Erro de campo com cor e motivo visivel do botao desabilitado no Primeiro uso (PER-46)
+- Passo 5 do Primeiro uso diz o motivo certo quando o agsync.yaml e invalido (PER-46)
+- Textos da tela Saúde conforme o UX e foco na linha corrigida
+- Sem a CLI ao lado do app o doctor não julga o agendamento
+- Campo Valor de segredo limpo ao trocar de segredo e ao sair da tela
+
+[0.18.0]: https://github.com/Chamoouske/agsync/compare/v0.17.0...v0.18.0
+
 ## [0.17.0] - 2026-11-30
 
 ### Adicionado
