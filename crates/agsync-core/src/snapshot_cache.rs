@@ -49,7 +49,7 @@ pub fn find(dir: &Path, url: &str, sha: &str) -> Option<PathBuf> {
 
 /// When `sha` was committed, as git says, from the cache entry of `url` at `sha`. UTC,
 /// `YYYY-MM-DDTHH:MM:SSZ`. `None` without the entry, for an entry cached before the date
-/// was kept, or for a date past what the clock can hold. Never touches the network nor marks the entry as used.
+/// was kept, or for a date past the year 9999. Never touches the network nor marks the entry as used.
 pub fn committed_at(dir: &Path, url: &str, sha: &str) -> Option<String> {
     let entry = entry(dir, url, sha);
     if !is_complete(&entry) || !is_real_file(&entry.join(COMMITTED)) {
@@ -57,8 +57,7 @@ pub fn committed_at(dir: &Path, url: &str, sha: &str) -> Option<String> {
     }
     let text = std::fs::read_to_string(entry.join(COMMITTED)).ok()?;
     let secs: u64 = text.trim().parse().ok()?;
-    let time = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(secs))?;
-    Some(crate::checklog::utc_of(time))
+    crate::checklog::utc_of_secs(secs)
 }
 
 pub(crate) fn entry(dir: &Path, url: &str, sha: &str) -> PathBuf {

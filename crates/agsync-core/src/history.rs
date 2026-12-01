@@ -7,7 +7,7 @@
 //! the git dates kept in the snapshot cache.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -192,11 +192,9 @@ fn backup(name: String, folder: bool, modified: Option<SystemTime>) -> (u128, Ba
     (millis.unwrap_or(0), view)
 }
 
-/// `ms` since 1970 as UTC; `None` past what the clock can hold.
+/// `ms` since 1970 as UTC; `None` past the year 9999.
 fn utc_of_millis(ms: u128) -> Option<String> {
-    let secs = u64::try_from(ms / 1000).ok()?;
-    let time = UNIX_EPOCH.checked_add(Duration::from_secs(secs))?;
-    Some(checklog::utc_of(time))
+    checklog::utc_of_secs(u64::try_from(ms / 1000).ok()?)
 }
 
 /// What a backup label is a copy of, and of which agent.
