@@ -246,11 +246,13 @@ export async function invoke(command, args, onEvent, options = {}) {
  * is here for another reason: its arguments hold a secret, and a call that waits under a key made
  * of its arguments (below) would keep it in a map.
  */
-const NO_DEADLINE = new Set(["apply", "secret_set"]);
+const NO_DEADLINE = new Set(["apply", "rollback", "secret_set"]);
 
 /** What a command is called in a message to a person. */
 const LABELS = {
   status: "A leitura do plano",
+  rollback_plan: "A leitura do plano do rollback",
+  rollback: "O rollback",
   panel: "A leitura do estado",
   check_now: "A verificação",
   init_test: "O teste do acesso ao repo",

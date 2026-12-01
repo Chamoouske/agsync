@@ -15,6 +15,7 @@ use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
+use agsync_core::rollback;
 use agsync_core::secret::{self, view::Table};
 use tauri::ipc::Channel;
 
@@ -366,6 +367,46 @@ fn apply_reviewed(
     )
 }
 
+/// The plan of `agsync rollback`: the commit applied before the current one, planned like any
+/// apply. `applied` is the commit applied now and `remote` the one it goes back to. Writes
+/// nothing; the snapshot of the previous commit is fetched when it is not cached.
+#[tauri::command]
+async fn rollback_plan() -> Result<StatusView, String> {
+    tauri::async_runtime::spawn_blocking(rollback::plan_view)
+        .await
+        .map_err(|e| failed("rollback_plan", e.to_string()))?
+        .map_err(|e| failed("rollback_plan", format!("{e:#}")))
+}
+
+/// `agsync rollback` for the plan the user reviewed: from the commit `from` back to `to`, with
+/// the builds `reviewed_builds` it showed. A refusal, with nothing written, is an answer and
+/// not an error, so the window can say nothing changed. See `rollback::run_reviewed`.
+#[tauri::command]
+async fn rollback(
+    from: String,
+    to: String,
+    reviewed_builds: Vec<ReviewedBuild>,
+    third_party: bool,
+    on_event: Channel<Event>,
+) -> Result<rollback::Reviewed, String> {
+    applog::info("rollback: iniciado");
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
+            let _ = on_event.send(event.clone());
+        })
+    })
+    .await
+    .map_err(|e| failed("rollback", e.to_string()))?
+    .map_err(|e| failed("rollback", format!("{e:#}")))?;
+    match &done {
+        rollback::Reviewed::Refused { reason } => {
+            applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
+        }
+        rollback::Reviewed::Applied { applied } => applog::record_applied(applied),
+    }
+    Ok(done)
+}
+
 /// Opens the app log with the system's program for it and returns its path, to show. The path
 /// is never taken from the window. The log is the file "Abrir log" opens (PER-48, PER-74).
 #[tauri::command]
@@ -470,6 +511,8 @@ fn main() {
             secret_set,
             check_now,
             apply,
+            rollback_plan,
+            rollback,
             open_logs,
             log_ui_error
         ])

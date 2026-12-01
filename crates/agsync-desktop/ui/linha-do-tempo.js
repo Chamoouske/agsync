@@ -41,18 +41,13 @@ export function partial(data) {
  * Whether "Voltar para o anterior" can run, and why not. The screen never applies: the button
  * opens the review of the previous commit.
  * @param {HistoryView} data
- * @param {boolean} wired the review knows how to show a rollback
  * @returns {{ enabled: boolean, label: string, reason: string }}
  */
-export function rollback(data, wired) {
-  const label = data.previous ? `Voltar para ${shortSha(data.previous.sha)}` : "Voltar para o anterior";
+export function rollback(data) {
   if (!data.previous) {
-    return { enabled: false, label, reason: "Sem commit anterior: o rollback precisa de dois applies de commits diferentes." };
+    return { enabled: false, label: "Voltar para o anterior", reason: "Sem commit anterior: o rollback precisa de dois applies de commits diferentes." };
   }
-  if (!wired) {
-    return { enabled: false, label, reason: "Voltar pelo app ainda não está disponível. Por enquanto, rode agsync rollback no terminal." };
-  }
-  return { enabled: true, label, reason: "" };
+  return { enabled: true, label: `Voltar para ${shortSha(data.previous.sha)}`, reason: "" };
 }
 
 /** Who a backup belongs to: the agent, the shell, or nobody in particular. @param {{ agent: string | null, file: string }} backup */

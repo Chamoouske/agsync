@@ -35,17 +35,14 @@ test("a commit without a cached git date says so instead of a blank", () => {
 });
 
 test("without a previous commit the button is off and says why", () => {
-  const r = rollback(data({ previous: null }), true);
+  const r = rollback(data({ previous: null }));
   assert.equal(r.enabled, false);
   assert.equal(r.label, "Voltar para o anterior");
   assert.match(r.reason, /^Sem commit anterior/);
 });
 
-test("with a previous commit the button names it, and runs only once the review can show it", () => {
-  assert.deepEqual(rollback(data(), true), { enabled: true, label: "Voltar para 3f2a9c1", reason: "" });
-  const off = rollback(data(), false);
-  assert.equal(off.enabled, false);
-  assert.match(off.reason, /agsync rollback/);
+test("with a previous commit the button names it and is on", () => {
+  assert.deepEqual(rollback(data()), { enabled: true, label: "Voltar para 3f2a9c1", reason: "" });
 });
 
 test("after a partial apply the previous commit is the current one (B -> B)", () => {
@@ -90,22 +87,13 @@ test("a partial apply is only the same sha twice, never two different ones", () 
 
 test("the button of a partial apply still rolls back, to the same commit", () => {
   const same = data({ previous: commit("8d41e07a1b2c") });
-  assert.deepEqual(rollback(same, true), { enabled: true, label: "Voltar para 8d41e07", reason: "" });
-});
-
-test("without a previous commit the reason wins over the review not being wired", () => {
-  const r = rollback(data({ previous: null }), false);
-  assert.equal(r.enabled, false);
-  assert.match(r.reason, /^Sem commit anterior/);
-  assert.doesNotMatch(r.reason, /terminal/);
+  assert.deepEqual(rollback(same), { enabled: true, label: "Voltar para 8d41e07", reason: "" });
 });
 
 test("a disabled button always carries a reason and an enabled one never does", () => {
   for (const previous of [null, commit("3f2a9c1d2e3f")]) {
-    for (const wired of [true, false]) {
-      const r = rollback(data({ previous }), wired);
-      assert.equal(r.reason === "", r.enabled);
-    }
+    const r = rollback(data({ previous }));
+    assert.equal(r.reason === "", r.enabled);
   }
 });
 
