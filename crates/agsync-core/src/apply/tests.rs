@@ -552,6 +552,26 @@ fn a_partial_apply_keeps_the_last_clean_commit() {
     assert!(!saved.agent("claude").skills.contains_key("s"));
 }
 
+#[test]
+fn a_first_ever_partial_apply_records_no_commit() {
+    let world = World::new();
+    let claude = world.agent("claude", &["s"]);
+    let report = imported_build_report(&world, &claude);
+    let applied = run(
+        report,
+        &answer(true, true),
+        "agsync apply",
+        |_| Ok(()),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    assert_eq!(applied.failures, 1);
+    let saved = world.saved();
+    assert_eq!(saved.commit, None);
+    assert_eq!(saved.previous, None);
+}
+
 fn build(name: &str, sha: &str) -> ReviewedBuild {
     ReviewedBuild {
         name: name.into(),

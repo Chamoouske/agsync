@@ -155,7 +155,7 @@ pub fn run(
     if clean {
         state.applied(&report.snapshot.commit);
     } else {
-        state.partly_applied();
+        state.partly_applied(&report.snapshot.commit);
     }
     state.save(&report.dirs.state_file())?;
     if clean {

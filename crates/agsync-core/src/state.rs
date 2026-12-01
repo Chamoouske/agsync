@@ -95,9 +95,16 @@ impl State {
         }
     }
 
-    /// Records an apply with failures: [`State::commit`] stays the last clean commit and
-    /// becomes [`State::previous`], so `rollback` goes back to it.
-    pub fn partly_applied(&mut self) {
+    /// Records an apply of `attempted` with failures: [`State::commit`] stays the last
+    /// clean commit. When `attempted` is a new commit, the clean one becomes
+    /// [`State::previous`], so `rollback` undoes the partial apply; a failed re-apply of
+    /// [`State::commit`] or a failed rollback to [`State::previous`] keep the target.
+    pub fn partly_applied(&mut self, attempted: &str) {
+        let is_current = self.commit.as_deref() == Some(attempted);
+        let is_previous = self.previous.as_deref() == Some(attempted);
+        if is_current || is_previous {
+            return;
+        }
         if let Some(clean) = self.commit.clone() {
             self.previous = Some(clean);
         }
@@ -194,16 +201,29 @@ mod tests {
     }
 
     #[test]
+    fn partial_applies_in_a_row_keep_the_last_clean_commit() {
+        let mut state = State::default();
+        state.applied("a");
+        state.applied("b");
+        state.partly_applied("c");
+        state.partly_applied("d");
+        assert_eq!(
+            (state.commit.as_deref(), state.previous.as_deref()),
+            (Some("b"), Some("b"))
+        );
+    }
+
+    #[test]
     fn a_partial_apply_makes_the_last_clean_commit_the_rollback_target() {
         let mut state = State::default();
-        state.partly_applied();
+        state.partly_applied("a");
         assert_eq!(
             (state.commit.as_deref(), state.previous.as_deref()),
             (None, None)
         );
         state.applied("a");
         state.applied("b");
-        state.partly_applied();
+        state.partly_applied("c");
         assert_eq!(
             (state.commit.as_deref(), state.previous.as_deref()),
             (Some("b"), Some("b"))
@@ -212,6 +232,20 @@ mod tests {
         assert_eq!(
             (state.commit.as_deref(), state.previous.as_deref()),
             (Some("c"), Some("b"))
+        );
+    }
+
+    #[test]
+    fn a_failed_re_apply_or_rollback_keeps_the_rollback_target() {
+        let mut state = State::default();
+        state.applied("a");
+        state.applied("b");
+        state.partly_applied("b");
+        assert_eq!(state.previous.as_deref(), Some("a"));
+        state.partly_applied("a");
+        assert_eq!(
+            (state.commit.as_deref(), state.previous.as_deref()),
+            (Some("b"), Some("a"))
         );
     }
 }
