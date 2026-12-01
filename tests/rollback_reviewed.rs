@@ -109,9 +109,7 @@ fn plan_view_without_a_previous_commit_is_an_error_that_writes_nothing() {
     let before = guarded(&env);
 
     enter(&env);
-    let err = rollback::plan_view()
-        .err()
-        .expect("plan sem commit anterior");
+    let err = rollback::plan_view().expect_err("plan sem commit anterior");
     assert!(err.to_string().contains("sem commit anterior"), "{err:#}");
     before.assert_same();
 }
