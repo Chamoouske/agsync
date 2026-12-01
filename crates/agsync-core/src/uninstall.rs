@@ -70,7 +70,7 @@ fn step(what: &str, result: anyhow::Result<()>) -> bool {
     match result {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("{what}: {e:#}");
+            eprintln!("{what}: {}", crate::secret::redact(&format!("{e:#}")));
             false
         }
     }
@@ -93,7 +93,10 @@ fn remove_entries(dirs: &Dirs) -> anyhow::Result<bool> {
         let left = match detect() {
             Ok(adapter) => remove_agent(name, adapter.as_ref(), entries, dirs),
             Err(reason) => {
-                eprintln!("{name}: {reason}; {count} entrada(s) ficam na config dele");
+                eprintln!(
+                    "{name}: {}; {count} entrada(s) ficam na config dele",
+                    crate::secret::redact(&reason)
+                );
                 AgentState::default()
             }
         };
@@ -112,7 +115,10 @@ fn remove_entries(dirs: &Dirs) -> anyhow::Result<bool> {
 fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &Dirs) -> AgentState {
     let backups = dirs.backups();
     if let Err(e) = adapter.backup(&backups) {
-        eprintln!("{name}: backup falhou, agente pulado: {e:#}");
+        eprintln!(
+            "{name}: backup falhou, agente pulado: {}",
+            crate::secret::redact(&format!("{e:#}"))
+        );
         return entries;
     }
     let mut left = AgentState::default();
@@ -120,7 +126,10 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
         match adapter.remove_mcp(&mcp) {
             Ok(()) => println!("{name}: mcp {mcp}: removido"),
             Err(e) => {
-                eprintln!("{name}: mcp {mcp} falhou: {e:#}");
+                eprintln!(
+                    "{name}: mcp {mcp} falhou: {}",
+                    crate::secret::redact(&format!("{e:#}"))
+                );
                 left.mcps.insert(mcp, tracked);
             }
         }
@@ -129,7 +138,10 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
         match adapter.remove_skill(&skill, &backups) {
             Ok(()) => println!("{name}: skill {skill}: removida"),
             Err(e) => {
-                eprintln!("{name}: skill {skill} falhou: {e:#}");
+                eprintln!(
+                    "{name}: skill {skill} falhou: {}",
+                    crate::secret::redact(&format!("{e:#}"))
+                );
                 left.skills.insert(skill, tracked);
             }
         }
@@ -141,7 +153,10 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
         match adapter.uninstall_plugin(&id) {
             Ok(()) => println!("{name}: plugin {plugin}: removido"),
             Err(e) => {
-                eprintln!("{name}: plugin {plugin} falhou: {e:#}");
+                eprintln!(
+                    "{name}: plugin {plugin} falhou: {}",
+                    crate::secret::redact(&format!("{e:#}"))
+                );
                 left.plugins.insert(plugin, tracked);
             }
         }

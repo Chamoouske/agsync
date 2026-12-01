@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 pub mod file;
+pub mod view;
 
 #[cfg(windows)]
 mod acl;
@@ -38,6 +39,84 @@ pub fn used_values() -> Vec<String> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     used.iter().cloned().collect()
+}
+
+/// What stands for a secret in any text shown to a person.
+pub const MASK: &str = "***";
+
+/// A value a `${NAME}` was resolved to is masked only from this length: a one- or two-character
+/// value (a flag, a level) is no secret and would shred every line it is in.
+pub const MIN_USED_LEN: usize = 3;
+
+/// `text` safe to show or write: every value this process resolved a `${NAME}` to
+/// ([`used_values`], from [`MIN_USED_LEN`] characters) becomes `***`, and so does the user and
+/// password of a URL ([`mask_userinfo`]). The one redaction of the core: `check.log`, the build
+/// logs, the terminal, the views the app draws and the app log all go through it.
+pub fn redact(text: &str) -> String {
+    redact_with(text, &[])
+}
+
+/// [`redact`], plus every value of `extra` (any length, empty ones ignored): the values of
+/// `secrets.env` that this process may not have resolved yet, see [`file_values`].
+///
+/// The longest value goes first, so one that contains another is not left in pieces. The text
+/// is redacted whole: whoever cuts a line to a length does it after this, never before, so a
+/// secret is not left half in a line that got truncated.
+pub fn redact_with(text: &str, extra: &[String]) -> String {
+    let used = used_values()
+        .into_iter()
+        .filter(|v| v.chars().count() >= MIN_USED_LEN);
+    let mut values: Vec<String> = extra
+        .iter()
+        .filter(|v| !v.is_empty())
+        .cloned()
+        .chain(used)
+        .collect();
+    values.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    values.dedup();
+    let mut out = text.to_string();
+    for value in values {
+        out = out.replace(&value, MASK);
+    }
+    mask_userinfo(&out)
+}
+
+/// Every secret value of this machine's `secrets.env`, and the environment value of each name it
+/// defines, because the environment wins over the file when agsync resolves one.
+pub fn file_values(config_dir: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(file_path(config_dir)).unwrap_or_default();
+    let mut values = Vec::new();
+    for (name, value) in parse(&text) {
+        values.push(value);
+        if let Some(env) = std::env::var_os(&name) {
+            values.push(env.to_string_lossy().to_string());
+        }
+    }
+    values
+}
+
+/// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
+/// `@` that comes before the next `/`, `?`, `#` or space. The bare user `git` of `ssh://git@host`
+/// stays, as it is no secret and says which kind of URL it was.
+pub fn mask_userinfo(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (head, tail) = rest.split_at(at + 3);
+        out.push_str(head);
+        let end = tail
+            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
+            .unwrap_or(tail.len());
+        match tail[..end].rfind('@') {
+            Some(i) if &tail[..i] != "git" => {
+                out.push_str(MASK);
+                rest = &tail[i..];
+            }
+            _ => rest = tail,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn remember(value: &str) {
@@ -190,6 +269,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn userinfo_of_a_url_is_masked_but_the_ssh_git_user_stays() {
+        for (text, masked) in [
+            ("https://u:ghp_x1@h.io/r.git", "https://***@h.io/r.git"),
+            ("https://ghp_x1@h.io:8443/r", "https://***@h.io:8443/r"),
+            ("ssh://git@h.io/r.git", "ssh://git@h.io/r.git"),
+            ("git@h.io:o/r.git", "git@h.io:o/r.git"),
+            ("https://h.io/a@b", "https://h.io/a@b"),
+        ] {
+            assert_eq!(mask_userinfo(text), masked);
+        }
+    }
+
+    #[test]
     fn parses_env_file() {
         let text = "# comment\n\nA=1\r\n  B = two words \nbad line\n1X=no\nC=x=y\nEMPTY=\n";
         let values = parse(text);
@@ -249,6 +341,97 @@ mod tests {
             "{used:?}"
         );
         assert!(!used.iter().any(String::is_empty), "valor vazio nao entra");
+    }
+
+    /// Makes `from_env` and `from_file` known to [`used_values`], the way a `substitute` does.
+    fn resolve(from_env: &str, from_file: &str, env_name: &str) {
+        let secrets = Secrets::from_file_values(BTreeMap::from([(
+            format!("{env_name}_FILE"),
+            from_file.to_string(),
+        )]));
+        unsafe { std::env::set_var(env_name, from_env) };
+        let _ = secrets.lookup(env_name);
+        let _ = secrets.lookup(&format!("{env_name}_FILE"));
+        unsafe { std::env::remove_var(env_name) };
+    }
+
+    #[test]
+    fn redact_masks_what_was_resolved_from_the_file_and_from_the_environment() {
+        resolve(
+            "so-do-ambiente-r1",
+            "so-do-arquivo-r1",
+            "AGSYNC_TEST_REDACT_1",
+        );
+        let out =
+            redact("falhou com so-do-ambiente-r1 e so-do-arquivo-r1; so-do-ambiente-r1 de novo");
+        assert_eq!(out, "falhou com *** e ***; *** de novo");
+    }
+
+    #[test]
+    fn redact_masks_the_userinfo_of_a_url() {
+        let out =
+            redact("fatal: 'https://dono:ghp_r2xyz@github.com/o/r.git/' falhou; ssh://git@h.io/r");
+        assert_eq!(
+            out,
+            "fatal: 'https://***@github.com/o/r.git/' falhou; ssh://git@h.io/r"
+        );
+    }
+
+    #[test]
+    fn redact_takes_the_longest_value_first() {
+        resolve("abc-r3", "abc-r3-longo-r3", "AGSYNC_TEST_REDACT_3");
+        assert_eq!(
+            redact("x abc-r3-longo-r3 y"),
+            "x *** y",
+            "nada sobra do mais longo"
+        );
+        assert_eq!(
+            redact_with("t abcdef-r3 / abc", &["abc".into(), "abcdef-r3".into()]),
+            "t *** / ***"
+        );
+    }
+
+    #[test]
+    fn redact_leaves_short_resolved_values_alone_but_masks_a_short_file_value() {
+        resolve("12", "ab", "AGSYNC_TEST_REDACT_4");
+        assert_eq!(redact("nivel 12, flag ab"), "nivel 12, flag ab");
+        assert_eq!(
+            redact_with("a xy b", &["xy".into(), String::new()]),
+            "a *** b"
+        );
+    }
+
+    #[test]
+    fn redact_comes_before_any_cut_so_nothing_is_left_at_the_cut() {
+        resolve("so-do-ambiente-r5", "x-r5", "AGSYNC_TEST_REDACT_5");
+        let line = format!("{}so-do-ambiente-r5", "a".repeat(10));
+        let cut: String = redact(&line).chars().take(12).collect();
+        assert_eq!(
+            cut, "aaaaaaaaaa**",
+            "a mascara inteira entra no corte; o valor nao"
+        );
+        let unsafe_cut: String = line.chars().take(16).collect();
+        assert_eq!(
+            unsafe_cut, "aaaaaaaaaaso-do-",
+            "cortar antes deixaria o comeco do valor"
+        );
+    }
+
+    #[test]
+    fn file_values_are_those_of_secrets_env_and_of_the_environment_for_its_names() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        std::fs::write(
+            file_path(tmp.path()),
+            "AGSYNC_TEST_REDACT_6=no-arquivo-r6\nAGSYNC_TEST_REDACT_6B=outro-r6\n",
+        )
+        .unwrap();
+        unsafe { std::env::set_var("AGSYNC_TEST_REDACT_6", "no-ambiente-r6") };
+        let values = file_values(tmp.path());
+        unsafe { std::env::remove_var("AGSYNC_TEST_REDACT_6") };
+        for v in ["no-arquivo-r6", "no-ambiente-r6", "outro-r6"] {
+            assert!(values.contains(&v.to_string()), "{values:?}");
+        }
+        assert!(file_values(&tmp.path().join("nao-existe")).is_empty());
     }
 
     #[test]

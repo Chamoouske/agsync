@@ -5,6 +5,7 @@ use serde::Serialize;
 use super::{AgentPlan, Report};
 use crate::compose::Origins;
 use crate::plan::{Action, Change};
+use crate::secret::redact;
 use crate::source::BuildJob;
 
 /// `agsync status`: where the config comes from, which commits, and the plan.
@@ -61,13 +62,13 @@ pub struct BuildView {
 impl StatusView {
     pub fn of(report: &Report) -> StatusView {
         StatusView {
-            repo: report.machine.repo.clone(),
+            repo: redact(&report.machine.repo),
             git_ref: report.machine.git_ref.clone(),
             profiles: report.machine.profiles.clone(),
             applied: report.state.commit.clone(),
             remote: report.remote.clone(),
             diff: DiffView::of(report),
-            skipped: report.skipped.clone(),
+            skipped: report.skipped.iter().map(|line| redact(line)).collect(),
         }
     }
 }
@@ -87,7 +88,7 @@ impl DiffView {
         DiffView {
             agents,
             builds,
-            warnings: report.warnings.clone(),
+            warnings: report.warnings.iter().map(|line| redact(line)).collect(),
         }
     }
 }
@@ -100,8 +101,8 @@ impl AgentChanges {
                 kind,
                 name: change.name.clone(),
                 action: change.action,
-                detail: detail(plan, kind, change),
-                origin: origin(origins, kind, &change.name),
+                detail: detail(plan, kind, change).map(|text| redact(&text)),
+                origin: origin(origins, kind, &change.name).map(|text| redact(&text)),
             })
             .collect();
         AgentChanges {
@@ -115,11 +116,11 @@ impl BuildView {
     fn of(job: &BuildJob, origins: &Origins) -> BuildView {
         BuildView {
             name: job.name.clone(),
-            repo: job.repo.clone(),
+            repo: redact(&job.repo),
             git_ref: job.git_ref.clone(),
             sha: job.sha.clone(),
-            commands: job.commands.clone(),
-            origin: origin(origins, "mcp", &job.name),
+            commands: job.commands.iter().map(|command| redact(command)).collect(),
+            origin: origin(origins, "mcp", &job.name).map(|text| redact(&text)),
         }
     }
 }
@@ -143,4 +144,56 @@ fn detail(plan: &AgentPlan, kind: &str, change: &Change) -> Option<String> {
 /// `imports.<kind> <git>@<ref>` for an imported item, `None` for the main repo's.
 pub fn origin(origins: &Origins, kind: &'static str, name: &str) -> Option<String> {
     origins.get(&(kind, name.to_string())).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    const TOKEN: &str = "ghp_vista0001";
+
+    fn job(repo: &str, command: &str) -> BuildJob {
+        BuildJob {
+            name: "srv".into(),
+            repo: repo.into(),
+            git_ref: "main".into(),
+            sha: "abc1234".into(),
+            commands: vec![command.into()],
+            dir: PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn a_build_never_shows_a_token_in_its_repo_commands_or_origin() {
+        let mut origins = Origins::new();
+        origins.insert(
+            ("mcp", "srv".to_string()),
+            format!("imports.mcps https://dono:{TOKEN}@h.io/t.git@main"),
+        );
+        let view = BuildView::of(
+            &job(
+                &format!("https://dono:{TOKEN}@h.io/srv.git"),
+                &format!("git clone https://{TOKEN}@h.io/dep.git"),
+            ),
+            &origins,
+        );
+        assert_eq!(view.repo, "https://***@h.io/srv.git");
+        assert_eq!(view.commands, ["git clone https://***@h.io/dep.git"]);
+        assert_eq!(
+            view.origin.as_deref(),
+            Some("imports.mcps https://***@h.io/t.git@main")
+        );
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains(TOKEN), "{json}");
+    }
+
+    #[test]
+    fn a_build_without_a_secret_is_shown_as_it_is() {
+        let view = BuildView::of(&job("git@h.io:o/srv.git", "npm ci"), &Origins::new());
+        assert_eq!(view.repo, "git@h.io:o/srv.git");
+        assert_eq!(view.commands, ["npm ci"]);
+        assert_eq!(view.origin, None);
+    }
 }

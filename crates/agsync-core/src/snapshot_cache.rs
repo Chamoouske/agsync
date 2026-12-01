@@ -38,7 +38,14 @@ pub fn open(dir: &Path, url: &str, git_ref: &str, sha: &str) -> anyhow::Result<P
     Ok(entry.join(TREE))
 }
 
-fn entry(dir: &Path, url: &str, sha: &str) -> PathBuf {
+/// The cached tree of `url` at `sha`, when there is one: nothing is checked out and the entry is
+/// not marked as used, so reading it never touches the network.
+pub fn find(dir: &Path, url: &str, sha: &str) -> Option<PathBuf> {
+    let entry = entry(dir, url, sha);
+    is_complete(&entry).then(|| entry.join(TREE))
+}
+
+pub(crate) fn entry(dir: &Path, url: &str, sha: &str) -> PathBuf {
     let key = crate::hash::hash_bytes(format!("{url}\n{sha}").as_bytes());
     dir.join(key)
 }

@@ -2,16 +2,25 @@
 
 mod applog;
 
+use std::sync::Mutex;
+
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
+use agsync_core::check::{self, Outcome};
+use agsync_core::doctor::{self, Health, Reinstalled};
+use agsync_core::init::{self, Options, Probe};
 use agsync_core::lock::Lock;
+use agsync_core::machine::Machine;
+use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
+use agsync_core::secret::{self, view::Table};
 use tauri::ipc::Channel;
 
-/// Logs a command that failed and hands the message to the window as it is: the window shows
-/// the real output, the log keeps it.
+/// Logs a command that failed and hands the message to the window: the window shows the real
+/// output, with the secrets it may quote redacted by the core, as the log has them.
 fn failed(command: &str, message: String) -> String {
+    let message = agsync_core::secret::redact(&message);
     applog::error(&format!("{command}: {message}"));
     message
 }
@@ -24,6 +33,237 @@ async fn status(adopt: Option<bool>) -> Result<StatusView, String> {
         .await
         .map_err(|e| failed("status", e.to_string()))?
         .map_err(|e| failed("status", format!("{e:#}")))
+}
+
+/// The last error of `panel` that went to the log. The panel is read again on every focus and
+/// every minute, so an error that stays (a broken `machine.toml`) is logged when it appears and
+/// when it changes, not once a minute.
+static PANEL_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+/// What the status panel shows, read from local files only: no network, no agent CLI. See
+/// `agsync_core::panel`.
+#[tauri::command]
+async fn panel() -> Result<PanelView, String> {
+    let read = tauri::async_runtime::spawn_blocking(|| panel::load(&Dirs::from_env()?))
+        .await
+        .map_err(|e| failed("panel", e.to_string()))?;
+    let mut last = PANEL_ERROR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match read {
+        Ok(view) => {
+            *last = None;
+            Ok(view)
+        }
+        Err(e) => {
+            let message = agsync_core::secret::redact(&format!("{e:#}"));
+            if last.as_deref() != Some(message.as_str()) {
+                applog::error(&format!("panel: {message}"));
+                *last = Some(message.clone());
+            }
+            Err(message)
+        }
+    }
+}
+
+/// The ref the user typed: nothing (or only blanks) means the default one.
+fn wanted_ref(git_ref: Option<String>) -> Option<String> {
+    git_ref
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+}
+
+/// First use, step 2: does the repo answer, and what is its `agsync.yaml`? Uses the network and
+/// writes nothing of the machine's configuration (see `agsync_core::init::probe`).
+#[tauri::command]
+async fn init_test(
+    url: String,
+    git_ref: Option<String>,
+    profiles: Vec<String>,
+) -> Result<Probe, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = url.trim().to_string();
+        if url.is_empty() {
+            anyhow::bail!("informe a URL do repo");
+        }
+        let machine = Machine::new(url, wanted_ref(git_ref), profiles);
+        Ok(init::probe(&Dirs::from_env()?, &machine))
+    })
+    .await
+    .map_err(|e| failed("init_test", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("init_test", format!("{e:#}")))
+}
+
+/// First use, step 1 done: writes `machine.toml` of a machine that has none.
+#[tauri::command]
+async fn init_save(
+    url: String,
+    git_ref: Option<String>,
+    profiles: Vec<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let options = Options {
+            url: url.trim().to_string(),
+            git_ref: wanted_ref(git_ref),
+            profiles,
+            yes: false,
+            silent: false,
+        };
+        init::save_new(&Dirs::from_env()?, &options)?;
+        applog::info("primeiro uso: machine.toml gravado");
+        Ok(())
+    })
+    .await
+    .map_err(|e| failed("init_save", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("init_save", format!("{e:#}")))
+}
+
+/// The CLI that sits next to the app (D-004: two executables in one folder). The schedule and
+/// the shell hook must run this one: the app has no `check` nor `hook` to be called by them.
+fn cli_next_to(app: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
+    let name = if cfg!(windows) {
+        "agsync.exe"
+    } else {
+        "agsync"
+    };
+    let cli = app.with_file_name(name);
+    if cli.is_file() {
+        return Ok(cli);
+    }
+    anyhow::bail!(
+        "a CLI agsync não está ao lado do app ({}); rode agsync init no terminal",
+        cli.display()
+    )
+}
+
+fn cli() -> anyhow::Result<std::path::PathBuf> {
+    cli_next_to(&agsync_core::paths::current_exe()?)
+}
+
+/// First use, step 3: registers the periodic check of the CLI. A failure is data (a warning
+/// that lets the assistant go on), not an error.
+#[tauri::command]
+async fn init_schedule() -> Result<init::Scheduling, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let scheduling = match cli() {
+            Ok(exe) => init::schedule_exe(&exe),
+            Err(e) => init::Scheduling::Failed {
+                reason: format!("{e:#}"),
+            },
+        };
+        match &scheduling {
+            init::Scheduling::Scheduled(_) => applog::info("primeiro uso: check agendado"),
+            init::Scheduling::Failed { reason } => applog::info(&format!(
+                "primeiro uso: agendamento falhou (aviso): {reason}"
+            )),
+        }
+        scheduling
+    })
+    .await
+    .map_err(|e| failed("init_schedule", e.to_string()))
+}
+
+/// First use, step 4: the shells with a profile to change, to show before asking.
+#[tauri::command]
+async fn init_shells() -> Result<Vec<agsync_core::shell::Candidate>, String> {
+    tauri::async_runtime::spawn_blocking(agsync_core::shell::candidates)
+        .await
+        .map_err(|e| failed("init_shells", e.to_string()))?
+        .map_err(|e| failed("init_shells", format!("{e:#}")))
+}
+
+/// First use, step 4: installs the hook in the shells the user marked, with a backup of each
+/// profile. One answer per shell; a shell that failed does not stop the others.
+#[tauri::command]
+async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = agsync_core::shell::install_in(&cli()?, &shells)?;
+        applog::info(&format!(
+            "primeiro uso: hook de shell em {} perfil(is)",
+            done.len()
+        ));
+        Ok(done)
+    })
+    .await
+    .map_err(|e| failed("init_hook", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("init_hook", format!("{e:#}")))
+}
+
+/// `agsync doctor` as data for the Saúde screen. The schedule is judged against the CLI next to
+/// the app, the one it registers. It reads the remote, so it uses the network.
+#[tauri::command]
+async fn health() -> Result<Health, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        // Without the CLI next to the app the doctor still runs, but leaves the schedule
+        // unchecked: the task is the CLI's, and the app is not what it should run.
+        let exe = cli().ok();
+        Ok(doctor::health_for(exe.as_deref()))
+    })
+    .await
+    .map_err(|e| failed("health", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("health", format!("{e:#}")))
+}
+
+/// "Reinstalar agendamento": registers the check of the CLI next to the app again and runs the
+/// doctor, so the screen shows what is left.
+#[tauri::command]
+async fn reinstall_schedule() -> Result<Reinstalled, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let done = doctor::reinstall_schedule(&cli()?);
+        applog::info("saúde: agendamento reinstalado");
+        Ok(done)
+    })
+    .await
+    .map_err(|e| failed("reinstall_schedule", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("reinstall_schedule", format!("{e:#}")))
+}
+
+/// The secrets of this machine: names, where each comes from and who uses it. Local files and
+/// environment only, and never a value.
+#[tauri::command]
+async fn secrets() -> Result<Table, String> {
+    tauri::async_runtime::spawn_blocking(|| secret::view::table(&Dirs::from_env()?))
+        .await
+        .map_err(|e| failed("secrets", e.to_string()))?
+        .map_err(|e| failed("secrets", format!("{e:#}")))
+}
+
+/// `agsync secret set`: writes the value to `secrets.env`, replacing the one it had (the window
+/// asked the user first). The value comes in here and goes nowhere else: the answer has none, the
+/// log gets only the name, and an error is masked with the value before it leaves.
+#[tauri::command]
+async fn secret_set(name: String, value: String) -> Result<(), String> {
+    let shown = name.clone();
+    let written = tauri::async_runtime::spawn_blocking(move || {
+        let done = secret::view::set(&Dirs::from_env()?, &name, &value);
+        Ok::<_, anyhow::Error>(done.map_err(|e| secret::redact_with(&format!("{e:#}"), &[value])))
+    })
+    .await
+    .map_err(|e| failed("secret_set", e.to_string()))?
+    .map_err(|e| failed("secret_set", format!("{e:#}")))?;
+    match written {
+        Ok(()) => {
+            applog::info(&format!("segredos: {shown} gravado"));
+            Ok(())
+        }
+        Err(message) => Err(failed("secret_set", message)),
+    }
+}
+
+/// `agsync check` now: reads the remote, records what it found and says whether it ran. It
+/// uses the network; another agsync holding the lock is answered, not waited for.
+#[tauri::command]
+async fn check_now() -> Result<Outcome, String> {
+    applog::info("check: iniciado pelo usuário");
+    let outcome = tauri::async_runtime::spawn_blocking(check::check_outcome)
+        .await
+        .map_err(|e| failed("check_now", e.to_string()))?
+        .map_err(|e| failed("check_now", format!("{e:#}")))?;
+    match &outcome {
+        Outcome::Busy => applog::info("check: outro agsync tem o lock, nada foi feito"),
+        Outcome::Done(text) => applog::info(&format!("check: {text}")),
+    }
+    Ok(outcome)
 }
 
 /// `agsync apply` for the plan the user reviewed: the repo at commit `reviewed` and the
@@ -138,10 +378,44 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             status,
+            panel,
+            init_test,
+            init_save,
+            init_schedule,
+            init_shells,
+            init_hook,
+            health,
+            reinstall_schedule,
+            secrets,
+            secret_set,
+            check_now,
             apply,
             open_logs,
             log_ui_error
         ])
         .run(tauri::generate_context!())
         .expect("run the agsync desktop app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cli_next_to;
+
+    #[test]
+    fn the_cli_is_the_executable_next_to_the_app() {
+        let dir = std::env::temp_dir().join(format!("agsync-cli-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = dir.join("agsync-desktop");
+        let missing = cli_next_to(&app).unwrap_err().to_string();
+        assert!(missing.contains("não está ao lado do app"), "{missing}");
+
+        let name = if cfg!(windows) {
+            "agsync.exe"
+        } else {
+            "agsync"
+        };
+        std::fs::write(dir.join(name), "").unwrap();
+        assert_eq!(cli_next_to(&app).unwrap(), dir.join(name));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

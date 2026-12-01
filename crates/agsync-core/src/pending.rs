@@ -86,7 +86,7 @@ impl Pending {
             .iter()
             .map(|job| Build {
                 name: job.name.clone(),
-                repo: job.repo.clone(),
+                repo: crate::secret::redact(&job.repo),
                 sha: job.sha.clone(),
             })
             .collect();
@@ -106,7 +106,7 @@ impl Pending {
             sources: Vec::new(),
             found: Found::Invalid {
                 line: line_of(reason),
-                reason: reason.to_string(),
+                reason: crate::secret::redact(reason),
             },
         }
     }

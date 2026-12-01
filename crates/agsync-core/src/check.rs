@@ -14,21 +14,40 @@ use crate::report::{Inputs, Report, read_manifest};
 use crate::resolved::Watched;
 use crate::watch::Watch;
 
+/// What one check did, for a front end that wants to say it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "outcome", content = "text", rename_all = "snake_case")]
+pub enum Outcome {
+    /// Another agsync (a check or an apply) holds the lock; nothing was done.
+    Busy,
+    /// The check ran; the line it wrote to `check.log`.
+    Done(String),
+}
+
 /// Runs one check: first a new agsync release, then the config repo. A busy lock exits
 /// at once, in silence; an unreachable remote is logged and is not an error.
 pub fn check() -> anyhow::Result<()> {
-    let dirs = Dirs::from_env()?;
-    let Some(_lock) = Lock::try_take(&dirs)? else {
-        return Ok(());
+    check_outcome().map(|_| ())
+}
+
+/// [`check`], saying whether it ran and what it found.
+pub fn check_outcome() -> anyhow::Result<Outcome> {
+    check_in(&Dirs::from_env()?)
+}
+
+fn check_in(dirs: &Dirs) -> anyhow::Result<Outcome> {
+    let Some(_lock) = Lock::try_take(dirs)? else {
+        return Ok(Outcome::Busy);
     };
-    checklog::write(&dirs, &crate::update::refresh(&dirs));
-    match run(&dirs) {
+    checklog::write(dirs, &crate::update::refresh(dirs));
+    match run(dirs) {
         Ok(text) => {
-            checklog::write(&dirs, &text);
-            Ok(())
+            let text = crate::secret::redact(&text);
+            checklog::write(dirs, &text);
+            Ok(Outcome::Done(text))
         }
         Err(e) => {
-            checklog::write(&dirs, &format!("erro: {e:#}"));
+            checklog::write(dirs, &format!("erro: {e:#}"));
             Err(e)
         }
     }
@@ -113,4 +132,25 @@ fn mark_success(dirs: &Dirs) {
 
 fn touch(path: &Path) -> anyhow::Result<()> {
     crate::atomic::write_atomic(path, checklog::utc_now().as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tmp::TempDir;
+
+    #[test]
+    fn a_busy_lock_is_reported_not_run() {
+        let tmp = TempDir::new("agsync-check").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        let _held = Lock::try_take(&dirs).unwrap().unwrap();
+        assert_eq!(check_in(&dirs).unwrap(), Outcome::Busy);
+        assert!(
+            !checklog::path(&dirs).exists(),
+            "um check que nao rodou nao escreve no log"
+        );
+    }
 }

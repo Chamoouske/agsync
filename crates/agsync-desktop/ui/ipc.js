@@ -51,6 +51,55 @@
  */
 
 /**
+ * `PanelView` of `agsync_core::panel`, as the `panel` command returns it: the local files of this machine
+ * (no network), read into one value.
+ * @typedef {object} PanelView
+ * @property {boolean} configured false without a machine.toml: first use
+ * @property {PanelRepo | null} repo
+ * @property {PanelAgent[]} agents
+ * @property {PanelItem[]} items
+ * @property {PanelPending | null} pending what the last check found
+ * @property {number} changes
+ * @property {number} manual
+ */
+
+/**
+ * @typedef {object} PanelRepo
+ * @property {string} repo
+ * @property {string} git_ref
+ * @property {string[]} profiles
+ * @property {string | null} applied commit of the last apply
+ * @property {string | null} applied_at UTC time state.json was last written
+ * @property {string | null} remote newest commit a check saw
+ * @property {string | null} checked_at UTC time of the last line of check.log
+ * @property {number} check_interval_minutes
+ */
+
+/**
+ * @typedef {object} PanelAgent
+ * @property {string} name
+ * @property {boolean} detected
+ * @property {string | null} reason
+ */
+
+/**
+ * @typedef {object} PanelItem
+ * @property {string} name
+ * @property {"mcp" | "skill" | "plugin"} kind
+ * @property {string[]} agents
+ * @property {"up_to_date" | "new" | "changed" | "removed" | "manual" | "skipped"} status
+ * @property {string | null} reason
+ */
+
+/**
+ * `pending.json`: changes the last check found, or an agsync.yaml that does not validate.
+ * @typedef {{ commit: string, checked_at: string, sources: unknown[] } & (
+ *   { kind: "changes", agents: Record<string, { added: string[], changed: string[], removed: string[], conflicts: string[] }>, builds: { name: string, repo: string, sha: string }[] }
+ *   | { kind: "invalid", line: number | null, reason: string }
+ * )} PanelPending
+ */
+
+/**
  * `Applied` of `agsync_core::apply`, as the `apply` command returns it.
  * @typedef {object} Applied
  * @property {{ agents: AgentChanges[], builds: BuildView[], warnings: string[] }} plan
@@ -62,6 +111,63 @@
  * @property {number} failures builds, backups and items that failed; the rest was applied
  * @property {boolean} mcp_written
  * @property {string[]} hints
+ */
+
+/**
+ * What the test of the repo found, as `agsync_core::init::Probe` serializes it: whether the repo
+ * answers and, when it does, what its agsync.yaml is.
+ * @typedef {object} InitProbe
+ * @property {{ status: "reachable", commit: string } | { status: "unreachable", reason: string, hint: string | null }} access
+ * @property {{ status: "valid", profiles: string[], silent_update: boolean } | { status: "invalid", reason: string } | null} yaml
+ */
+
+/**
+ * What `init_schedule` and `reinstall_schedule` say of the periodic check, as `agsync_core::init::Scheduling` serializes it.
+ * @typedef {{ status: "scheduled", exe: string, minutes: number, notes: string[] } | { status: "failed", reason: string }} InitSchedule
+ */
+
+/**
+ * What the app can do about a check: reinstall the schedule, or set the secret the check names.
+ * @typedef {"schedule" | { secret: string }} DoctorFix
+ */
+
+/**
+ * `Report` of `agsync_core::doctor`: one line per check. `fix` names what the app can do about it.
+ * @typedef {object} DoctorReport
+ * @property {{ level: "ok" | "info" | "warn" | "problem", text: string, fix?: DoctorFix }[]} checks
+ * @property {boolean} complete false when the doctor stopped before the end
+ * @property {string | null} error
+ */
+
+/**
+ * The `health` command: the doctor with its texts redacted, and when it ran.
+ * @typedef {object} Health
+ * @property {DoctorReport} report
+ * @property {boolean} schedule_checked false when there was no CLI to judge the schedule against
+ * @property {string} ran_at UTC time, `YYYY-MM-DDTHH:MM:SSZ`
+ */
+
+/**
+ * The `secrets` command: the names of this machine's secrets and where each comes from. Never a value.
+ * @typedef {object} SecretsTable
+ * @property {string} file where `secrets.env` is
+ * @property {SecretRow[]} rows
+ * @property {boolean} references_read the applied agsync.yaml was read, so `used_by` is filled
+ */
+
+/**
+ * @typedef {object} SecretRow
+ * @property {string} name
+ * @property {"file" | "env" | "missing"} source
+ * @property {boolean} in_file `secrets.env` has a value for it, so setting it again replaces that value
+ * @property {string[]} used_by what asks for it, as `mcp context7`
+ */
+
+/**
+ * The `reinstall_schedule` command: what registering did, and the doctor run right after it.
+ * @typedef {object} Reinstalled
+ * @property {InitSchedule} scheduling
+ * @property {Health} health
  */
 
 /**
@@ -105,11 +211,29 @@ export async function invoke(command, args, onEvent, options = {}) {
   }
 }
 
-/** Commands that are not given up on: an apply can take as long as its builds do. */
-const NO_DEADLINE = new Set(["apply"]);
+/**
+ * Commands that are not given up on: an apply can take as long as its builds do. `secret_set`
+ * is here for another reason: its arguments hold a secret, and a call that waits under a key made
+ * of its arguments (below) would keep it in a map.
+ */
+const NO_DEADLINE = new Set(["apply", "secret_set"]);
 
 /** What a command is called in a message to a person. */
-const LABELS = { status: "A leitura do plano", open_logs: "A abertura do log" };
+const LABELS = {
+  status: "A leitura do plano",
+  panel: "A leitura do estado",
+  check_now: "A verificação",
+  init_test: "O teste do acesso ao repo",
+  init_save: "A gravação da configuração",
+  init_schedule: "O agendamento do check",
+  init_shells: "A busca dos perfis de shell",
+  init_hook: "A instalação do hook de shell",
+  health: "O diagnóstico",
+  secrets: "A leitura dos segredos",
+  secret_set: "A gravação do segredo",
+  reinstall_schedule: "A reinstalação do agendamento",
+  open_logs: "A abertura do log",
+};
 
 /** Calls still running, by command and arguments, so asking again joins them. */
 const inflight = new Map();

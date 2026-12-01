@@ -4,13 +4,12 @@
 //! `app.log.1` past 1 MB (the same rotation, by the same code). Only what the app itself
 //! decides goes in: it starts, a command fails, a build fails, the window throws.
 //!
-//! No line carries a secret. Three things are replaced by `***` before anything is cut or
-//! written, so a secret is never left half in a line that got truncated: every value of
-//! `secrets.env` (and the environment value of each name it defines, which wins over the file);
-//! every value the core resolved a `${NAME}` to in this process, whether it came from the
-//! environment or the file (`secret::used_values`); and the user and password of a URL
-//! (`https://user:token@host` becomes `https://***@host`), which `machine.toml` may carry and
-//! a failed `git` quotes back.
+//! No line carries a secret: the text goes through the redaction of the core
+//! (`secret::redact_with`) before anything is cut or written, so a secret is never left half in a
+//! line that got truncated. It masks every value of `secrets.env` (and the environment value of
+//! each name it defines, which wins over the file), every value the core resolved a `${NAME}` to
+//! in this process, and the user and password of a URL (`https://user:token@host` becomes
+//! `https://***@host`).
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -25,10 +24,6 @@ use agsync_core::secret;
 const MAX_BYTES: u64 = 1024 * 1024;
 /// A line longer than this is cut: a stack trace is not worth a megabyte.
 const MAX_LINE: usize = 4096;
-const MASK: &str = "***";
-/// A value the core resolved a `${NAME}` to is masked only from this length: a one- or
-/// two-character value (a flag, a level) is no secret and would shred every line it is in.
-const MIN_USED_LEN: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -57,7 +52,7 @@ pub fn location() -> anyhow::Result<PathBuf> {
 
 /// Appends one line. A log that cannot be written never fails what the app was doing.
 pub fn write(dirs: &Dirs, level: Level, text: &str) {
-    let text = clean(text, &secret_values(dirs));
+    let text = clean(text, &secret::file_values(&dirs.config));
     let line = format!("{} {} {text}\n", checklog::utc_now(), level.label());
     if let Err(e) = checklog::append(&path(dirs), &line, MAX_BYTES) {
         eprintln!("aviso: gravar app.log falhou: {e}");
@@ -80,39 +75,10 @@ pub fn error(text: &str) {
     record(Level::Error, text);
 }
 
-/// Every secret value this machine knows: those of `secrets.env`, and the environment value of
-/// each name it defines, because the environment wins over the file when agsync resolves one.
-fn secret_values(dirs: &Dirs) -> Vec<String> {
-    let text = std::fs::read_to_string(secret::file_path(&dirs.config)).unwrap_or_default();
-    let mut values = Vec::new();
-    for (name, value) in secret::parse(&text) {
-        values.push(value);
-        if let Some(env) = std::env::var_os(&name) {
-            values.push(env.to_string_lossy().to_string());
-        }
-    }
-    values.extend(
-        secret::used_values()
-            .into_iter()
-            .filter(|v| v.chars().count() >= MIN_USED_LEN),
-    );
-    values
-}
-
-/// One safe line: secrets masked first (longest value first, so one that contains another is
-/// not left in pieces), then line breaks escaped, then the length capped.
-pub fn clean(text: &str, secrets: &[String]) -> String {
-    let mut values: Vec<&str> = secrets
-        .iter()
-        .map(String::as_str)
-        .filter(|v| !v.is_empty())
-        .collect();
-    values.sort_by_key(|v| std::cmp::Reverse(v.len()));
-    let mut text = text.to_string();
-    for value in values {
-        text = text.replace(value, MASK);
-    }
-    let text = mask_userinfo(&text);
+/// One safe line: secrets redacted first by the core (`extra` are values of `secrets.env`), then
+/// line breaks escaped, then the length capped.
+pub fn clean(text: &str, extra: &[String]) -> String {
+    let text = secret::redact_with(text, extra);
     let text = text.replace("\r\n", "\\n").replace(['\n', '\r'], "\\n");
     if text.chars().count() <= MAX_LINE {
         return text;
@@ -120,30 +86,6 @@ pub fn clean(text: &str, secrets: &[String]) -> String {
     let mut cut: String = text.chars().take(MAX_LINE).collect();
     cut.push_str("…[cortado]");
     cut
-}
-
-/// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
-/// `@` that comes before the next `/`, `?`, `#` or space. The bare user `git` of `ssh://git@host`
-/// stays, as it is no secret and says which kind of URL it was.
-fn mask_userinfo(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let (head, tail) = rest.split_at(at + 3);
-        out.push_str(head);
-        let end = tail
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(tail.len());
-        match tail[..end].rfind('@') {
-            Some(i) if &tail[..i] != "git" => {
-                out.push_str(MASK);
-                rest = &tail[i..];
-            }
-            _ => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// What the window reports about an unexpected failure of its own, as one line.

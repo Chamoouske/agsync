@@ -15,6 +15,7 @@ pub fn path(dirs: &Dirs) -> PathBuf {
 
 /// Appends `<UTC time> <text>`. A log that cannot be written never fails the check.
 pub fn write(dirs: &Dirs, text: &str) {
+    let text = crate::secret::redact_with(text, &crate::secret::file_values(&dirs.config));
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {
         eprintln!("aviso: gravar check.log falhou: {e}");
@@ -42,9 +43,32 @@ pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     file.write_all(line.as_bytes())
 }
 
+/// When the last event of `check.log` was written: the UTC time that leads its last line. It is
+/// the answer to "when did a check last run", whether it reached the remote or not. The
+/// rotated `check.log.1` answers when the current file has no line yet. `None` without a log.
+pub fn last_event(dirs: &Dirs) -> Option<String> {
+    let current = path(dirs);
+    let rotated = current.with_extension("log.1");
+    [current, rotated].iter().find_map(|file| last_time(file))
+}
+
+fn last_time(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    let time = line.split_whitespace().next()?;
+    let b = time.as_bytes();
+    let shaped = b.len() == 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[19] == b'Z';
+    shaped.then(|| time.to_string())
+}
+
 /// Current time as `YYYY-MM-DDTHH:MM:SSZ`.
 pub fn utc_now() -> String {
-    let secs = SystemTime::now()
+    utc_of(SystemTime::now())
+}
+
+/// `time` as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn utc_of(time: SystemTime) -> String {
+    let secs = time
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
@@ -86,6 +110,86 @@ mod tests {
         assert_eq!(utc(0), "1970-01-01T00:00:00Z");
         assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
         assert_eq!(utc(1_794_571_199), "2026-11-13T11:59:59Z");
+    }
+
+    #[test]
+    fn the_last_event_is_the_time_of_the_last_line() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        assert_eq!(last_event(&dirs), None, "sem log");
+        let file = path(&dirs);
+        append(&file, "2026-11-29T10:00:00Z sem novidade em abc\n", 1 << 20).unwrap();
+        append(
+            &file,
+            "2026-11-29T10:15:00Z remoto inacessivel, nada mudou: x\n\n",
+            1 << 20,
+        )
+        .unwrap();
+        assert_eq!(
+            last_event(&dirs).as_deref(),
+            Some("2026-11-29T10:15:00Z"),
+            "uma tentativa que nao alcancou o remoto tambem e um check"
+        );
+    }
+
+    #[test]
+    fn the_last_event_falls_back_to_the_rotated_log_and_ignores_junk() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        let file = path(&dirs);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            file.with_extension("log.1"),
+            "2026-11-28T09:00:00Z nada aplicavel\n",
+        )
+        .unwrap();
+        std::fs::write(&file, "isto nao e um log\n").unwrap();
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-28T09:00:00Z"));
+    }
+
+    #[test]
+    fn a_line_of_the_check_log_never_holds_a_secret() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        // a value of secrets.env that this process never resolved, and one it did
+        std::fs::write(
+            crate::secret::file_path(&dirs.config),
+            "AGSYNC_TEST_CHECKLOG_FILE=so-do-arquivo-cl1
+",
+        )
+        .unwrap();
+        let name = "AGSYNC_TEST_CHECKLOG_ENV";
+        unsafe { std::env::set_var(name, "so-do-ambiente-cl2") };
+        let _ = crate::secret::Secrets::default().lookup(name);
+        unsafe { std::env::remove_var(name) };
+
+        write(
+            &dirs,
+            "remoto inacessivel: so-do-arquivo-cl1, so-do-ambiente-cl2 e https://dono:ghp_cl3tok@h.io/r.git/",
+        );
+        write(&dirs, "sem novidade em 8d41e07");
+        let log = std::fs::read_to_string(path(&dirs)).unwrap();
+        for secret in ["so-do-arquivo-cl1", "so-do-ambiente-cl2", "ghp_cl3tok"] {
+            assert!(!log.contains(secret), "{log}");
+        }
+        assert!(
+            log.contains("remoto inacessivel: ***, *** e https://***@h.io/r.git/"),
+            "{log}"
+        );
+        assert!(
+            log.contains("sem novidade em 8d41e07"),
+            "o resto fica igual: {log}"
+        );
     }
 
     #[test]

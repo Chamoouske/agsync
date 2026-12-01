@@ -49,6 +49,42 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// The same event with every text that may quote a failure redacted ([`crate::secret::redact`]):
+    /// an error of a build, an agent or the git binary can carry a secret value or a URL with a token.
+    pub fn redacted(self) -> Event {
+        use crate::secret::redact;
+        match self {
+            Event::BuildFailed { name, error } => Event::BuildFailed {
+                name,
+                error: redact(&error),
+            },
+            Event::BackupFailed { agent, error } => Event::BackupFailed {
+                agent,
+                error: redact(&error),
+            },
+            Event::ItemFailed {
+                agent,
+                kind,
+                name,
+                error,
+            } => Event::ItemFailed {
+                agent,
+                kind,
+                name,
+                error: redact(&error),
+            },
+            Event::StateSaveFailed { error } => Event::StateSaveFailed {
+                error: redact(&error),
+            },
+            Event::CleanupFailed { error } => Event::CleanupFailed {
+                error: redact(&error),
+            },
+            other => other,
+        }
+    }
+}
+
 /// Result of one apply: the plan it was asked about and what happened after.
 #[derive(Debug, Serialize)]
 pub struct Applied {
@@ -79,5 +115,57 @@ impl Applied {
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TOKEN: &str = "ghp_evento0001";
+
+    #[test]
+    fn a_failure_in_an_event_never_quotes_a_token() {
+        let quote = format!("fatal: 'https://dono:{TOKEN}@h.io/r.git/' falhou");
+        let events = [
+            Event::BuildFailed {
+                name: "srv".into(),
+                error: quote.clone(),
+            },
+            Event::BackupFailed {
+                agent: "codex",
+                error: quote.clone(),
+            },
+            Event::ItemFailed {
+                agent: "codex",
+                kind: "mcp",
+                name: "srv".into(),
+                error: quote.clone(),
+            },
+            Event::StateSaveFailed {
+                error: quote.clone(),
+            },
+            Event::CleanupFailed {
+                error: quote.clone(),
+            },
+        ];
+        for event in events {
+            let json = serde_json::to_string(&event.redacted()).unwrap();
+            assert!(!json.contains(TOKEN), "{json}");
+            assert!(json.contains("https://***@h.io/r.git/"), "{json}");
+        }
+    }
+
+    #[test]
+    fn an_event_without_a_failure_is_left_as_it_is() {
+        let done = Event::BuildDone { name: "srv".into() };
+        assert_eq!(done.clone().redacted(), done);
+        let written = Event::Written {
+            agent: "codex",
+            kind: "mcp",
+            name: "srv".into(),
+            action: Action::Add,
+        };
+        assert_eq!(written.clone().redacted(), written);
     }
 }
