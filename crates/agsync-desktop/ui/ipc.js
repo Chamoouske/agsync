@@ -171,6 +171,36 @@
  */
 
 /**
+ * `HistoryView` of `agsync_core::history`, as the `history` command returns it: local files
+ * only, no network.
+ * @typedef {object} HistoryView
+ * @property {boolean} configured false without a machine.toml
+ * @property {HistoryCommit | null} current commit of the last apply without failures
+ * @property {HistoryCommit | null} previous the commit `agsync rollback` goes back to; the current one after a partial apply
+ * @property {number} items items agsync manages on this machine now (after an apply with failures, what it wrote too)
+ * @property {number} agents agents with at least one of them
+ * @property {string} backups_dir
+ * @property {HistoryBackup[]} backups newest first, at most 50
+ * @property {number} backups_total backups in the folder
+ * @property {{ at: string | null, text: string, level: "info" | "pending" | "error" }[]} checks lines of check.log, newest first
+ */
+
+/**
+ * @typedef {object} HistoryCommit
+ * @property {string} sha
+ * @property {string | null} committed_at git date of the commit, UTC; null when the snapshot cache has none
+ */
+
+/**
+ * @typedef {object} HistoryBackup
+ * @property {string} name its name in the backups folder: what `show_backup` takes
+ * @property {string} file what was backed up, as `claude.json` or `skill review`
+ * @property {string | null} agent
+ * @property {string | null} taken_at UTC
+ * @property {boolean} folder
+ */
+
+/**
  * Runs a Tauri command, or its mock when the page is open in a plain browser.
  *
  * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
@@ -233,6 +263,9 @@ const LABELS = {
   secret_set: "A gravação do segredo",
   reinstall_schedule: "A reinstalação do agendamento",
   open_logs: "A abertura do log",
+  history: "A leitura do histórico",
+  show_backup: "A abertura do backup",
+  open_backups: "A abertura da pasta de backups",
 };
 
 /** Calls still running, by command and arguments, so asking again joins them. */

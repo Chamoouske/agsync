@@ -2,7 +2,8 @@
 //! entry never goes stale; entries unused for [`MAX_AGE`] are removed.
 //!
 //! An entry is `<key>/tree` (the checked-out files, without `.git`) and `<key>/used`
-//! (its mtime marks the last use). It is built in a temp dir beside it and renamed
+//! (its mtime marks the last use), plus `<key>/committed` (the commit's git date, in
+//! seconds since 1970, read before `.git` is dropped). It is built in a temp dir beside it and renamed
 //! into place, so an entry that has `used` is complete.
 
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ const TOUCH_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
 const TREE: &str = "tree";
 const USED: &str = "used";
+const COMMITTED: &str = "committed";
 
 /// Files of `url` at `sha`: the cached tree when there is one, else checked out once
 /// (from `git_ref`, see [`crate::git::checkout`]) and kept. A hit marks the entry as used.
@@ -45,6 +47,20 @@ pub fn find(dir: &Path, url: &str, sha: &str) -> Option<PathBuf> {
     is_complete(&entry).then(|| entry.join(TREE))
 }
 
+/// When `sha` was committed, as git says, from the cache entry of `url` at `sha`. UTC,
+/// `YYYY-MM-DDTHH:MM:SSZ`. `None` without the entry, for an entry cached before the date
+/// was kept, or for a date past what the clock can hold. Never touches the network nor marks the entry as used.
+pub fn committed_at(dir: &Path, url: &str, sha: &str) -> Option<String> {
+    let entry = entry(dir, url, sha);
+    if !is_complete(&entry) || !is_real_file(&entry.join(COMMITTED)) {
+        return None;
+    }
+    let text = std::fs::read_to_string(entry.join(COMMITTED)).ok()?;
+    let secs: u64 = text.trim().parse().ok()?;
+    let time = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(secs))?;
+    Some(crate::checklog::utc_of(time))
+}
+
 pub(crate) fn entry(dir: &Path, url: &str, sha: &str) -> PathBuf {
     let key = crate::hash::hash_bytes(format!("{url}\n{sha}").as_bytes());
     dir.join(key)
@@ -61,6 +77,9 @@ fn fill(dir: &Path, url: &str, git_ref: &str, sha: &str, entry: &Path) -> anyhow
     let tmp = TempDir::new_in(dir, "tmp")?;
     let tree = tmp.path().join(TREE);
     crate::git::checkout(url, git_ref, sha, &tree)?;
+    if let Ok(secs) = crate::git::git(&["log", "-1", "--format=%ct", "HEAD"], Some(&tree)) {
+        std::fs::write(tmp.path().join(COMMITTED), secs.trim()).ok();
+    }
     let git_dir = tree.join(".git");
     std::fs::remove_dir_all(&git_dir).with_context(|| format!("apagar {}", git_dir.display()))?;
     std::fs::write(tmp.path().join(USED), "")?;
@@ -227,6 +246,31 @@ mod tests {
         assert!(open(&cache, &other, &remote.first, &remote.first).is_err());
         let unknown = "b".repeat(40);
         assert!(open(&cache, &remote.url, &unknown, &unknown).is_err());
+    }
+
+    #[test]
+    fn keeps_the_git_date_of_the_commit() {
+        let remote = Remote::new();
+        let cache = remote.cache();
+        assert_eq!(committed_at(&cache, &remote.url, &remote.head), None);
+        open(&cache, &remote.url, "main", &remote.head).unwrap();
+        let remote_dir = remote.root.path().join("remote");
+        let secs = run(&remote_dir, &["log", "-1", "--format=%ct", &remote.head]);
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(secs.trim().parse().unwrap());
+        assert_eq!(
+            committed_at(&cache, &remote.url, &remote.head),
+            Some(crate::checklog::utc_of(time))
+        );
+
+        let key = entry(&cache, &remote.url, &remote.head);
+        std::fs::remove_file(key.join(COMMITTED)).unwrap();
+        assert_eq!(
+            committed_at(&cache, &remote.url, &remote.head),
+            None,
+            "uma entrada de antes da data fica sem data"
+        );
+        std::fs::write(key.join(COMMITTED), "99999999999999999").unwrap();
+        assert_eq!(committed_at(&cache, &remote.url, &remote.head), None);
     }
 
     #[test]
