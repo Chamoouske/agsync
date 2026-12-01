@@ -61,6 +61,20 @@ Abaixo do diagnóstico, a tabela de segredos (`agsync secret list`, com origem e
 
 Comandos IPC: `secrets` (a tabela) e `secret_set` (nome e valor). No modo navegador, `?segredos=` escolhe a tabela: `normal`, `vazio`, `sem-yaml`, `erro`, `lento` e `falha-ao-gravar`; o mock guarda só os nomes.
 
+## Histórico e rollback
+
+A tela `Histórico e rollback` mostra o que dá para saber sem mudar a CLI nem gravar histórico novo (decisão do dono): o commit aplicado e o anterior, que é o alvo do `agsync rollback`, com o nº de itens e de agentes que o agsync gerencia na máquina agora (do `state.json`; depois de um apply com falhas, inclui o que ele escreveu); os backups; e as verificações recentes do `logs/check.log`. Lê só arquivos locais, sem rede, e relê cada vez que a tela abre.
+
+- **Datas dos commits:** a data do commit no git. O cache de snapshots guarda essa data (`<entrada>/committed`) quando cria a entrada, antes de descartar o `.git`; uma entrada criada antes disso, ou um commit fora do cache, mostra "data desconhecida".
+- **Apply parcial (PER-81):** o `commit` fica no último commit sem falhas, que vira também o anterior. A linha do tempo mostra então o mesmo commit duas vezes e explica que o rollback aplica esse commit de novo para desfazer o apply parcial.
+- **Voltar para o anterior:** sem commit anterior, o botão fica desabilitado com o motivo ao lado (ligado por `aria-describedby`). A tela nunca aplica: o botão vai abrir a Revisão com o plano do anterior, o que chega na parte B da PER-49. Até lá ele fica desabilitado e manda rodar `agsync rollback` no terminal.
+- **Backups:** os 50 mais recentes da pasta `backups/`, com data, agente e arquivo, tirados do nome (`claude.json.<ms>`, `skill-<nome>-<ms>`, `shell-<shell>.<ms>`); um nome sem os milissegundos (a pasta `legacy-<data>` do `migrate-legacy`) é datado pela data de modificação. **Mostrar** abre o gerenciador de arquivos com o backup selecionado; **Abrir pasta** abre a pasta. A janela manda só o nome do backup, nunca um caminho: o app recusa nome com separador, `..` ou que não esteja na pasta. O conteúdo de um backup não aparece na tela, porque ele pode ter segredo.
+- **Verificações recentes:** as 20 últimas linhas do `check.log` (e do `check.log.1`), da mais nova para a mais velha, com pill: **pendência** (o check achou mudanças), **erro** (falhou, remoto inacessível, `agsync.yaml` inválido) ou **info**. Cada linha passa de novo pela redação dos valores de `secrets.env`, por causa de linhas gravadas antes da redação central.
+
+Comandos IPC: `history` (`agsync_core::history::load`), `show_backup` (nome do backup) e `open_backups`.
+
+No modo navegador, `?estado=` escolhe o que a tela mostra: `normal`, `vazio` (sem machine.toml), `nunca` (nada aplicado), `sem-anterior`, `parcial` (o anterior é o próprio commit aplicado), `lento`, `erro`, `erro-uma-vez` e `travado`. Exemplo: http://localhost:5173/?estado=parcial#historico.
+
 ## Falhas inesperadas
 
 Falha que nenhuma tela esperava (exceção na tela, promessa sem tratamento, tela que não consegue ser desenhada) vai para o log e aparece como um banner vermelho no alto da tela, com a saída real, o próximo passo e os botões **Recarregar**, **Abrir log** e **Fechar** (Esc também fecha). O banner fica fixo no alto da área da tela, à vista mesmo com a tela rolada. A tela e a navegação continuam funcionando. Um banner só serve a uma sequência de falhas: a mesma falha repetida só muda a contagem (×3), e uma falha diferente só troca o texto. As falhas que as telas esperam (não ler o plano, um item que falhou) continuam sendo mostradas pela própria tela.

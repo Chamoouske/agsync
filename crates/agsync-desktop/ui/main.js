@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import { banner, button, el, pill } from "./dom.js";
 import { install, logButton, mount, reportFailure, restore } from "./erro.js";
+import { mountHistory } from "./historico.js";
 import { invoke } from "./ipc.js";
 import { leavePanel, mountPanel } from "./painel.js";
 import { mountFirstUse } from "./primeiro-uso.js";
@@ -136,7 +137,8 @@ function renderScreen(entering) {
       : screen.id === "painel" ? [mountPanel(entering)]
         : screen.id === "init" ? [mountFirstUse()]
           : screen.id === "saude" ? [mountHealth()]
-          : [...statusBanner(), placeholder()];
+            : screen.id === "historico" ? [mountHistory(entering)]
+              : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
 }

@@ -14,6 +14,7 @@ pub mod desired;
 pub mod doctor;
 pub mod git;
 pub mod hash;
+pub mod history;
 pub mod hook;
 pub mod host;
 pub mod import_cache;
