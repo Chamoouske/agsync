@@ -1,7 +1,9 @@
 /**
  * "Revisão e aplicação": `agsync diff` + `agsync apply`, the only door to apply. Panel and
  * tray open this screen; none of them applies by itself. The screen draws a plan it is
- * given, so rollback can show the plan of the previous commit with the same blocks.
+ * given, so rollback shows the plan of the previous commit with the same blocks: the
+ * Histórico screen calls `openRollback`, the review reads `rollback_plan` instead of `status`
+ * and applies with `rollback`.
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
@@ -15,6 +17,10 @@ import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges,
  */
 const view = {
   state: "idle",
+  /** `apply`, or `rollback`: the plan is the previous commit's and Aplicar runs `agsync rollback`. */
+  mode: "apply",
+  /** How the last rollback stopped, for what the error says: plan, refused or broke. */
+  stop: "",
   /** `--adopt`: every manual install of the same name is adopted at once. */
   adopt: false,
   /** @type {import("./ipc.js").StatusView | null} */
@@ -38,6 +44,16 @@ const root = el("div", { className: "stack review" });
 let progress = null;
 /** Answers of a read that was replaced by a newer one are ignored. */
 let reads = 0;
+/** The next visit is a rollback: set by the Histórico screen, used once. */
+let rollbackNext = false;
+
+/** "Voltar para o anterior": the next visit to the review shows the plan of the rollback. */
+export function openRollback() {
+  rollbackNext = true;
+  location.hash = "#revisao";
+}
+
+const rolling = () => view.mode === "rollback";
 
 /**
  * The screen's content. `entering` is true when the user just arrived, so the plan is
@@ -45,6 +61,8 @@ let reads = 0;
  * @param {boolean} entering
  */
 export function mountReview(entering) {
+  const wantsRollback = rollbackNext;
+  rollbackNext = false;
   if (view.state === "applying") {
     return root;
   }
@@ -53,6 +71,7 @@ export function mountReview(entering) {
     return root;
   }
   if (entering || view.state === "idle") {
+    view.mode = wantsRollback ? "rollback" : "apply";
     refresh();
   }
   return root;
@@ -74,23 +93,32 @@ async function refresh() {
     }
   };
   try {
-    const plan = await invoke("status", { adopt: view.adopt }, undefined, { onSlow });
+    const plan = rolling()
+      ? await invoke("rollback_plan", undefined, undefined, { onSlow })
+      : await invoke("status", { adopt: view.adopt }, undefined, { onSlow });
     if (mine !== reads) {
       return;
     }
     view.plan = plan;
-    view.state = isEmpty(plan) ? "empty" : "ready";
-    shareStatus({ state: "ok", view: plan });
+    view.timedOut = false;
+    view.state = isEmpty(plan) && !rolling() ? "empty" : "ready";
+    if (!rolling()) {
+      shareStatus({ state: "ok", view: plan });
+    }
   } catch (error) {
     if (mine !== reads) {
       return;
     }
     view.timedOut = error instanceof TimeoutError;
     // A read given up on may still be running: say so, and do not start a second one.
-    view.errorTitle = view.timedOut ? message(error) : "Não consegui ler o plano";
+    const title = rolling() ? "Não consegui ler o plano do commit anterior. Nada mudou." : "Não consegui ler o plano";
+    view.stop = "plan";
+    view.errorTitle = view.timedOut ? message(error) : title;
     view.error = view.timedOut ? "Ela pode ainda estar rodando em segundo plano." : message(error);
     view.state = "error";
-    shareStatus({ state: "error", error: message(error) });
+    if (!rolling()) {
+      shareStatus({ state: "error", error: message(error) });
+    }
   }
   draw();
 }
@@ -201,7 +229,7 @@ function loadingView() {
   const box = el("div", { className: "banner info" },
     spinner(),
     el("div", { className: "grow stack" },
-      el("div", { className: "t" }, "Lendo o plano: agsync diff"),
+      el("div", { className: "t" }, rolling() ? "Lendo o plano do commit anterior: agsync rollback" : "Lendo o plano: agsync diff"),
       view.slow ? el("p", { className: "muted", textContent: "Ainda lendo… a leitura segue rodando em segundo plano; a primeira vez, com repositórios grandes, demora mais." }) : ""));
   const skeleton = el("div", { className: "panel" },
     el("div", { className: "body stack" }, ...["72%", "54%", "86%"].map((w) => el("div", { className: "sk", style: `width:${w}` }))));
@@ -214,10 +242,34 @@ function errorView() {
   const logNote = el("p", { className: "muted", attrs: { role: "status" } });
   const box = banner("bad", view.errorTitle, view.error, el("div", { className: "actions" }, logButton(logNote), again));
   box.setAttribute("role", "alert");
+  if (rolling() && !view.timedOut) {
+    return el("div", { className: "stack" }, box, logNote, ...rollbackNextStep(view.stop));
+  }
   return el("div", { className: "stack" }, box, logNote,
     view.timedOut
-      ? el("p", { className: "muted" }, "Próximo passo: espere um pouco e tente de novo (o resultado da leitura em curso aparece, sem ler outra vez), abra o log ou rode ", el("code", {}, "agsync diff"), " no terminal.")
+      ? el("p", { className: "muted" }, "Próximo passo: espere um pouco e tente de novo (o resultado da leitura em curso aparece, sem ler outra vez), abra o log ou rode ", el("code", {}, rolling() ? "agsync rollback" : "agsync diff"), " no terminal.")
       : el("p", { className: "muted" }, "Próximo passo: confira a rede e o acesso ao repo e tente de novo. Se continuar, rode ", el("code", {}, "agsync diff"), " no terminal para ver a saída completa."));
+}
+
+/** What each way a rollback stops means for the agents. */
+const STOPS = {
+  plan: "Nada foi escrito: os agentes estão como antes. Se o commit anterior sumiu do remoto (um force-push, por exemplo), o rollback não consegue mais voltar para ele.",
+  refused: "Nada foi escrito: os agentes estão como antes. Tentar de novo lê o plano do rollback outra vez, para você revisar o que vale agora.",
+  broke: "O rollback pode ter escrito parte da configuração. Abra o log ou rode agsync status no terminal para conferir antes de tentar de novo.",
+  partial: "O commit registrado como aplicado continua o de antes do rollback, e o anterior segue o mesmo: tentar de novo lê o plano e refaz o mesmo rollback, só com o que falhou.",
+};
+
+/**
+ * What to do after a rollback that stopped. The rollback never copies backups back, so they are
+ * where to restore a file from by hand.
+ * @param {"plan" | "refused" | "broke" | "partial"} stop
+ */
+function rollbackNextStep(stop) {
+  return [
+    el("p", { className: "muted" }, STOPS[stop] ?? STOPS.broke),
+    el("p", { className: "muted" }, "Para restaurar um arquivo à mão, use os backups que o agsync fez antes de cada mudança: copie o arquivo por cima do original com o agente fechado."),
+    el("div", { className: "row" }, el("a", { className: "btn", href: "#historico", textContent: "Ver os backups" })),
+  ];
 }
 
 function emptyView(plan) {
@@ -233,6 +285,7 @@ function emptyView(plan) {
 
 function readyView(plan) {
   return [
+    ...rollbackBanner(plan),
     planHeader(plan),
     ...notes(plan),
     ...agentsWithChanges(plan).map(agentPanel),
@@ -260,11 +313,11 @@ function planHeader(plan) {
       const [kind, sign, word] = item.split(":");
       return el("span", {}, el("b", { className: `op ${kind}`, attrs: { "aria-hidden": "true" } }, sign), ` ${word}`);
     }));
-  const apply = button(n > 0 ? `Aplicar ${changes(n)}` : "Aplicar", "btn pri", false, () => openDialog());
-  const pending = isPending(plan);
+  const apply = button(applyLabel(plan, n), "btn pri", false, () => openDialog());
+  const pending = !rolling() && isPending(plan);
   const line = pending
     ? [el("span", { className: "muted" }, "Pendente em"), commit(plan.remote), el("b", {}, `· ${changes(n)}`)]
-    : [el("span", { className: "muted" }, "Plano"), commit(plan.applied), "→", commit(plan.remote), el("b", {}, `· ${changes(n)}`)];
+    : [el("span", { className: "muted" }, rolling() ? "Rollback" : "Plano"), commit(plan.applied), "→", commit(plan.remote), el("b", {}, `· ${changes(n)}`)];
   return el("div", { className: "panel" },
     el("div", { id: "plan-head", className: "body plan", tabIndex: -1, attrs: { role: "group", "aria-label": pending ? "Plano: itens pendentes no commit já aplicado" : "Plano de aplicação" } },
       el("div", { className: "grow stack" },
@@ -272,6 +325,30 @@ function planHeader(plan) {
         pending ? el("p", { className: "muted" }, "O commit já foi aplicado, mas ainda há itens pendentes: uma aplicação anterior terminou com falhas, ou algo foi mudado à mão.") : "",
         legend),
       apply));
+}
+
+/** "Aplicar 3 mudanças", or "Voltar para 1c07e9b" in a rollback. */
+function applyLabel(plan, n) {
+  if (rolling()) {
+    return `Voltar para ${shortSha(plan.remote)}`;
+  }
+  return n > 0 ? `Aplicar ${changes(n)}` : "Aplicar";
+}
+
+/** Over the plan of a rollback: which commit it goes back to, and what the check says after. */
+function rollbackBanner(plan) {
+  if (!rolling()) {
+    return [];
+  }
+  const same = plan.applied === plan.remote;
+  const box = banner("info", `Rollback para ${shortSha(plan.remote)}`);
+  box.querySelector(".grow").append(
+    el("p", {}, same
+      ? "O commit anterior é o próprio commit aplicado: o último apply terminou com falhas, e o rollback aplica este commit de novo para desfazer o que aquele apply mudou."
+      : `O plano abaixo aplica o commit anterior no lugar de ${shortSha(plan.applied)}, como agsync rollback no terminal.`),
+    el("p", {}, "Depois, o check volta a acusar o commit remoto como pendente, até você aplicar de novo pela revisão."),
+    el("p", { className: "muted" }, "O rollback não copia backups de volta: aplica o commit anterior como qualquer apply, com backup antes."));
+  return [box];
 }
 
 function buildsBanner(plan) {
@@ -291,7 +368,7 @@ function buildsBanner(plan) {
 }
 
 function conflictsBanner(plan) {
-  if (!canAdopt(plan)) {
+  if (!canAdopt(plan) || rolling()) {
     return [];
   }
   const manual = conflicts(plan);
@@ -358,7 +435,7 @@ function openDialog() {
   const consent = risky
     ? el("input", { type: "checkbox", id: "third-party-box" })
     : null;
-  const go = button(n > 0 ? `Aplicar ${changes(n)}` : "Aplicar", "btn pri", risky, () => {
+  const go = button(applyLabel(plan, n), "btn pri", risky, () => {
     dialog.close("apply");
     start(Boolean(consent?.checked));
   });
@@ -377,9 +454,12 @@ function openDialog() {
     }
   });
   const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "dlg-title", "aria-describedby": "dlg-text" } },
-    el("h2", { id: "dlg-title", textContent: n > 0 ? `Aplicar ${changes(n)}?` : "Aplicar?" }),
+    el("h2", { id: "dlg-title", textContent: `${applyLabel(plan, n)}?` }),
     el("div", { id: "dlg-text", className: "stack" },
-      el("p", {}, `Vai aplicar o commit `, commit(plan.remote), ` nesta máquina.`),
+      rolling()
+        ? el("p", {}, `Vai voltar do commit `, commit(plan.applied), ` para o anterior, `, commit(plan.remote), `, nesta máquina. Depois, o check volta a acusar o commit remoto como pendente.`)
+        : el("p", {}, `Vai aplicar o commit `, commit(plan.remote), ` nesta máquina.`),
+      rolling() && n === 0 ? el("p", {}, "Nenhum item muda: só o commit registrado como aplicado volta para o anterior.") : "",
       el("p", {}, "Antes de escrever, o agsync faz backup da configuração de cada agente que vai mudar."),
       el("p", {}, "Depois, reinicie o agente para as mudanças de MCP valerem: o app não reinicia nada sozinho."),
       adopted > 0 ? el("p", {}, `${adopted === 1 ? "1 instalação manual será substituída" : `${adopted} instalações manuais serão substituídas`} pela do agsync.yaml (adotar).`) : "",
@@ -398,17 +478,30 @@ function openDialog() {
 }
 
 async function start(thirdParty) {
+  view.timedOut = false;
   view.state = "applying";
   view.refocus = "apply";
   draw();
+  const reviewedBuilds = view.plan.builds.map((b) => ({ name: b.name, sha: b.sha }));
+  const onEvent = (event) => addRow(describe(event));
   try {
-    const reviewedBuilds = view.plan.builds.map((b) => ({ name: b.name, sha: b.sha }));
-    view.result = await invoke("apply", { adopt: view.adopt, reviewed: view.plan.remote, reviewedBuilds, thirdParty }, (event) => addRow(describe(event)));
+    if (rolling()) {
+      const done = await invoke("rollback", { from: view.plan.applied ?? "", to: view.plan.remote, reviewedBuilds, thirdParty }, onEvent);
+      if (done.outcome === "refused") {
+        throw new RollbackRefused(done.reason);
+      }
+      view.result = done.applied;
+    } else {
+      view.result = await invoke("apply", { adopt: view.adopt, reviewed: view.plan.remote, reviewedBuilds, thirdParty }, onEvent);
+    }
     view.state = "result";
     view.refocus = "result";
   } catch (error) {
     view.error = message(error);
-    view.errorTitle = "O apply não terminou";
+    const refused = error instanceof RollbackRefused;
+    view.errorTitle = refused ? "O rollback não foi feito. Nada mudou."
+      : rolling() ? "O rollback não terminou" : "O apply não terminou";
+    view.stop = refused ? "refused" : "broke";
     view.state = "error";
     view.refocus = "error";
   }
@@ -416,12 +509,15 @@ async function start(thirdParty) {
   draw();
 }
 
+/** The app refused the rollback before writing anything. */
+class RollbackRefused extends Error {}
+
 function applyingView() {
   progress = el("ul", { className: "chgs", attrs: { role: "log", "aria-live": "polite", "aria-label": "Andamento do apply" } });
   const box = el("div", { className: "banner info" },
     spinner(),
     el("div", { className: "grow stack" },
-      el("div", { className: "t", id: "apply-title", tabIndex: -1, textContent: "Aplicando: agsync apply" }),
+      el("div", { className: "t", id: "apply-title", tabIndex: -1, textContent: rolling() ? `Voltando para ${shortSha(view.plan.remote)}: agsync rollback` : "Aplicando: agsync apply" }),
       el("p", { className: "muted", textContent: "Não dá para cancelar no meio: parar agora deixaria a configuração pela metade. Cada item aparece abaixo quando termina." })));
   return [box, el("section", { className: "panel", attrs: { "aria-label": "Itens aplicados" } }, progress)];
 }
@@ -452,7 +548,8 @@ function resultView(applied) {
     ? el("div", { className: "actions" }, logButton(logNote), again)
     : "";
   const head = banner(failed ? "bad" : "ok",
-    failed ? `${plural(applied.failures, "item falhou", "itens falharam")}; os demais foram aplicados` : "Aplicado",
+    failed ? `${plural(applied.failures, "item falhou", "itens falharam")}; os demais foram aplicados`
+      : rolling() ? `Rollback aplicado: de volta a ${shortSha(view.plan.remote)}` : "Aplicado",
     closing(sum), actions);
   if (failed) {
     head.setAttribute("role", "alert");
@@ -470,7 +567,9 @@ function resultView(applied) {
   return [
     head,
     logNote,
-    failed ? el("p", { className: "muted" }, "Tentar de novo lê o plano outra vez: só o que falhou continua nele, e você confirma de novo.") : "",
+    failed && !rolling() ? el("p", { className: "muted" }, "Tentar de novo lê o plano outra vez: só o que falhou continua nele, e você confirma de novo.") : "",
+    ...(failed && rolling() ? rollbackNextStep("partial") : []),
+    rolling() && !failed ? el("p", { className: "muted" }, "O check volta a acusar o commit remoto como pendente, até você aplicar de novo pela revisão.") : "",
     ...(bad.length > 0 ? [list("Falhou", bad)] : []),
     ...restart,
     rest.length > 0 ? list(bad.length > 0 ? "O que foi aplicado" : "Resultado por item", rest) : "",

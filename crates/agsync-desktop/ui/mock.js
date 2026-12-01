@@ -500,8 +500,81 @@ async function history() {
   return { configured: true, current, previous, ...partialItems, backups_dir: backupsDir, backups, backups_total: backups.length, checks };
 }
 
+/**
+ * The plan of the rollback: from the commit applied back to the previous one, which drops what
+ * the current commit added. `?estado=parcial` goes back to the same commit (B -> B) with nothing
+ * to change; `rollback-sumiu` cannot read the previous commit (gone from the remote after a
+ * force-push); `lento` and `travado` as in the plan.
+ */
+async function rollbackPlan() {
+  if (scenario === "lento") {
+    await sleep(5000);
+  }
+  if (scenario === "travado") {
+    await new Promise(() => {});
+  }
+  if (scenario === "rollback-sumiu") {
+    throw new Error(`git fetch ${previousCommit.slice(0, 7)}: fatal: remote error: upload-pack: not our ref ${previousCommit}`);
+  }
+  if (scenario === "parcial") {
+    return { ...structuredClone(status), applied, remote: applied, agents: status.agents.map((a) => ({ ...a, changes: [] })), builds: [], warnings: [] };
+  }
+  return {
+    ...structuredClone(status),
+    applied,
+    remote: previousCommit,
+    builds: [],
+    warnings: [],
+    agents: [
+      { agent: "claude", changes: [
+        { kind: "mcp", name: "linear", action: "remove", detail: null, origin: null },
+        { kind: "skill", name: "review", action: "update", detail: "volta ao conteúdo de 1c07e9b", origin: null },
+      ] },
+      { agent: "codex", changes: [{ kind: "mcp", name: "linear", action: "remove", detail: null, origin: null }] },
+    ],
+  };
+}
+
+/** `rollback`: `?estado=rollback-recusado` is refused (the history moved), `falha` fails one item. */
+async function rollbackRun(args, onEvent) {
+  const plan = await rollbackPlan();
+  if (scenario === "rollback-recusado" || args.from !== plan.applied || args.to !== plan.remote) {
+    return { outcome: "refused", reason: `o historico mudou desde a revisao (${args.from.slice(0, 7)} -> ${args.to.slice(0, 7)} virou 8d41e07 -> ${applied.slice(0, 7)}): nada foi aplicado; revise de novo` };
+  }
+  const events = [];
+  let failures = 0;
+  for (const agent of plan.agents) {
+    for (const change of agent.changes) {
+      const event = scenario === "falha" && change.name === "review"
+        ? { event: "item_failed", agent: agent.agent, kind: change.kind, name: change.name, error: "copiar skill review: Acesso negado. (os error 5)" }
+        : { event: "written", agent: agent.agent, kind: change.kind, name: change.name, action: change.action };
+      failures += event.event === "item_failed" ? 1 : 0;
+      events.push(event);
+      onEvent?.(event);
+      await sleep(350);
+    }
+  }
+  const mcpWritten = events.some((e) => e.event === "written" && e.kind === "mcp");
+  return {
+    outcome: "applied",
+    applied: {
+      plan: { agents: plan.agents, builds: [], warnings: [] },
+      skipped: plan.skipped,
+      imported_build: false,
+      pending: true,
+      confirmed: true,
+      events,
+      failures,
+      mcp_written: mcpWritten,
+      hints: mcpWritten ? ["claude: reinicie o Claude Code e confira com /mcp."] : [],
+    },
+  };
+}
+
 const commands = {
   status: read,
+  rollback_plan: rollbackPlan,
+  rollback: rollbackRun,
   panel,
   init_test: initTest,
   init_save: initSave,

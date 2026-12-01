@@ -22,7 +22,7 @@ O Tauri só injeta a CSP nos assets do próprio protocolo, não na página servi
 
 ## Revisão e aplicação
 
-A tela `Revisão e aplicação` equivale a `agsync diff` + `agsync apply` e é a única porta para aplicar: o painel e a bandeja abrem esta tela, nunca aplicam direto. Comandos IPC: `status` (o plano; com `adopt` planeja como `--adopt`), `apply` (aplica o plano revisado, com os passos chegando por um canal) e `open_logs`.
+A tela `Revisão e aplicação` equivale a `agsync diff` + `agsync apply` e é a única porta para aplicar: o painel e a bandeja abrem esta tela, nunca aplicam direto. Comandos IPC: `status` (o plano; com `adopt` planeja como `--adopt`), `apply` (aplica o plano revisado, com os passos chegando por um canal), `rollback_plan` e `rollback` (o modo rollback, em [Rollback pela Revisão](#rollback-pela-revisão)) e `open_logs`.
 
 O `apply` recusa, sem escrever nada, quando o repo mudou desde a revisão ou quando há build e a confirmação de código de terceiros não veio. A lógica pura da tela fica em `ui/plan.js`, testada com `npm --prefix ui test` (Node, sem navegador).
 
@@ -67,11 +67,20 @@ A tela `Histórico e rollback` mostra o que dá para saber sem mudar a CLI nem g
 
 - **Datas dos commits:** a data do commit no git. O cache de snapshots guarda essa data (`<entrada>/committed`) quando cria a entrada, antes de descartar o `.git`; uma entrada criada antes disso, ou um commit fora do cache, mostra "data desconhecida".
 - **Apply parcial (PER-81):** o `commit` fica no último commit sem falhas, que vira também o anterior. A linha do tempo mostra então o mesmo commit duas vezes e explica que o rollback aplica esse commit de novo para desfazer o apply parcial.
-- **Voltar para o anterior:** sem commit anterior, o botão fica desabilitado com o motivo ao lado (ligado por `aria-describedby`). A tela nunca aplica: o botão vai abrir a Revisão com o plano do anterior, o que chega na parte B da PER-49. Até lá ele fica desabilitado e manda rodar `agsync rollback` no terminal.
+- **Voltar para o anterior:** sem commit anterior, o botão fica desabilitado com o motivo ao lado (ligado por `aria-describedby`). A tela nunca aplica: o botão abre a Revisão em modo rollback (abaixo).
 - **Backups:** os 50 mais recentes da pasta `backups/`, com data, agente e arquivo, tirados do nome (`claude.json.<ms>`, `skill-<nome>-<ms>`, `shell-<shell>.<ms>`); um nome sem os milissegundos (a pasta `legacy-<data>` do `migrate-legacy`) é datado pela data de modificação. **Mostrar** abre o gerenciador de arquivos com o backup selecionado; **Abrir pasta** abre a pasta. A janela manda só o nome do backup, nunca um caminho: o app recusa nome com separador, `..` ou que não esteja na pasta. O conteúdo de um backup não aparece na tela, porque ele pode ter segredo.
 - **Verificações recentes:** as 20 últimas linhas do `check.log` (e do `check.log.1`), da mais nova para a mais velha, com pill: **pendência** (o check achou mudanças), **erro** (falhou, remoto inacessível, `agsync.yaml` inválido) ou **info**. Cada linha passa de novo pela redação dos valores de `secrets.env`, por causa de linhas gravadas antes da redação central.
 
 Comandos IPC: `history` (`agsync_core::history::load`), `show_backup` (nome do backup) e `open_backups`.
+
+### Rollback pela Revisão
+
+"Voltar para o anterior" abre a Revisão em modo rollback, só naquela visita: sair da tela e voltar mostra o plano normal de novo. O modo rollback lê `rollback_plan` no lugar de `status` (o plano do commit anterior, com os mesmos blocos; `applied` é o commit atual e `remote` o anterior) e aplica com `rollback`, o mesmo caminho do `agsync rollback`.
+
+- O banner acima do plano diz para qual commit volta e que, depois, o check volta a acusar o commit remoto como pendente até o próximo apply. Depois de um apply parcial o anterior é o próprio commit aplicado (B → B), e o banner explica que o rollback aplica esse commit de novo para desfazer o apply com falhas. Um rollback sem item a mudar ainda mostra o plano, porque o commit registrado muda; não há adotar no modo rollback.
+- A guarda é a do apply: o `rollback` recebe os commits revisados (`from` e `to`) e os builds mostrados, e recusa sem escrever nada quando o histórico mudou desde a revisão (`agsync_core::rollback::ensure_reviewed`), quando um build mudou ou quando falta a confirmação de código de terceiros (`apply::ensure_reviewed`). Recusar responde `{outcome: "refused", reason}`, não erro, para a tela dizer "O rollback não foi feito. Nada mudou.".
+- Os erros do rollback dizem se algo mudou: o plano não pôde ser lido (o commit anterior pode ter sumido do remoto num force-push) e recusa dizem que nada mudou; um erro no meio diz que parte pode ter sido escrita; um rollback com falhas diz que o commit registrado continua o de antes e que tentar de novo refaz o mesmo rollback. Todos apontam os backups ("Ver os backups" abre o Histórico), porque o rollback nunca copia backups de volta.
+- No modo navegador, a partir de `#historico`: `normal`, `parcial` (B → B, sem item a mudar), `rollback-sumiu` (o plano do anterior não pode ser lido), `rollback-recusado` (o histórico mudou desde a revisão), `falha` (um item falha) e `lento`. Exemplo: http://localhost:5173/?estado=rollback-recusado#historico, depois "Voltar para 1c07e9b".
 
 No modo navegador, `?estado=` escolhe o que a tela mostra: `normal`, `vazio` (sem machine.toml), `nunca` (nada aplicado), `sem-anterior`, `parcial` (o anterior é o próprio commit aplicado), `lento`, `erro`, `erro-uma-vez` e `travado`. Exemplo: http://localhost:5173/?estado=parcial#historico.
 

@@ -10,9 +10,7 @@ import { ago, stamp } from "./estado.js";
 import { invoke } from "./ipc.js";
 import { backupOwner, backupsNote, checkLevel, commitDate, itemsText, partial, rollback } from "./linha-do-tempo.js";
 import { shortSha } from "./plan.js";
-
-/** The review does not show a rollback yet (PER-49 B): the button stays off, with the terminal command. */
-const ROLLBACK_IN_REVIEW = false;
+import { openRollback } from "./revisao.js";
 
 const view = {
   /** loading → ready | error */
@@ -158,15 +156,13 @@ function timelinePanel(data) {
     const same = partial(data);
     rows.push(el("li", { className: "res" }, pill("info", "anterior"),
       el("div", { className: "what" }, sha(data.previous), when(data.previous.committed_at),
-        same ? el("span", { className: "muted", textContent: "O mesmo commit: o último apply terminou com falhas, e o rollback aplica este commit de novo para desfazer o que ele mudou." }) : "")));
+        same ? el("span", { className: "muted", textContent: "O mesmo commit: o último apply terminou com falhas, e o rollback aplica este commit de novo para desfazer o que aquele apply mudou." }) : "")));
   } else if (data.current) {
     rows.push(el("li", { className: "res" }, pill("info", "anterior"),
       el("div", { className: "what" }, el("span", { className: "muted", textContent: "Sem commit anterior." }))));
   }
-  const r = rollback(data, ROLLBACK_IN_REVIEW);
-  const back = button(r.label, "btn", !r.enabled, () => {
-    location.hash = "#revisao";
-  });
+  const r = rollback(data);
+  const back = button(r.label, "btn", !r.enabled, openRollback);
   back.id = "btn-voltar";
   const reason = el("span", { id: "motivo-voltar", className: "muted", textContent: r.reason });
   if (!r.enabled) {
