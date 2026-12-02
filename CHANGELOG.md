@@ -4,6 +4,26 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.19.0] - 2026-12-02
+
+### Adicionado
+
+- Tela Histórico mostra commits, backups e check.log (PER-49 A)
+- Revisão em modo rollback e botão Voltar para o anterior (PER-49 B)
+
+### Corrigido
+
+- Apply parcial nao avanca o commit aplicado (PER-81)
+- Rollback apos apply parcial volta ao ultimo commit sem falhas
+- Apply ou rollback com falhas no mesmo commit preserva o alvo do rollback
+- Datas depois do ano 9999 ficam sem texto (PER-49 A)
+
+### Manutenção
+
+- Bump sha2
+
+[0.19.0]: https://github.com/Chamoouske/agsync/compare/v0.18.0...v0.19.0
+
 ## [0.18.0] - 2026-12-01
 
 ### Adicionado

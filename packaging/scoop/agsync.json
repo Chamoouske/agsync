@@ -1,12 +1,12 @@
 {
-    "version": "0.18.0",
+    "version": "0.19.0",
     "description": "Sync MCP servers and skills from a git config repo into coding agents",
     "homepage": "https://github.com/Chamoouske/agsync",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.18.0/agsync-x86_64-pc-windows-msvc.exe#/agsync.exe",
-            "hash": "c067d39c1c582154324b1a3743cfdafa09461078a58e62a2664f41b4ec012658"
+            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.19.0/agsync-x86_64-pc-windows-msvc.exe#/agsync.exe",
+            "hash": "b29566e64e881c1cfcb07057e6593ba902bde7d2ed22d3a645bd804d0d9184a6"
         }
     },
     "bin": "agsync.exe",
