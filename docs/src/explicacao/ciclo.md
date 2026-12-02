@@ -41,7 +41,7 @@ Os outros comandos (menos `check`, `apply` e `update`) imprimem as mesmas linhas
 
 ## apply
 
-Só o `apply` (e o `rollback`) muda os agentes. Ele refaz o plano a partir do remoto atual, mostra o diff e os builds, pede confirmação e escreve. Se algum item falha, os outros seguem e o comando sai com erro. Ao terminar sem falhas, limpa `pending.json` e atualiza `watch.json`.
+Só o `apply` (e o `rollback`) muda os agentes. Ele refaz o plano a partir do remoto atual, mostra o diff e os builds, pede confirmação e escreve. Se algum item falha, os outros seguem, o comando sai com erro e o commit aplicado não avança. Ao terminar sem falhas, grava o commit como aplicado, limpa `pending.json` e atualiza `watch.json`.
 
 ## Notificações
 

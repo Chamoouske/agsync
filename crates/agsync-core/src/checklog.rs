@@ -66,6 +66,15 @@ pub fn utc_now() -> String {
     utc_of(SystemTime::now())
 }
 
+/// Last second of the year 9999: past it a date does not fit `YYYY-MM-DDTHH:MM:SSZ`.
+const MAX_SECS: u64 = 253_402_300_799;
+
+/// `secs` since 1970 as `YYYY-MM-DDTHH:MM:SSZ`; `None` past the year 9999, which only a broken
+/// or crafted value reaches.
+pub fn utc_of_secs(secs: u64) -> Option<String> {
+    (secs <= MAX_SECS).then(|| utc(secs))
+}
+
 /// `time` as `YYYY-MM-DDTHH:MM:SSZ`.
 pub fn utc_of(time: SystemTime) -> String {
     let secs = time
@@ -104,6 +113,16 @@ fn civil(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_date_past_the_year_9999_has_no_text() {
+        assert_eq!(utc_of_secs(0).as_deref(), Some("1970-01-01T00:00:00Z"));
+        assert_eq!(
+            utc_of_secs(MAX_SECS).as_deref(),
+            Some("9999-12-31T23:59:59Z")
+        );
+        assert_eq!(utc_of_secs(MAX_SECS + 1), None);
+    }
 
     #[test]
     fn formats_utc_dates() {

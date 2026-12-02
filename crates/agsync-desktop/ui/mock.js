@@ -451,8 +451,130 @@ async function reinstallSchedule() {
   return { scheduling: { status: "scheduled", exe: "/opt/agsync/agsync", minutes: 15, notes: [] }, health: await health() };
 }
 
+let historyReads = 0;
+const previousCommit = "1c07e9b4d5e6f708192a3b4c5d6e7f8091a2b3c4";
+
+/**
+ * Histórico: `?estado=` as in the other screens. `normal` has a previous commit, backups and
+ * checks; `vazio` is a machine with no machine.toml; `nunca` never applied; `sem-anterior` applied
+ * one commit only; `parcial` has the last apply with failures (the previous commit is the current
+ * one); `lento`, `erro`, `erro-uma-vez` and `travado` as in the panel.
+ */
+async function history() {
+  historyReads += 1;
+  if (scenario === "lento") {
+    await sleep(5000);
+  }
+  if (scenario === "travado") {
+    await new Promise(() => {});
+  }
+  if (scenario === "erro" || (scenario === "erro-uma-vez" && historyReads <= 1)) {
+    throw new Error("/home/voce/.local/share/agsync/state.json invalido: expected value at line 1 column 1");
+  }
+  const backupsDir = "~/.local/share/agsync/backups";
+  if ((scenario === "vazio" && !machineSaved) || scenario === "nunca") {
+    return { configured: scenario === "nunca" || machineSaved, current: null, previous: null, items: 0, agents: 0, backups_dir: backupsDir, backups: [], backups_total: 0, checks: [] };
+  }
+  const now = Date.now();
+  const at = (minutes) => iso(now - minutes * 60_000);
+  const current = { sha: applied, committed_at: "2026-11-28T14:05:00Z" };
+  const previous = scenario === "sem-anterior" ? null
+    : scenario === "parcial" ? current
+      : { sha: previousCommit, committed_at: "2026-11-21T09:40:00Z" };
+  const backups = [
+    { name: "claude.json.1764590460000", file: "claude.json", agent: "claude", taken_at: at(60 * 26), folder: false },
+    { name: "settings.json.1764590460001", file: "settings.json", agent: "claude", taken_at: at(60 * 26), folder: false },
+    { name: "codex-config.toml.1764590460002", file: "codex-config.toml", agent: "codex", taken_at: at(60 * 26), folder: false },
+    { name: "skill-review-1764590460003", file: "skill review", agent: null, taken_at: at(60 * 26), folder: true },
+    { name: "claude.json.1763977200000", file: "claude.json", agent: "claude", taken_at: at(60 * 24 * 8), folder: false },
+    { name: "shell-bash.1763900000000", file: "perfil do bash", agent: null, taken_at: at(60 * 24 * 9), folder: false },
+  ];
+  const checks = [
+    { at: at(12), text: `agsync: 6 mudancas pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (ja avisado)`, level: "pending" },
+    { at: at(27), text: `agsync: 6 mudancas pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (notificado)`, level: "pending" },
+    { at: at(42), text: "remoto inacessivel, nada mudou: ssh: connect to host github.com port 22: Network is unreachable", level: "error" },
+    { at: at(57), text: `sem novidade em ${applied}`, level: "info" },
+    { at: at(58), text: "agsync 0.18.0 e a ultima versao", level: "info" },
+  ];
+  const partialItems = scenario === "parcial" ? { items: 11, agents: 3 } : { items: 12, agents: 3 };
+  return { configured: true, current, previous, ...partialItems, backups_dir: backupsDir, backups, backups_total: backups.length, checks };
+}
+
+/**
+ * The plan of the rollback: from the commit applied back to the previous one, which drops what
+ * the current commit added. `?estado=parcial` goes back to the same commit (B -> B) with nothing
+ * to change; `rollback-sumiu` cannot read the previous commit (gone from the remote after a
+ * force-push); `lento` and `travado` as in the plan.
+ */
+async function rollbackPlan() {
+  if (scenario === "lento") {
+    await sleep(5000);
+  }
+  if (scenario === "travado") {
+    await new Promise(() => {});
+  }
+  if (scenario === "rollback-sumiu") {
+    throw new Error(`git fetch ${previousCommit.slice(0, 7)}: fatal: remote error: upload-pack: not our ref ${previousCommit}`);
+  }
+  if (scenario === "parcial") {
+    return { ...structuredClone(status), applied, remote: applied, agents: status.agents.map((a) => ({ ...a, changes: [] })), builds: [], warnings: [] };
+  }
+  return {
+    ...structuredClone(status),
+    applied,
+    remote: previousCommit,
+    builds: [],
+    warnings: [],
+    agents: [
+      { agent: "claude", changes: [
+        { kind: "mcp", name: "linear", action: "remove", detail: null, origin: null },
+        { kind: "skill", name: "review", action: "update", detail: "volta ao conteúdo de 1c07e9b", origin: null },
+      ] },
+      { agent: "codex", changes: [{ kind: "mcp", name: "linear", action: "remove", detail: null, origin: null }] },
+    ],
+  };
+}
+
+/** `rollback`: `?estado=rollback-recusado` is refused (the history moved), `falha` fails one item. */
+async function rollbackRun(args, onEvent) {
+  const plan = await rollbackPlan();
+  if (scenario === "rollback-recusado" || args.from !== plan.applied || args.to !== plan.remote) {
+    return { outcome: "refused", reason: `o historico mudou desde a revisao (${args.from.slice(0, 7)} -> ${args.to.slice(0, 7)} virou 8d41e07 -> ${applied.slice(0, 7)}): nada foi aplicado; revise de novo` };
+  }
+  const events = [];
+  let failures = 0;
+  for (const agent of plan.agents) {
+    for (const change of agent.changes) {
+      const event = scenario === "falha" && change.name === "review"
+        ? { event: "item_failed", agent: agent.agent, kind: change.kind, name: change.name, error: "copiar skill review: Acesso negado. (os error 5)" }
+        : { event: "written", agent: agent.agent, kind: change.kind, name: change.name, action: change.action };
+      failures += event.event === "item_failed" ? 1 : 0;
+      events.push(event);
+      onEvent?.(event);
+      await sleep(350);
+    }
+  }
+  const mcpWritten = events.some((e) => e.event === "written" && e.kind === "mcp");
+  return {
+    outcome: "applied",
+    applied: {
+      plan: { agents: plan.agents, builds: [], warnings: [] },
+      skipped: plan.skipped,
+      imported_build: false,
+      pending: true,
+      confirmed: true,
+      events,
+      failures,
+      mcp_written: mcpWritten,
+      hints: mcpWritten ? ["claude: reinicie o Claude Code e confira com /mcp."] : [],
+    },
+  };
+}
+
 const commands = {
   status: read,
+  rollback_plan: rollbackPlan,
+  rollback: rollbackRun,
   panel,
   init_test: initTest,
   init_save: initSave,
@@ -465,6 +587,15 @@ const commands = {
   reinstall_schedule: reinstallSchedule,
   check_now: checkNow,
   apply,
+  history,
+  show_backup: async ({ name }) => {
+    console.info(`mock: mostraria o backup ${name} na pasta`);
+    return `~/.local/share/agsync/backups/${name}`;
+  },
+  open_backups: async () => {
+    console.info("mock: abriria a pasta de backups");
+    return "~/.local/share/agsync/backups";
+  },
   open_logs: async () => {
     console.info("mock: abriria o log do app");
     return "~/.local/share/agsync/logs/app.log";

@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
 use agsync_core::check::{self, Outcome};
 use agsync_core::doctor::{self, Health, Reinstalled};
+use agsync_core::history::{self, HistoryView};
 use agsync_core::init::{self, Options, Probe};
 use agsync_core::lock::Lock;
 use agsync_core::machine::Machine;
@@ -14,6 +15,7 @@ use agsync_core::panel::{self, PanelView};
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
+use agsync_core::rollback;
 use agsync_core::secret::{self, view::Table};
 use tauri::ipc::Channel;
 
@@ -64,6 +66,49 @@ async fn panel() -> Result<PanelView, String> {
             Err(message)
         }
     }
+}
+
+/// What the history screen shows, read from local files only: the commit applied, the one
+/// before it, the backups and the recent lines of `check.log`. See `agsync_core::history`.
+#[tauri::command]
+async fn history() -> Result<HistoryView, String> {
+    tauri::async_runtime::spawn_blocking(|| history::load(&Dirs::from_env()?))
+        .await
+        .map_err(|e| failed("history", e.to_string()))?
+        .map_err(|e| failed("history", format!("{e:#}")))
+}
+
+/// Shows one backup in the system's file manager, selected when it can. The window sends only
+/// the name of the backup; the folder is the app's own.
+#[tauri::command]
+async fn show_backup(name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = history::backup_path(&Dirs::from_env()?, &name)?;
+        reveal(&path)?;
+        Ok(path.display().to_string())
+    })
+    .await
+    .map_err(|e| failed("show_backup", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("show_backup", format!("{e:#}")))
+}
+
+/// Opens the backups folder in the system's file manager and returns its path, to show.
+#[tauri::command]
+async fn open_backups() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = Dirs::from_env()?.backups();
+        if !dir.is_dir() {
+            anyhow::bail!(
+                "a pasta de backups ainda não existe ({}): nenhum apply mudou um agente aqui",
+                dir.display()
+            );
+        }
+        open_path(&dir)?;
+        Ok(dir.display().to_string())
+    })
+    .await
+    .map_err(|e| failed("open_backups", e.to_string()))?
+    .map_err(|e: anyhow::Error| failed("open_backups", format!("{e:#}")))
 }
 
 /// The ref the user typed: nothing (or only blanks) means the default one.
@@ -322,6 +367,46 @@ fn apply_reviewed(
     )
 }
 
+/// The plan of `agsync rollback`: the commit applied before the current one, planned like any
+/// apply. `applied` is the commit applied now and `remote` the one it goes back to. Writes
+/// nothing; the snapshot of the previous commit is fetched when it is not cached.
+#[tauri::command]
+async fn rollback_plan() -> Result<StatusView, String> {
+    tauri::async_runtime::spawn_blocking(rollback::plan_view)
+        .await
+        .map_err(|e| failed("rollback_plan", e.to_string()))?
+        .map_err(|e| failed("rollback_plan", format!("{e:#}")))
+}
+
+/// `agsync rollback` for the plan the user reviewed: from the commit `from` back to `to`, with
+/// the builds `reviewed_builds` it showed. A refusal, with nothing written, is an answer and
+/// not an error, so the window can say nothing changed. See `rollback::run_reviewed`.
+#[tauri::command]
+async fn rollback(
+    from: String,
+    to: String,
+    reviewed_builds: Vec<ReviewedBuild>,
+    third_party: bool,
+    on_event: Channel<Event>,
+) -> Result<rollback::Reviewed, String> {
+    applog::info("rollback: iniciado");
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
+            let _ = on_event.send(event.clone());
+        })
+    })
+    .await
+    .map_err(|e| failed("rollback", e.to_string()))?
+    .map_err(|e| failed("rollback", format!("{e:#}")))?;
+    match &done {
+        rollback::Reviewed::Refused { reason } => {
+            applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
+        }
+        rollback::Reviewed::Applied { applied } => applog::record_applied(applied),
+    }
+    Ok(done)
+}
+
 /// Opens the app log with the system's program for it and returns its path, to show. The path
 /// is never taken from the window. The log is the file "Abrir log" opens (PER-48, PER-74).
 #[tauri::command]
@@ -364,6 +449,39 @@ fn open_path(path: &std::path::Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Opens the folder of `path` with `path` selected (Windows, macOS); elsewhere opens the folder.
+fn reveal(path: &std::path::Path) -> anyhow::Result<()> {
+    let mut child = reveal_command(path).spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Explorer reads `/select,` only unquoted, with the path quoted after the comma, so the argument
+/// goes as written: a Windows path cannot hold `"`.
+#[cfg(windows)]
+fn reveal_command(path: &std::path::Path) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new("explorer");
+    command.raw_arg(format!("/select,\"{}\"", path.display()));
+    command
+}
+
+#[cfg(target_os = "macos")]
+fn reveal_command(path: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new("open");
+    command.arg("-R").arg(path);
+    command
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn reveal_command(path: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(path.parent().unwrap_or(path));
+    command
+}
+
 fn main() {
     applog::info(&format!(
         "agsync-desktop {} iniciado",
@@ -379,6 +497,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             status,
             panel,
+            history,
+            show_backup,
+            open_backups,
             init_test,
             init_save,
             init_schedule,
@@ -390,6 +511,8 @@ fn main() {
             secret_set,
             check_now,
             apply,
+            rollback_plan,
+            rollback,
             open_logs,
             log_ui_error
         ])
