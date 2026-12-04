@@ -82,7 +82,12 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
     std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
-    let tmp = parent.join(format!(".secrets.env.tmp-{}", std::process::id()));
+    let name = path.file_name().context("caminho sem nome de arquivo")?;
+    let tmp = parent.join(format!(
+        ".{}.tmp-{}",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&tmp);
     create_private(&tmp)?;
     std::fs::write(&tmp, bytes).with_context(|| format!("gravar {}", tmp.display()))?;
