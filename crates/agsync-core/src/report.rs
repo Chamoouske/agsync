@@ -15,7 +15,7 @@ use crate::resolved::{Resolved, Watched};
 use crate::secret::key::Key;
 use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
-use crate::state::{AgentState, State, keys};
+use crate::state::{AgentState, State, Tracked, keys};
 
 pub mod view;
 
@@ -49,7 +49,8 @@ impl AgentPlan {
     ) -> anyhow::Result<AgentPlan> {
         let current = adapter.mcps()?;
         let mut mcps = plan(&desired.mcp_wants(), &keys(&tracked.mcps), &current, adopt);
-        secret_changed(&mut mcps, &as_written(tracked, &current, key));
+        let rotated = rotated(tracked, &desired, &current, key);
+        secret_changed(&mut mcps, &rotated);
         mcps.retain(|c| !desired.held_mcps.contains(&c.name));
         let mut skills = plan(
             &desired.skill_wants(),
@@ -82,22 +83,34 @@ impl AgentPlan {
     }
 }
 
-/// MCPs the agent still has exactly as agsync last wrote them, by the `written` print.
-fn as_written(
+/// MCPs the agent still has exactly as agsync last wrote them (by the `written` print)
+/// and whose `secrets.env` value changed since (by the secret prints).
+fn rotated(
     tracked: &AgentState,
+    desired: &Desired,
     current: &BTreeMap<String, String>,
     key: Option<&Key>,
 ) -> BTreeSet<String> {
     let Some(key) = key else {
         return BTreeSet::new();
     };
+    let as_written = |name: &String, entry: &Tracked| {
+        let now = current.get(name).map(|hash| key.written(hash));
+        now.is_some() && now == entry.written
+    };
+    let secret_moved = |name: &String, entry: &Tracked| {
+        let Some(want) = desired.mcps.get(name) else {
+            return false;
+        };
+        entry.secrets.iter().any(|(secret, print)| {
+            let now = want.from_file.get(secret).map(|v| key.secret(secret, v));
+            now.as_ref() != Some(print)
+        })
+    };
     tracked
         .mcps
         .iter()
-        .filter(|(name, entry)| {
-            let now = current.get(*name).map(|hash| key.written(hash));
-            now.is_some() && now == entry.written
-        })
+        .filter(|(name, entry)| as_written(name, entry) && secret_moved(name, entry))
         .map(|(name, _)| name.clone())
         .collect()
 }
