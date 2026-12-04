@@ -273,6 +273,16 @@ fn a_changed_secret_is_news_at_the_same_commit_and_named_without_its_value() {
     assert_eq!(env.notifications().len(), before + 1, "notified twice");
     no_value_in_files(&env, &["senha-antiga-e2e", "senha-nova-e2e"]);
 
+    set_secret(&env, "senha-antiga-e2e");
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "reverted secret left news behind");
+    set_secret(&env, "senha-nova-e2e");
+    env.ok(&["check"]);
+    assert_eq!(
+        env.pending().unwrap()["secrets"][0]["name"],
+        "AGSYNC_E2E_DATABASES"
+    );
+
     env.ok(&["apply", "--yes"]);
     let config = std::fs::read_to_string(env.codex_dir.join("config.toml")).unwrap();
     assert!(config.contains("senha-nova-e2e"), "{config}");

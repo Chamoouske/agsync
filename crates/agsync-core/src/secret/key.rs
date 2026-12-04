@@ -13,15 +13,21 @@ const BLOCK: usize = 64;
 pub struct Key([u8; LEN]);
 
 impl Key {
-    /// The key, or `None` when the file is missing or unreadable.
-    pub fn load(config_dir: &Path) -> Option<Key> {
-        let text = std::fs::read_to_string(path(config_dir)).ok()?;
-        from_hex(text.trim()).map(Key)
+    /// The key, `None` when the file is missing or its content is broken. Any other read
+    /// error is returned, so a file locked for a moment never gets replaced.
+    pub fn read(config_dir: &Path) -> anyhow::Result<Option<Key>> {
+        let file = path(config_dir);
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
+        };
+        Ok(from_hex(text.trim()).map(Key))
     }
 
     /// The key, created on first use or when the file is gone or broken.
     pub fn load_or_create(config_dir: &Path) -> anyhow::Result<Key> {
-        if let Some(key) = Key::load(config_dir) {
+        if let Some(key) = Key::read(config_dir)? {
             return Ok(key);
         }
         let mut bytes = [0u8; LEN];
@@ -100,7 +106,7 @@ mod tests {
     #[test]
     fn key_is_created_once_private_and_reused() {
         let tmp = TempDir::new("agsync-test").unwrap();
-        assert!(Key::load(tmp.path()).is_none());
+        assert!(Key::read(tmp.path()).unwrap().is_none());
         let first = Key::load_or_create(tmp.path()).unwrap();
         let again = Key::load_or_create(tmp.path()).unwrap();
         assert_eq!(first.secret("A", "v"), again.secret("A", "v"));
@@ -124,8 +130,8 @@ mod tests {
     fn a_broken_key_file_is_replaced() {
         let tmp = TempDir::new("agsync-test").unwrap();
         std::fs::write(path(tmp.path()), "nao-e-hex").unwrap();
-        assert!(Key::load(tmp.path()).is_none());
+        assert!(Key::read(tmp.path()).unwrap().is_none());
         Key::load_or_create(tmp.path()).unwrap();
-        assert!(Key::load(tmp.path()).is_some());
+        assert!(Key::read(tmp.path()).unwrap().is_some());
     }
 }

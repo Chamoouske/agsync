@@ -140,7 +140,11 @@ pub fn run(
         events.push(event);
     };
     let mut state = report.state.clone();
-    let key = secret_key(&report)?;
+    let key = secret_key(&report).unwrap_or_else(|e| {
+        let line = format!("{e:#}; impressoes de segredo nao gravadas neste apply");
+        applied.skipped.push(line);
+        None
+    });
     let failed_builds = run_builds(&report, &mut emit);
     applied.failures = failed_builds.len();
     for plan in &report.agents {

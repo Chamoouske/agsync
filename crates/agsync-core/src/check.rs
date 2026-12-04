@@ -71,10 +71,17 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
         Err(e) => return Ok(format!("remoto inacessivel, nada mudou: {e:#}")),
     };
     mark_success(dirs);
-    let key = Key::load(&dirs.config);
-    let stale = stale(&inputs.state, &inputs.secrets, key.as_ref());
+    let stale = match Key::read(&dirs.config) {
+        Ok(key) => stale(&inputs.state, &inputs.secrets, key.as_ref()),
+        Err(e) => {
+            checklog::write(dirs, &format!("aviso: {e:#}; segredos nao conferidos"));
+            Vec::new()
+        }
+    };
+    let told_secrets = Pending::load(&dirs.pending_file()).is_some_and(|p| !p.secrets.is_empty());
     let watch = Watch::load(&dirs.watch_file());
-    if stale.is_empty() && watch.is_some_and(|w| w.unchanged(&remote)) {
+    let quiet = stale.is_empty() && !told_secrets;
+    if quiet && watch.is_some_and(|w| w.unchanged(&remote)) {
         return Ok(format!("sem novidade em {remote}"));
     }
     let snapshot = match Snapshot::cached(&dirs.snapshot_cache(), &repo, &git_ref, &remote) {
