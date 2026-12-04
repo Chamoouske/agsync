@@ -198,7 +198,7 @@ const agents = [
   { name: "antigravity", detected: false, reason: "agy não encontrado no PATH" },
 ];
 
-const asStatus = { add: "new", adopt: "new", update: "changed", overwrite: "changed", remove: "removed", forget: "removed", conflict: "manual" };
+const asStatus = { add: "new", adopt: "new", update: "changed", overwrite: "changed", secret_changed: "changed", remove: "removed", forget: "removed", conflict: "manual" };
 
 /** The panel as the local files of this machine would say it. */
 async function panel() {
