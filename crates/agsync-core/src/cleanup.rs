@@ -107,6 +107,7 @@ mod tests {
             mode: None,
             sha: sha.map(String::from),
             plugin: None,
+            ..Tracked::default()
         }
     }
 

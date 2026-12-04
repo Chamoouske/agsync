@@ -53,6 +53,7 @@ fn pending(commit: &str, agents: &[(&str, Summary)], builds: usize) -> Pending {
         commit: commit.to_string(),
         checked_at: "2026-11-29T10:00:00Z".to_string(),
         sources: Vec::new(),
+        secrets: Vec::new(),
         found: Found::Changes {
             agents: agents
                 .iter()

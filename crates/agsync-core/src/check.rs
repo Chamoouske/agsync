@@ -12,6 +12,8 @@ use crate::paths::Dirs;
 use crate::pending::Pending;
 use crate::report::{Inputs, Report, read_manifest};
 use crate::resolved::Watched;
+use crate::secret::key::Key;
+use crate::secret::stale::stale;
 use crate::watch::Watch;
 
 /// What one check did, for a front end that wants to say it.
@@ -69,8 +71,10 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
         Err(e) => return Ok(format!("remoto inacessivel, nada mudou: {e:#}")),
     };
     mark_success(dirs);
+    let key = Key::load(&dirs.config);
+    let stale = stale(&inputs.state, &inputs.secrets, key.as_ref());
     let watch = Watch::load(&dirs.watch_file());
-    if watch.is_some_and(|w| w.unchanged(&remote)) {
+    if stale.is_empty() && watch.is_some_and(|w| w.unchanged(&remote)) {
         return Ok(format!("sem novidade em {remote}"));
     }
     let snapshot = match Snapshot::cached(&dirs.snapshot_cache(), &repo, &git_ref, &remote) {
@@ -81,7 +85,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let found = match read_manifest(&snapshot) {
         Ok(manifest) => {
             let report = Report::plan(inputs, remote.clone(), snapshot, manifest, false)?;
-            let found = Pending::changes(&report, now);
+            let found = Pending::changes(&report, stale, now);
             save_watch(dirs, &remote, &report.watched)?;
             report.snapshot.close()?;
             found

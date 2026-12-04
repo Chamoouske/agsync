@@ -496,6 +496,7 @@ skills:
                 write: mcp,
                 hash: "h".into(),
                 sha: None,
+                from_file: Default::default(),
             },
         );
         desired.mcps.insert(
@@ -511,6 +512,7 @@ skills:
                 },
                 hash: "h2".into(),
                 sha: None,
+                from_file: Default::default(),
             },
         );
         desired.skills.insert(

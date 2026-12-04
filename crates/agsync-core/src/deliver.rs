@@ -1,8 +1,11 @@
 //! Turning an MCP entry with `${VAR}` references into what one agent gets.
 
+use std::collections::BTreeMap;
+
 use crate::hash::hash_bytes;
 use crate::mcp::{McpSpec, RefSpot};
 use crate::plan::Want;
+use crate::secret::key::Key;
 use crate::secret::{Origin, Secrets, substitute};
 use crate::state::{Tracked, state_key};
 
@@ -20,6 +23,8 @@ pub struct McpWant {
     pub hash: String,
     /// Commit of the git source, if any.
     pub sha: Option<String>,
+    /// Values taken from `secrets.env`, by name: only their prints go to the state.
+    pub from_file: BTreeMap<String, String>,
 }
 
 impl McpWant {
@@ -34,8 +39,13 @@ impl McpWant {
     ) -> Result<McpWant, Vec<String>> {
         let mut origins = Vec::new();
         let mut missing = Vec::new();
+        let mut from_file = BTreeMap::new();
         for name in shown.secret_refs() {
             match secrets.lookup(&name) {
+                Some((Origin::File, value)) => {
+                    from_file.insert(name.clone(), value);
+                    origins.push((name, Origin::File));
+                }
                 Some((origin, _)) => origins.push((name, origin)),
                 None => missing.push(name),
             }
@@ -50,16 +60,26 @@ impl McpWant {
             write,
             hash,
             sha,
+            from_file,
         })
     }
 
-    pub fn tracked(&self) -> Tracked {
-        Tracked {
+    /// State entry, with the prints of the `secrets.env` values written when `key` is set.
+    pub fn tracked(&self, key: Option<&Key>) -> Tracked {
+        let mut tracked = Tracked {
             hash: self.hash.clone(),
-            mode: None,
             sha: self.sha.clone(),
-            plugin: None,
+            ..Tracked::default()
+        };
+        if let Some(key) = key.filter(|_| !self.from_file.is_empty()) {
+            tracked.secrets = self
+                .from_file
+                .iter()
+                .map(|(name, value)| (name.clone(), key.secret(name, value)))
+                .collect();
+            tracked.written = Some(key.written(&self.write.hash()));
         }
+        tracked
     }
 
     pub fn want(&self) -> Want {

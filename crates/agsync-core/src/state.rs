@@ -16,7 +16,7 @@ pub enum LinkMode {
 }
 
 /// One entry written by agsync. `hash` never depends on secret values.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tracked {
     pub hash: String,
@@ -28,6 +28,14 @@ pub struct Tracked {
     /// Id the agent uses to uninstall a plugin (`name@marketplace` or package spec).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// Print ([`crate::secret::key::Key::secret`]) of each `secrets.env` value written,
+    /// by name. Never the value or a plain hash of it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, String>,
+    /// Print ([`crate::secret::key::Key::written`]) of the entry as written, set when it
+    /// holds a `secrets.env` value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
 }
 
 impl Tracked {
@@ -149,6 +157,7 @@ mod tests {
                 mode: None,
                 sha: None,
                 plugin: None,
+                ..Tracked::default()
             },
         );
         claude.skills.insert(
@@ -158,6 +167,7 @@ mod tests {
                 mode: Some(LinkMode::Junction),
                 sha: Some("abc".into()),
                 plugin: None,
+                ..Tracked::default()
             },
         );
         claude.plugins.insert(
@@ -167,6 +177,7 @@ mod tests {
                 mode: None,
                 sha: None,
                 plugin: Some("p1@mkt".into()),
+                ..Tracked::default()
             },
         );
         state.save(&file).unwrap();

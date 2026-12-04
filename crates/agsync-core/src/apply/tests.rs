@@ -167,6 +167,7 @@ impl World {
             write: spec.clone(),
             hash: spec.hash(),
             sha: None,
+            from_file: Default::default(),
         };
         desired.mcps.insert(mcp.into(), want);
         let repo = self.tmp.path().join("repo");
@@ -196,13 +197,12 @@ impl World {
     }
 
     fn apply(&mut self, plan: &AgentPlan) -> usize {
-        let outcome = apply_agent(
-            plan,
-            &self.dirs,
-            &mut self.state,
-            &BTreeSet::new(),
-            &mut |_| {},
-        );
+        let target = Target {
+            dirs: &self.dirs,
+            key: None,
+            failed_builds: &BTreeSet::new(),
+        };
+        let outcome = apply_agent(plan, &target, &mut self.state, &mut |_| {});
         outcome.failures
     }
 

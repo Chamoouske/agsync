@@ -9,6 +9,7 @@ use crate::paths::Dirs;
 use crate::plan::Action;
 use crate::report::Report;
 use crate::resolved::Watched;
+use crate::secret::stale::Stale;
 use crate::update::Version;
 
 /// News found by `check` for one config commit.
@@ -19,6 +20,9 @@ pub struct Pending {
     /// Moving sources as planned; a change here is news even at the same commit.
     #[serde(default)]
     pub sources: Vec<Watched>,
+    /// `secrets.env` values changed since the last apply; news even at the same commit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<Stale>,
     #[serde(flatten)]
     pub found: Found,
 }
@@ -58,9 +62,9 @@ pub struct Build {
 }
 
 impl Pending {
-    /// What apply would change and the manual installs `--adopt` would replace, or
-    /// `None` when there is neither.
-    pub fn changes(report: &Report, checked_at: String) -> Option<Pending> {
+    /// What apply would change, the manual installs `--adopt` would replace and the
+    /// changed secrets (`stale`), or `None` when there is none of them.
+    pub fn changes(report: &Report, stale: Vec<Stale>, checked_at: String) -> Option<Pending> {
         let mut agents = BTreeMap::new();
         for plan in &report.agents {
             let mut summary = Summary::default();
@@ -78,7 +82,7 @@ impl Pending {
                 agents.insert(plan.agent.to_string(), summary);
             }
         }
-        if !report.has_pending() && agents.is_empty() {
+        if !report.has_pending() && agents.is_empty() && stale.is_empty() {
             return None;
         }
         let builds = report
@@ -94,6 +98,7 @@ impl Pending {
             commit: report.remote.clone(),
             checked_at,
             sources: report.watched.clone(),
+            secrets: stale,
             found: Found::Changes { agents, builds },
         })
     }
@@ -104,6 +109,7 @@ impl Pending {
             commit: commit.to_string(),
             checked_at,
             sources: Vec::new(),
+            secrets: Vec::new(),
             found: Found::Invalid {
                 line: line_of(reason),
                 reason: crate::secret::redact(reason),
@@ -129,9 +135,12 @@ impl Pending {
         }
     }
 
-    /// True when `other` reports the same commit and sources, so it was already notified.
+    /// True when `other` reports the same commit, sources and changed secrets, so it was
+    /// already notified.
     pub fn same_news(&self, other: &Pending) -> bool {
-        self.commit == other.commit && self.sources == other.sources
+        self.commit == other.commit
+            && self.sources == other.sources
+            && self.secrets == other.secrets
     }
 
     /// Changes apply would make; builds count when no item changes.
@@ -180,6 +189,17 @@ impl Pending {
 
     /// What is pending and the command that applies it.
     fn news(&self) -> (String, String) {
+        let (what, hint) = self.item_news();
+        match secrets_text(&self.secrets) {
+            Some(secrets) if self.count() == 0 && self.manual() == 0 => {
+                (secrets, "rode `agsync apply`".to_string())
+            }
+            Some(secrets) => (format!("{what}, {secrets}"), hint),
+            None => (what, hint),
+        }
+    }
+
+    fn item_news(&self) -> (String, String) {
         let changes = changes_text(self.count());
         let manual = manual_text(self.manual());
         let apply = "rode `agsync apply`".to_string();
@@ -220,6 +240,18 @@ impl Notices {
         let newer = self.newer.map(crate::update::line);
         pending.into_iter().chain(newer).collect()
     }
+}
+
+/// `secret A alterado (claude: mcp x)`, one part per secret, names only.
+fn secrets_text(secrets: &[Stale]) -> Option<String> {
+    if secrets.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = secrets
+        .iter()
+        .map(|s| format!("secret {} alterado ({})", s.name, s.items.join(", ")))
+        .collect();
+    Some(parts.join("; "))
 }
 
 fn changes_text(count: usize) -> String {
@@ -265,6 +297,7 @@ mod tests {
             commit: "abcdef1234567890".into(),
             checked_at: "t".into(),
             sources: Vec::new(),
+            secrets: Vec::new(),
             found: Found::Changes {
                 agents: BTreeMap::from([("claude".to_string(), summary)]),
                 builds: vec![build; builds],
