@@ -395,7 +395,14 @@ fn apply_mcp(
     let desired = plan.desired.mcps.get(name);
     let entries = state.agent_mut(plan.agent);
     match (change.action, desired) {
-        (Action::Add | Action::Update | Action::Overwrite | Action::Adopt, Some(want)) => {
+        (
+            Action::Add
+            | Action::Update
+            | Action::Overwrite
+            | Action::SecretChanged
+            | Action::Adopt,
+            Some(want),
+        ) => {
             plan.adapter.write_mcp(name, &want.write)?;
             entries.mcps.insert(name.clone(), want.tracked(key));
             emit(written(plan, "mcp", change));

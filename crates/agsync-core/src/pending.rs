@@ -72,7 +72,9 @@ impl Pending {
                 let item = format!("{kind} {}", change.name);
                 match change.action {
                     Action::Add | Action::Adopt => summary.added.push(item),
-                    Action::Update | Action::Overwrite => summary.changed.push(item),
+                    Action::Update | Action::Overwrite | Action::SecretChanged => {
+                        summary.changed.push(item)
+                    }
                     Action::Remove | Action::Forget => summary.removed.push(item),
                     Action::Conflict => summary.conflicts.push(item),
                     Action::Keep => {}

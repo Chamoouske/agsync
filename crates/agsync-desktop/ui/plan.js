@@ -16,6 +16,7 @@ export const OPS = {
   add: { sign: "+", kind: "add", label: "adicionar", done: "adicionado" },
   update: { sign: "~", kind: "alt", label: "atualizar", done: "atualizado" },
   overwrite: { sign: "~", kind: "alt", label: "sobrescrever (desvio manual, com backup)", done: "sobrescrito" },
+  secret_changed: { sign: "~", kind: "alt", label: "secret alterado, reaplicar", done: "reaplicado" },
   adopt: { sign: "~", kind: "alt", label: "adotar a instalação manual", done: "adotado" },
   conflict: { sign: "=", kind: "keep", label: "fica como está (instalação manual de mesmo nome)", done: "mantido" },
   remove: { sign: "−", kind: "del", label: "remover (saiu do agsync.yaml)", done: "removido" },

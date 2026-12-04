@@ -34,7 +34,7 @@ test("agents without changes are left out", () => {
 
 test("signs follow the legend: + adds, ~ alters, − removes", () => {
   assert.equal(op("add").sign, "+");
-  for (const a of ["update", "overwrite", "adopt"]) assert.equal(op(a).sign, "~");
+  for (const a of ["update", "overwrite", "secret_changed", "adopt"]) assert.equal(op(a).sign, "~");
   for (const a of ["remove", "forget"]) assert.equal(op(a).sign, "−");
   assert.equal(op("desconhecida").kind, "keep");
 });

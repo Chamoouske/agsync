@@ -14,6 +14,9 @@ pub enum Action {
     Update,
     /// Tracked but changed or deleted by hand: manual drift, overwritten with backup.
     Overwrite,
+    /// Tracked, untouched by hand, and a `secrets.env` value it holds changed: written
+    /// again like [`Action::Update`], never treated as manual drift.
+    SecretChanged,
     /// Manual entry with the same name, kind and agent, replaced by the config repo
     /// definition and tracked from now on, because of `--adopt`.
     Adopt,
@@ -32,7 +35,12 @@ impl Action {
     pub fn writes(self) -> bool {
         matches!(
             self,
-            Action::Add | Action::Update | Action::Overwrite | Action::Adopt | Action::Remove
+            Action::Add
+                | Action::Update
+                | Action::Overwrite
+                | Action::SecretChanged
+                | Action::Adopt
+                | Action::Remove
         )
     }
 
@@ -41,6 +49,7 @@ impl Action {
             Action::Add => "adicionar",
             Action::Update => "atualizar",
             Action::Overwrite => "desvio manual, sobrescrever com backup",
+            Action::SecretChanged => "secret alterado, reaplicar",
             Action::Adopt => "assumir instalacao manual, substituida pelo agsync.yaml (--adopt)",
             Action::Conflict => {
                 "conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)"
@@ -59,6 +68,16 @@ pub struct Want {
     pub key: String,
     /// Hash of what would be written to the agent now.
     pub write: String,
+}
+
+/// `Overwrite` becomes [`Action::SecretChanged`] for the names in `untouched`: entries the
+/// agent still has exactly as agsync last wrote them, so only a secret value changed.
+pub fn secret_changed(changes: &mut [Change], untouched: &BTreeSet<String>) {
+    for change in changes.iter_mut() {
+        if change.action == Action::Overwrite && untouched.contains(&change.name) {
+            change.action = Action::SecretChanged;
+        }
+    }
 }
 
 /// One planned change.
@@ -214,6 +233,31 @@ mod tests {
     fn manual_entries_outside_state_are_never_touched() {
         let changes = plan(&wants(&[]), &map(&[]), &map(&[("manual", "x")]), true);
         assert!(changes.is_empty());
+    }
+
+    #[test]
+    fn drift_on_an_entry_still_as_written_is_a_secret_change() {
+        let mut changes = plan(
+            &wants(&[("rotated", "new"), ("edited", "new"), ("kept", "1")]),
+            &map(&[("rotated", "new"), ("edited", "new"), ("kept", "1")]),
+            &map(&[("rotated", "old"), ("edited", "hand"), ("kept", "1")]),
+            false,
+        );
+        let untouched = BTreeSet::from(["rotated".to_string(), "kept".to_string()]);
+        secret_changed(&mut changes, &untouched);
+        let actions: Vec<_> = changes
+            .iter()
+            .map(|c| (c.name.as_str(), c.action))
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                ("edited", Action::Overwrite),
+                ("kept", Action::Keep),
+                ("rotated", Action::SecretChanged),
+            ]
+        );
+        assert!(Action::SecretChanged.writes());
     }
 
     #[test]

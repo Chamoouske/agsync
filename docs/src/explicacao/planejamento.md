@@ -25,7 +25,8 @@ Para cada agente e cada tipo, o plano compara três mapas por nome:
 |---|---|---|
 | adicionar | desejado, não rastreado, nome livre no agente | sim |
 | atualizar | rastreado, intacto, conteúdo desejado mudou | sim |
-| desvio manual, sobrescrever com backup | rastreado, mas mudado ou apagado à mão | sim |
+| secret alterado, reaplicar | MCP rastreado, ainda como o agsync o escreveu (pela impressão `written` do state), mas um valor do `secrets.env` mudou | sim, como atualizar |
+| desvio manual, sobrescrever com backup | rastreado, mas mudado ou apagado à mão (inclusive quando um segredo também mudou) | sim |
 | assumir instalação manual | não rastreado, nome ocupado por entrada manual, com `--adopt` | sim |
 | conflito | não rastreado, nome ocupado por entrada manual, sem `--adopt` | não |
 | remover | rastreado, não mais desejado, ainda presente | sim |

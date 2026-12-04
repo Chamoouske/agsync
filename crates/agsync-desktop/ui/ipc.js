@@ -22,7 +22,7 @@
  * @typedef {object} ChangeView
  * @property {"mcp" | "skill" | "plugin"} kind
  * @property {string} name
- * @property {"add" | "update" | "overwrite" | "adopt" | "conflict" | "remove" | "forget" | "keep"} action
+ * @property {"add" | "update" | "overwrite" | "secret_changed" | "adopt" | "conflict" | "remove" | "forget" | "keep"} action
  * @property {string | null} detail
  * @property {string | null} origin
  */
