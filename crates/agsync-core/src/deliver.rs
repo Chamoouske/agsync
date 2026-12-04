@@ -230,4 +230,65 @@ mod tests {
         assert_eq!(headers["X-File"], "file-value");
         unsafe { std::env::remove_var(var) };
     }
+
+    #[test]
+    fn tracked_prints_only_file_secrets_and_only_with_a_key() {
+        unsafe { std::env::set_var(ENV_VAR, "env-value") };
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let want = McpWant::new(spec(), &secrets("file-value"), &|_| true, None).unwrap();
+
+        let with = want.tracked(Some(&key));
+        assert_eq!(
+            with.secrets,
+            BTreeMap::from([(
+                "FILE_ONLY".to_string(),
+                key.secret("FILE_ONLY", "file-value")
+            )])
+        );
+        assert_eq!(with.written, Some(key.written(&want.write.hash())));
+        assert_eq!(with.hash, want.hash);
+        let json = serde_json::to_string(&with).unwrap();
+        assert!(!json.contains("file-value"), "{json}");
+        assert!(!json.contains("env-value"), "{json}");
+
+        let without = want.tracked(None);
+        assert!(without.secrets.is_empty());
+        assert_eq!(without.written, None);
+        assert_eq!(without.hash, want.hash);
+        unsafe { std::env::remove_var(ENV_VAR) };
+    }
+
+    #[test]
+    fn env_only_secrets_are_never_printed() {
+        let var = "AGSYNC_TEST_DELIVER_ENV_ONLY";
+        unsafe { std::env::set_var(var, "env-value") };
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let env_only = McpSpec::Stdio {
+            command: "run".into(),
+            args: vec![format!("${{{var}}}")],
+            env: BTreeMap::new(),
+        };
+        let want = McpWant::new(env_only, &Secrets::default(), &|_| true, None).unwrap();
+        assert!(want.from_file.is_empty());
+        let tracked = want.tracked(Some(&key));
+        assert!(tracked.secrets.is_empty());
+        assert_eq!(tracked.written, None);
+        unsafe { std::env::remove_var(var) };
+    }
+
+    #[test]
+    fn an_entry_without_refs_has_no_prints() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let plain = McpSpec::Http {
+            url: "https://x".into(),
+            headers: BTreeMap::new(),
+        };
+        let want = McpWant::new(plain, &Secrets::default(), &|_| true, None).unwrap();
+        let tracked = want.tracked(Some(&key));
+        assert!(tracked.secrets.is_empty());
+        assert_eq!(tracked.written, None);
+    }
 }

@@ -259,4 +259,30 @@ mod tests {
             (Some("b"), Some("a"))
         );
     }
+
+    #[test]
+    fn old_state_without_prints_loads_and_prints_round_trip() {
+        let dir = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = dir.path().join("state.json");
+        let old = r#"{"agents":{"claude":{"mcps":{"echo":{"hash":"h1"}}}}}"#;
+        std::fs::write(&file, old).unwrap();
+        let state = State::load(&file).unwrap();
+        let echo = &state.agent("claude").mcps["echo"];
+        assert!(echo.secrets.is_empty());
+        assert_eq!(echo.written, None);
+
+        state.save(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("secrets"), "{text}");
+        assert!(!text.contains("written"), "{text}");
+
+        let mut state = state;
+        let entry = state.agent_mut("claude").mcps.get_mut("echo").unwrap();
+        entry.secrets.insert("DB".into(), "print-a".into());
+        entry.written = Some("print-w".into());
+        state.save(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"DB\": \"print-a\""), "{text}");
+        assert_eq!(State::load(&file).unwrap(), state);
+    }
 }

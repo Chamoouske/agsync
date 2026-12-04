@@ -377,4 +377,73 @@ mod tests {
         Pending::clear(&file).unwrap();
         assert!(!file.exists());
     }
+
+    fn stale(name: &str, items: &[&str]) -> Stale {
+        Stale {
+            name: name.into(),
+            items: items.iter().map(|i| i.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn different_changed_secrets_are_new_news() {
+        let mut a = changes(0, 0);
+        let mut b = changes(0, 0);
+        assert!(a.same_news(&b));
+        a.secrets = vec![stale("DB", &["claude: mcp x"])];
+        assert!(!a.same_news(&b));
+        b.secrets = vec![stale("DB", &["claude: mcp x"])];
+        assert!(a.same_news(&b));
+        b.secrets = vec![stale("API", &["claude: mcp x"])];
+        assert!(!a.same_news(&b));
+        b.secrets = vec![stale("DB", &["claude: mcp x", "codex: mcp x"])];
+        assert!(!a.same_news(&b));
+    }
+
+    #[test]
+    fn only_secret_news_names_secret_and_items_with_the_apply_hint() {
+        let mut p = changes(0, 0);
+        p.secrets = vec![stale("DB", &["claude: mcp x", "codex: mcp x"])];
+        assert_eq!(
+            p.message(),
+            "secret DB alterado (claude: mcp x, codex: mcp x); rode `agsync apply`"
+        );
+        assert_eq!(
+            p.line(),
+            "agsync: secret DB alterado (claude: mcp x, codex: mcp x) (abcdef1); rode `agsync apply`"
+        );
+        p.secrets.push(stale("API", &["claude: mcp y"]));
+        assert!(p.message().contains(
+            "secret DB alterado (claude: mcp x, codex: mcp x); secret API alterado (claude: mcp y)"
+        ));
+    }
+
+    #[test]
+    fn secret_news_adds_to_item_changes() {
+        let mut p = changes(2, 0);
+        p.secrets = vec![stale("DB", &["claude: mcp x"])];
+        assert_eq!(
+            p.message(),
+            "2 mudancas pendentes, secret DB alterado (claude: mcp x); rode `agsync apply`"
+        );
+    }
+
+    #[test]
+    fn secrets_serialize_only_when_present_and_old_files_load() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("pending.json");
+        let plain = changes(1, 0);
+        plain.save(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("secrets"), "{text}");
+        assert_eq!(Pending::load(&file).unwrap(), plain);
+
+        let mut p = changes(0, 0);
+        p.secrets = vec![stale("DB", &["claude: mcp x"])];
+        p.save(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"secrets\""), "{text}");
+        assert!(text.contains("\"name\": \"DB\""), "{text}");
+        assert_eq!(Pending::load(&file).unwrap(), p);
+    }
 }
