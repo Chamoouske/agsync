@@ -1,8 +1,11 @@
 //! Turning an MCP entry with `${VAR}` references into what one agent gets.
 
+use std::collections::BTreeMap;
+
 use crate::hash::hash_bytes;
 use crate::mcp::{McpSpec, RefSpot};
 use crate::plan::Want;
+use crate::secret::key::Key;
 use crate::secret::{Origin, Secrets, substitute};
 use crate::state::{Tracked, state_key};
 
@@ -20,6 +23,8 @@ pub struct McpWant {
     pub hash: String,
     /// Commit of the git source, if any.
     pub sha: Option<String>,
+    /// Values taken from `secrets.env`, by name: only their prints go to the state.
+    pub from_file: BTreeMap<String, String>,
 }
 
 impl McpWant {
@@ -34,8 +39,13 @@ impl McpWant {
     ) -> Result<McpWant, Vec<String>> {
         let mut origins = Vec::new();
         let mut missing = Vec::new();
+        let mut from_file = BTreeMap::new();
         for name in shown.secret_refs() {
             match secrets.lookup(&name) {
+                Some((Origin::File, value)) => {
+                    from_file.insert(name.clone(), value);
+                    origins.push((name, Origin::File));
+                }
                 Some((origin, _)) => origins.push((name, origin)),
                 None => missing.push(name),
             }
@@ -50,16 +60,26 @@ impl McpWant {
             write,
             hash,
             sha,
+            from_file,
         })
     }
 
-    pub fn tracked(&self) -> Tracked {
-        Tracked {
+    /// State entry, with the prints of the `secrets.env` values written when `key` is set.
+    pub fn tracked(&self, key: Option<&Key>) -> Tracked {
+        let mut tracked = Tracked {
             hash: self.hash.clone(),
-            mode: None,
             sha: self.sha.clone(),
-            plugin: None,
+            ..Tracked::default()
+        };
+        if let Some(key) = key.filter(|_| !self.from_file.is_empty()) {
+            tracked.secrets = self
+                .from_file
+                .iter()
+                .map(|(name, value)| (name.clone(), key.secret(name, value)))
+                .collect();
+            tracked.written = Some(key.written(&self.write.hash()));
         }
+        tracked
     }
 
     pub fn want(&self) -> Want {
@@ -209,5 +229,66 @@ mod tests {
         assert_eq!(headers["X-Mixed"], "k=env-value");
         assert_eq!(headers["X-File"], "file-value");
         unsafe { std::env::remove_var(var) };
+    }
+
+    #[test]
+    fn tracked_prints_only_file_secrets_and_only_with_a_key() {
+        unsafe { std::env::set_var(ENV_VAR, "env-value") };
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let want = McpWant::new(spec(), &secrets("file-value"), &|_| true, None).unwrap();
+
+        let with = want.tracked(Some(&key));
+        assert_eq!(
+            with.secrets,
+            BTreeMap::from([(
+                "FILE_ONLY".to_string(),
+                key.secret("FILE_ONLY", "file-value")
+            )])
+        );
+        assert_eq!(with.written, Some(key.written(&want.write.hash())));
+        assert_eq!(with.hash, want.hash);
+        let json = serde_json::to_string(&with).unwrap();
+        assert!(!json.contains("file-value"), "{json}");
+        assert!(!json.contains("env-value"), "{json}");
+
+        let without = want.tracked(None);
+        assert!(without.secrets.is_empty());
+        assert_eq!(without.written, None);
+        assert_eq!(without.hash, want.hash);
+        unsafe { std::env::remove_var(ENV_VAR) };
+    }
+
+    #[test]
+    fn env_only_secrets_are_never_printed() {
+        let var = "AGSYNC_TEST_DELIVER_ENV_ONLY";
+        unsafe { std::env::set_var(var, "env-value") };
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let env_only = McpSpec::Stdio {
+            command: "run".into(),
+            args: vec![format!("${{{var}}}")],
+            env: BTreeMap::new(),
+        };
+        let want = McpWant::new(env_only, &Secrets::default(), &|_| true, None).unwrap();
+        assert!(want.from_file.is_empty());
+        let tracked = want.tracked(Some(&key));
+        assert!(tracked.secrets.is_empty());
+        assert_eq!(tracked.written, None);
+        unsafe { std::env::remove_var(var) };
+    }
+
+    #[test]
+    fn an_entry_without_refs_has_no_prints() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let key = Key::load_or_create(tmp.path()).unwrap();
+        let plain = McpSpec::Http {
+            url: "https://x".into(),
+            headers: BTreeMap::new(),
+        };
+        let want = McpWant::new(plain, &Secrets::default(), &|_| true, None).unwrap();
+        let tracked = want.tracked(Some(&key));
+        assert!(tracked.secrets.is_empty());
+        assert_eq!(tracked.written, None);
     }
 }

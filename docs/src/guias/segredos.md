@@ -43,5 +43,6 @@ printf '%s' "$TOKEN" | agsync secret set CONTEXT7_API_KEY
 ## Garantias
 
 - Valores de `env` e `headers` nunca aparecem na saída do agsync.
-- O hash do `state.json` não depende dos valores: trocar um segredo não gera pendência.
+- O hash do `state.json` não depende dos valores. Para cada valor do `secrets.env` gravado num agente, o `state.json` guarda só uma impressão HMAC-SHA256 com a chave desta máquina (`secrets.key`, ao lado do `secrets.env`), nunca o valor nem um hash simples dele.
+- Trocar um valor do `secrets.env` vira pendência no próximo `check` e no hook, com o nome do segredo e os itens que o usam. Segredo removido do `secrets.env` não é pendência: o item é pulado como segredo ausente. Sem a `secrets.key`, todo item com segredo vira pendência e o próximo `apply` cria outra chave.
 - MCP importado só lê os segredos listados em `imports.mcps[].secrets`. Veja [Importar de outros repos](imports.md).

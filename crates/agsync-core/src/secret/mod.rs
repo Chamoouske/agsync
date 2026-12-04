@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 pub mod file;
+pub mod key;
+pub mod stale;
 pub mod view;
 
 #[cfg(windows)]
@@ -156,6 +158,11 @@ impl Secrets {
         let found = self.find(name)?;
         remember(&found.1);
         Some(found)
+    }
+
+    /// Value of `name` in `secrets.env` only, ignoring the environment; not remembered.
+    pub fn file_value(&self, name: &str) -> Option<&str> {
+        self.file_values.get(name).map(String::as_str)
     }
 
     fn find(&self, name: &str) -> Option<(Origin, String)> {

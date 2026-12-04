@@ -50,6 +50,7 @@ impl PluginSpec {
             mode: None,
             sha: None,
             plugin: Some(plugin),
+            ..Tracked::default()
         }
     }
 

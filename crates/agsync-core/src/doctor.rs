@@ -303,10 +303,26 @@ fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
         checks.info(&format!("{} nao existe", file.display()));
         return;
     }
-    match secret::file::is_private(&file) {
+    check_private(
+        checks,
+        &file,
+        "rode `agsync secret set <NOME>` para regravar com permissao restrita",
+    );
+    let key = secret::key::path(&dirs.config);
+    if key.is_file() {
+        check_private(
+            checks,
+            &key,
+            "apague o arquivo: o proximo `agsync apply` cria outro",
+        );
+    }
+}
+
+fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
+    match secret::file::is_private(file) {
         Ok(true) => checks.ok(&format!("{} acessivel so pelo usuario", file.display())),
         Ok(false) => checks.problem(&format!(
-            "{} pode ser lido por outros usuarios; rode `agsync secret set <NOME>` para regravar com permissao restrita",
+            "{} pode ser lido por outros usuarios; {fix}",
             file.display()
         )),
         Err(e) => checks.problem(&format!("permissao de {}: {e:#}", file.display())),

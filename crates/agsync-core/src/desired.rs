@@ -29,6 +29,7 @@ impl SkillSrc {
             mode,
             sha: self.sha.clone(),
             plugin: None,
+            ..Tracked::default()
         }
     }
 
