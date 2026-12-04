@@ -193,7 +193,7 @@ impl World {
     ) -> AgentPlan {
         let tracked = self.state.agent(name);
         let fake = Box::new(Fake(agent.clone()));
-        AgentPlan::new(name, fake, desired, &tracked, adopt, &mut Vec::new()).unwrap()
+        AgentPlan::new(name, fake, desired, &tracked, None, adopt, &mut Vec::new()).unwrap()
     }
 
     fn apply(&mut self, plan: &AgentPlan) -> usize {

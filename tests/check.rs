@@ -339,3 +339,40 @@ fn an_old_state_without_prints_is_no_news_until_the_next_apply() {
     let secrets = env.pending().map(|p| p["secrets"].clone());
     assert!(secrets.as_ref().is_none_or(|s| s.is_null()), "{secrets:?}");
 }
+
+#[test]
+fn a_changed_secret_is_shown_apart_from_drift_and_reapplied_without_conflict() {
+    let mut env = secret_setup("senha-status-velha");
+    set_secret(&env, "senha-status-nova");
+    env.forbidden.push("senha-status-nova".into());
+    for command in ["status", "diff"] {
+        let out = env.ok(&[command]);
+        assert!(
+            out.contains("mcp echo: secret alterado, reaplicar"),
+            "{out}"
+        );
+        assert!(!out.contains("desvio manual"), "{out}");
+    }
+    env.ok(&["apply", "--yes"]);
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml")).unwrap();
+    assert!(config.contains("senha-status-nova"), "{config}");
+    assert!(env.ok(&["diff"]).contains("codex:\n  nada a mudar"));
+    no_value_in_files(&env, &["senha-status-velha", "senha-status-nova"]);
+}
+
+#[test]
+fn a_changed_secret_on_an_entry_edited_by_hand_stays_manual_drift() {
+    let mut env = secret_setup("senha-manual-velha");
+    let config = env.codex_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        text.replace("command = \"node\"", "command = \"nodejs\""),
+    )
+    .unwrap();
+    set_secret(&env, "senha-manual-nova");
+    env.forbidden.push("senha-manual-nova".into());
+    let out = env.ok(&["status"]);
+    assert!(out.contains("mcp echo: desvio manual"), "{out}");
+    assert!(!out.contains("secret alterado, reaplicar"), "{out}");
+}

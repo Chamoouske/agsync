@@ -1,6 +1,6 @@
 //! Snapshot the config repo and plan every agent: shared by status, diff and apply.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::agent::{self, Adapter};
@@ -10,8 +10,9 @@ use crate::git::{self, Snapshot};
 use crate::machine::Machine;
 use crate::manifest::{Manifest, selected, targets};
 use crate::paths::Dirs;
-use crate::plan::{Action, Change, plan};
+use crate::plan::{Action, Change, plan, secret_changed};
 use crate::resolved::{Resolved, Watched};
+use crate::secret::key::Key;
 use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
 use crate::state::{AgentState, State, keys};
@@ -36,20 +37,19 @@ pub struct AgentPlan {
 impl AgentPlan {
     /// Plans every MCP, skill and plugin of one agent. Each kind is planned against the
     /// agent's entries of that kind only, so a homonym of another kind never matches.
+    /// `key` tells an MCP whose secret changed from one edited by hand.
     pub fn new(
         agent: &'static str,
         adapter: Box<dyn Adapter>,
         desired: Desired,
         tracked: &AgentState,
+        key: Option<&Key>,
         adopt: bool,
         skipped: &mut Vec<String>,
     ) -> anyhow::Result<AgentPlan> {
-        let mut mcps = plan(
-            &desired.mcp_wants(),
-            &keys(&tracked.mcps),
-            &adapter.mcps()?,
-            adopt,
-        );
+        let current = adapter.mcps()?;
+        let mut mcps = plan(&desired.mcp_wants(), &keys(&tracked.mcps), &current, adopt);
+        secret_changed(&mut mcps, &as_written(tracked, &current, key));
         mcps.retain(|c| !desired.held_mcps.contains(&c.name));
         let mut skills = plan(
             &desired.skill_wants(),
@@ -82,6 +82,26 @@ impl AgentPlan {
     }
 }
 
+/// MCPs the agent still has exactly as agsync last wrote them, by the `written` print.
+fn as_written(
+    tracked: &AgentState,
+    current: &BTreeMap<String, String>,
+    key: Option<&Key>,
+) -> BTreeSet<String> {
+    let Some(key) = key else {
+        return BTreeSet::new();
+    };
+    tracked
+        .mcps
+        .iter()
+        .filter(|(name, entry)| {
+            let now = current.get(*name).map(|hash| key.written(hash));
+            now.is_some() && now == entry.written
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 /// Everything needed to show or apply the next sync.
 pub struct Report {
     pub dirs: Dirs,
@@ -109,6 +129,8 @@ pub struct Inputs {
     pub machine: Machine,
     pub state: State,
     pub secrets: Secrets,
+    /// Print key of this machine; `None` when missing or unreadable.
+    pub key: Option<Key>,
 }
 
 impl Inputs {
@@ -117,11 +139,13 @@ impl Inputs {
         let machine = Machine::load(&dirs.machine_file())?;
         let state = State::load(&dirs.state_file())?;
         let secrets = Secrets::load(&secret::file_path(&dirs.config))?;
+        let key = Key::read(&dirs.config).ok().flatten();
         Ok(Inputs {
             dirs,
             machine,
             state,
             secrets,
+            key,
         })
     }
 }
@@ -165,6 +189,7 @@ impl Report {
             machine,
             state,
             secrets,
+            key,
         } = inputs;
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache())?;
         let manifest = &composed.manifest;
@@ -190,7 +215,16 @@ impl Report {
             let desired = Desired::for_agent(&ctx, agent, &|spot| adapter.keeps_ref(spot))?;
             skipped.extend(desired.skipped.iter().cloned());
             let tracked = state.agent(agent);
-            let plan = AgentPlan::new(agent, adapter, desired, &tracked, adopt, &mut skipped)?;
+            let plan = AgentPlan::new(
+                agent,
+                adapter,
+                desired,
+                &tracked,
+                key.as_ref(),
+                adopt,
+                &mut skipped,
+            )?;
+
             agents.push(plan);
         }
         let builds = needed_builds(&sources, &agents);
