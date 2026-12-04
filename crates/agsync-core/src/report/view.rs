@@ -196,4 +196,28 @@ mod tests {
         assert_eq!(view.commands, ["npm ci"]);
         assert_eq!(view.origin, None);
     }
+
+    #[test]
+    fn a_secret_change_serializes_as_secret_changed_without_any_value() {
+        let view = ChangeView {
+            kind: "mcp",
+            name: "srv".into(),
+            action: Action::SecretChanged,
+            detail: Some("node srv.js".into()),
+            origin: None,
+        };
+        let json = serde_json::to_value(&view).unwrap();
+        assert_eq!(json["action"], "secret_changed");
+        let diff = DiffView {
+            agents: vec![AgentChanges {
+                agent: "claude",
+                changes: vec![view],
+            }],
+            builds: Vec::new(),
+            warnings: Vec::new(),
+        };
+        let text = serde_json::to_string(&diff).unwrap();
+        assert!(text.contains("\"action\":\"secret_changed\""), "{text}");
+        assert!(!text.contains("\"action\":\"overwrite\""), "{text}");
+    }
 }

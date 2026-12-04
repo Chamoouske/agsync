@@ -10,6 +10,7 @@ use crate::desired::{Desired, SkillSrc};
 use crate::hash::hash_dir;
 use crate::mcp::McpSpec;
 use crate::plugin::PluginSpec;
+use crate::secret::key::Key;
 use crate::state::LinkMode;
 use crate::tmp::TempDir;
 
@@ -641,4 +642,146 @@ fn a_short_commit_is_shown_whole() {
         .unwrap_err()
         .to_string();
     assert!(err.contains("def -> abc"), "{err}");
+}
+
+fn secret_spec(value: &str) -> McpSpec {
+    McpSpec::Stdio {
+        command: "node".into(),
+        args: vec!["srv.js".into()],
+        env: BTreeMap::from([("TOKEN".to_string(), value.to_string())]),
+    }
+}
+
+fn secret_desired(value: &str) -> Desired {
+    let shown = McpSpec::Stdio {
+        command: "node".into(),
+        args: vec!["srv.js".into()],
+        env: BTreeMap::from([("TOKEN".to_string(), "${TOKEN}".to_string())]),
+    };
+    let want = McpWant {
+        hash: shown.hash(),
+        shown,
+        write: secret_spec(value),
+        sha: None,
+        from_file: BTreeMap::from([("TOKEN".to_string(), value.to_string())]),
+    };
+    let mut desired = Desired::default();
+    desired.mcps.insert("srv".into(), want);
+    desired
+}
+
+fn plan_with(world: &World, agent: &Rc<Agent>, desired: Desired, key: Option<&Key>) -> AgentPlan {
+    let tracked = world.state.agent("claude");
+    let fake = Box::new(Fake(agent.clone()));
+    AgentPlan::new(
+        "claude",
+        fake,
+        desired,
+        &tracked,
+        key,
+        false,
+        &mut Vec::new(),
+    )
+    .unwrap()
+}
+
+fn apply_with(world: &mut World, plan: &AgentPlan, key: Option<&Key>) -> usize {
+    let target = Target {
+        dirs: &world.dirs,
+        key,
+        failed_builds: &BTreeSet::new(),
+    };
+    apply_agent(plan, &target, &mut world.state, &mut |_| {}).failures
+}
+
+fn mcp_action(plan: &AgentPlan) -> Action {
+    plan.mcps.iter().find(|c| c.name == "srv").unwrap().action
+}
+
+fn applied_secret(value: &str) -> (World, Rc<Agent>, Key) {
+    let mut world = World::new();
+    let claude = world.agent("claude", &[]);
+    let key_dir = world.tmp.path().join("keydir");
+    std::fs::create_dir_all(&key_dir).unwrap();
+    let key = Key::load_or_create(&key_dir).unwrap();
+    let plan = plan_with(&world, &claude, secret_desired(value), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::Add);
+    assert_eq!(apply_with(&mut world, &plan, Some(&key)), 0);
+    (world, claude, key)
+}
+
+#[test]
+fn a_changed_secret_is_reapplied_and_the_written_print_follows_it() {
+    let (mut world, claude, key) = applied_secret("v1");
+    let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::SecretChanged);
+    assert_eq!(apply_with(&mut world, &plan, Some(&key)), 0);
+
+    assert_eq!(claude.mcps.borrow()["srv"], secret_spec("v2"));
+    let tracked = world.state.agent("claude").mcps["srv"].clone();
+    assert_eq!(
+        tracked.written,
+        Some(key.written(&secret_spec("v2").hash()))
+    );
+    assert_eq!(tracked.secrets["TOKEN"], key.secret("TOKEN", "v2"));
+
+    let again = plan_with(&world, &claude, secret_desired("v2"), Some(&key));
+    assert_eq!(mcp_action(&again), Action::Keep);
+}
+
+#[test]
+fn a_changed_secret_on_a_hand_edited_entry_is_still_manual_drift() {
+    let (world, claude, key) = applied_secret("v1");
+    claude
+        .mcps
+        .borrow_mut()
+        .insert("srv".into(), stdio("hand.js"));
+    let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
+}
+
+#[test]
+fn a_hand_edit_that_only_touches_the_secret_value_is_manual_drift() {
+    let (world, claude, key) = applied_secret("v1");
+    claude
+        .mcps
+        .borrow_mut()
+        .insert("srv".into(), secret_spec("pasted-by-hand"));
+    let plan = plan_with(&world, &claude, secret_desired("v1"), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
+}
+
+#[test]
+fn without_the_key_a_changed_secret_stays_overwrite() {
+    let (world, claude, _key) = applied_secret("v1");
+    let plan = plan_with(&world, &claude, secret_desired("v2"), None);
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
+}
+
+#[test]
+fn a_state_without_the_written_print_keeps_overwrite() {
+    let (mut world, claude, key) = applied_secret("v1");
+    let mut agent = world.state.agent("claude");
+    agent.mcps.get_mut("srv").unwrap().written = None;
+    *world.state.agent_mut("claude") = agent;
+    let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
+}
+
+#[test]
+fn an_entry_deleted_from_the_agent_is_overwrite_not_a_secret_change() {
+    let (world, claude, key) = applied_secret("v1");
+    claude.mcps.borrow_mut().remove("srv");
+    let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&key));
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
+}
+
+#[test]
+fn another_key_never_matches_the_written_print() {
+    let (world, claude, _key) = applied_secret("v1");
+    let other_dir = world.tmp.path().join("other-key");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = Key::load_or_create(&other_dir).unwrap();
+    let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&other));
+    assert_eq!(mcp_action(&plan), Action::Overwrite);
 }
