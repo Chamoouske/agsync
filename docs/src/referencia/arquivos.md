@@ -16,7 +16,6 @@
 | `secrets.env` | valores de `${VAR}`, uma linha `NOME=valor` por segredo; acessível só pelo usuário |
 | `secrets.key` | chave aleatória desta máquina para as impressões HMAC dos segredos no `state.json`; criada no primeiro `apply` que grava um valor do `secrets.env`; acessível só pelo usuário |
 
-
 ## Na pasta de dados
 
 | caminho | conteúdo |
