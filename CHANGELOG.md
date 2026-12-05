@@ -4,6 +4,26 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.19.1] - 2026-12-05
+
+### Corrigido
+
+- Detect secrets.env values changed since the last apply (PER-94)
+- Name the private temp file after its target (PER-94)
+- Keep secret news accurate and apply going without the key (PER-94)
+- Show a changed secret apart from manual drift and reapply it (PER-94)
+- Label the secret_changed action in the plan (PER-94)
+- Call it secret_changed only when a secrets.env print moved (PER-94)
+- Map secret_changed in the mock panel (PER-94)
+
+### Documentação
+
+- Document secret prints and changed-secret news (PER-94)
+- Fix list formatting and mention the key check in doctor (PER-94)
+- Document the secret alterado action (PER-94)
+
+[0.19.1]: https://github.com/Chamoouske/agsync/compare/v0.19.0...v0.19.1
+
 ## [0.19.0] - 2026-12-02
 
 ### Adicionado
