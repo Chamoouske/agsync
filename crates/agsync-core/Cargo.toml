@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 anyhow = "1.0.104"
+getrandom = "0.3.4"
 jsonc-parser = { version = "0.34.0", default-features = false, features = ["cst", "serde_json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }

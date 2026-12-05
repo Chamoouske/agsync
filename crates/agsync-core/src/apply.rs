@@ -12,6 +12,7 @@ use crate::pending::Pending;
 use crate::plan::{Action, Change};
 use crate::prompt::Confirm;
 use crate::report::{AgentPlan, DiffView, Report};
+use crate::secret::key::Key;
 use crate::state::State;
 use crate::watch::Watch;
 
@@ -139,10 +140,20 @@ pub fn run(
         events.push(event);
     };
     let mut state = report.state.clone();
+    let key = secret_key(&report).unwrap_or_else(|e| {
+        let line = format!("{e:#}; impressoes de segredo nao gravadas neste apply");
+        applied.skipped.push(line);
+        None
+    });
     let failed_builds = run_builds(&report, &mut emit);
     applied.failures = failed_builds.len();
     for plan in &report.agents {
-        let outcome = apply_agent(plan, &report.dirs, &mut state, &failed_builds, &mut emit);
+        let target = Target {
+            dirs: &report.dirs,
+            key: key.as_ref(),
+            failed_builds: &failed_builds,
+        };
+        let outcome = apply_agent(plan, &target, &mut state, &mut emit);
         applied.failures += outcome.failures;
         applied.mcp_written |= outcome.mcp_written;
         if outcome.wrote {
@@ -243,6 +254,19 @@ pub fn settle_check(report: &Report) -> anyhow::Result<()> {
     watch.save(&report.dirs.watch_file())
 }
 
+/// This machine's print key, created on first use, when some MCP gets a `secrets.env` value.
+fn secret_key(report: &Report) -> anyhow::Result<Option<Key>> {
+    let uses_file = report
+        .agents
+        .iter()
+        .flat_map(|plan| plan.desired.mcps.values())
+        .any(|want| !want.from_file.is_empty());
+    if !uses_file {
+        return Ok(None);
+    }
+    Key::load_or_create(&report.dirs.config).map(Some)
+}
+
 /// Deletes source checkouts and cached skills that no state entry uses.
 fn clean_caches(dirs: &Dirs, state: &State, emit: &mut dyn FnMut(Event)) {
     let sources = cleanup::clean(&dirs.sources(), &cleanup::used_sources(state));
@@ -289,18 +313,25 @@ struct Outcome {
     wrote: bool,
 }
 
+/// Where one agent's changes go and what they need.
+struct Target<'a> {
+    dirs: &'a Dirs,
+    key: Option<&'a Key>,
+    failed_builds: &'a BTreeSet<String>,
+}
+
 fn apply_agent(
     plan: &AgentPlan,
-    dirs: &Dirs,
+    target: &Target,
     state: &mut State,
-    failed_builds: &BTreeSet<String>,
     emit: &mut dyn FnMut(Event),
 ) -> Outcome {
+    let dirs = target.dirs;
     let mut outcome = Outcome::default();
     let mcps: Vec<&Change> = plan
         .mcps
         .iter()
-        .filter(|c| !failed_builds.contains(&c.name))
+        .filter(|c| !target.failed_builds.contains(&c.name))
         .collect();
     let writes = mcps
         .iter()
@@ -317,7 +348,7 @@ fn apply_agent(
         return outcome;
     }
     for change in mcps {
-        match apply_mcp(plan, change, state, emit) {
+        match apply_mcp(plan, change, target.key, state, emit) {
             Ok(()) => {
                 outcome.mcp_written |= change.action.writes();
                 outcome.wrote |= change.action.writes();
@@ -356,6 +387,7 @@ fn apply_agent(
 fn apply_mcp(
     plan: &AgentPlan,
     change: &Change,
+    key: Option<&Key>,
     state: &mut State,
     emit: &mut dyn FnMut(Event),
 ) -> anyhow::Result<()> {
@@ -363,9 +395,16 @@ fn apply_mcp(
     let desired = plan.desired.mcps.get(name);
     let entries = state.agent_mut(plan.agent);
     match (change.action, desired) {
-        (Action::Add | Action::Update | Action::Overwrite | Action::Adopt, Some(want)) => {
+        (
+            Action::Add
+            | Action::Update
+            | Action::Overwrite
+            | Action::SecretChanged
+            | Action::Adopt,
+            Some(want),
+        ) => {
             plan.adapter.write_mcp(name, &want.write)?;
-            entries.mcps.insert(name.clone(), want.tracked());
+            entries.mcps.insert(name.clone(), want.tracked(key));
             emit(written(plan, "mcp", change));
         }
         (Action::Remove, _) => {
@@ -377,7 +416,7 @@ fn apply_mcp(
             entries.mcps.remove(name);
         }
         (Action::Keep, Some(want)) => {
-            entries.mcps.insert(name.clone(), want.tracked());
+            entries.mcps.insert(name.clone(), want.tracked(key));
         }
         _ => {}
     }

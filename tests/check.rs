@@ -213,3 +213,166 @@ fn manual_install_with_the_same_name_is_reported_then_replaced_with_adopt() {
     assert!(env.pending().is_none());
     assert!(env.ok(&["diff"]).contains("codex:\n  nada a mudar"));
 }
+
+const DB_YAML: &str = "version: 1\nmcps:\n  echo:\n    command: node\n    env: {DATABASES: \"${AGSYNC_E2E_DATABASES}\"}\n";
+
+fn set_secret(env: &Env, value: &str) {
+    let file = env.config.join("secrets.env");
+    std::fs::write(file, format!("AGSYNC_E2E_DATABASES={value}\n")).unwrap();
+}
+
+fn secret_setup(first: &str) -> Env {
+    let mut env = setup();
+    env.push(DB_YAML);
+    set_secret(&env, first);
+    env.ok(&["apply", "--yes"]);
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "{:?}", env.pending());
+    env.forbidden = vec![first.to_string()];
+    env
+}
+
+fn no_value_in_files(env: &Env, values: &[&str]) {
+    let pending = env.pending().map(|p| p.to_string()).unwrap_or_default();
+    for text in [
+        env.state(),
+        env.check_log(),
+        pending,
+        env.notifications().join("\n"),
+    ] {
+        for value in values {
+            assert!(!text.contains(value), "{value} leaked:\n{text}");
+        }
+    }
+}
+
+#[test]
+fn a_changed_secret_is_news_at_the_same_commit_and_named_without_its_value() {
+    let mut env = secret_setup("senha-antiga-e2e");
+    assert!(env.state().contains("\"AGSYNC_E2E_DATABASES\""));
+    let before = env.notifications().len();
+
+    set_secret(&env, "senha-nova-e2e");
+    env.forbidden.push("senha-nova-e2e".into());
+    env.ok(&["check"]);
+    let pending = env.pending().expect("changed secret is news");
+    assert_eq!(pending["secrets"][0]["name"], "AGSYNC_E2E_DATABASES");
+    assert_eq!(pending["secrets"][0]["items"][0], "codex: mcp echo");
+    let notes = env.notifications();
+    assert_eq!(notes.len(), before + 1);
+    assert!(
+        notes[before].contains("secret AGSYNC_E2E_DATABASES alterado (codex: mcp echo)"),
+        "{notes:?}"
+    );
+    let hook = env.ok(&["hook"]);
+    assert!(
+        hook.contains("secret AGSYNC_E2E_DATABASES alterado (codex: mcp echo)"),
+        "{hook}"
+    );
+    env.ok(&["check"]);
+    assert_eq!(env.notifications().len(), before + 1, "notified twice");
+    no_value_in_files(&env, &["senha-antiga-e2e", "senha-nova-e2e"]);
+
+    set_secret(&env, "senha-antiga-e2e");
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "reverted secret left news behind");
+    set_secret(&env, "senha-nova-e2e");
+    env.ok(&["check"]);
+    assert_eq!(
+        env.pending().unwrap()["secrets"][0]["name"],
+        "AGSYNC_E2E_DATABASES"
+    );
+
+    env.ok(&["apply", "--yes"]);
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml")).unwrap();
+    assert!(config.contains("senha-nova-e2e"), "{config}");
+    assert!(env.pending().is_none());
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "{:?}", env.pending());
+    no_value_in_files(&env, &["senha-antiga-e2e", "senha-nova-e2e"]);
+}
+
+#[test]
+fn the_same_secret_or_one_removed_from_the_file_is_no_secret_news() {
+    let env = secret_setup("mesma-senha-e2e");
+    set_secret(&env, "mesma-senha-e2e");
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "{:?}", env.pending());
+
+    std::fs::write(env.config.join("secrets.env"), "").unwrap();
+    env.ok(&["check"]);
+    let secrets = env.pending().map(|p| p["secrets"].clone());
+    assert!(
+        secrets.as_ref().is_none_or(|s| s.is_null()),
+        "removed secret is not a changed one: {secrets:?}"
+    );
+}
+
+#[test]
+fn a_lost_key_makes_every_item_with_a_secret_pending_and_apply_settles_it() {
+    let env = secret_setup("senha-chave-e2e");
+    std::fs::remove_file(env.config.join("secrets.key")).unwrap();
+    env.ok(&["check"]);
+    let pending = env.pending().expect("lost key is news");
+    assert_eq!(pending["secrets"][0]["name"], "AGSYNC_E2E_DATABASES");
+    env.ok(&["apply", "--yes"]);
+    assert!(env.config.join("secrets.key").exists());
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "{:?}", env.pending());
+}
+
+#[test]
+fn an_old_state_without_prints_is_no_news_until_the_next_apply() {
+    let env = secret_setup("senha-velha-e2e");
+    let state = env.data.join("state.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    let echo = json["agents"]["codex"]["mcps"]["echo"]
+        .as_object_mut()
+        .unwrap();
+    echo.remove("secrets");
+    echo.remove("written");
+    std::fs::write(&state, json.to_string()).unwrap();
+
+    set_secret(&env, "senha-nova-velha-e2e");
+    env.ok(&["check"]);
+    let secrets = env.pending().map(|p| p["secrets"].clone());
+    assert!(secrets.as_ref().is_none_or(|s| s.is_null()), "{secrets:?}");
+}
+
+#[test]
+fn a_changed_secret_is_shown_apart_from_drift_and_reapplied_without_conflict() {
+    let mut env = secret_setup("senha-status-velha");
+    set_secret(&env, "senha-status-nova");
+    env.forbidden.push("senha-status-nova".into());
+    for command in ["status", "diff"] {
+        let out = env.ok(&[command]);
+        assert!(
+            out.contains("mcp echo: secret alterado, reaplicar"),
+            "{out}"
+        );
+        assert!(!out.contains("desvio manual"), "{out}");
+    }
+    env.ok(&["apply", "--yes"]);
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml")).unwrap();
+    assert!(config.contains("senha-status-nova"), "{config}");
+    assert!(env.ok(&["diff"]).contains("codex:\n  nada a mudar"));
+    no_value_in_files(&env, &["senha-status-velha", "senha-status-nova"]);
+}
+
+#[test]
+fn a_changed_secret_on_an_entry_edited_by_hand_stays_manual_drift() {
+    let mut env = secret_setup("senha-manual-velha");
+    let config = env.codex_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        text.replace("command = \"node\"", "command = \"nodejs\""),
+    )
+    .unwrap();
+    set_secret(&env, "senha-manual-nova");
+    env.forbidden.push("senha-manual-nova".into());
+    let out = env.ok(&["status"]);
+    assert!(out.contains("mcp echo: desvio manual"), "{out}");
+    assert!(!out.contains("secret alterado, reaplicar"), "{out}");
+}

@@ -25,8 +25,8 @@ Roda pelo agendador, a cada `check_interval_minutes` (padrão 15).
 1. Se outra execução segura o lock, sai na hora.
 2. Procura versão nova do agsync pelas tags do repo do agsync; achando, grava `update.json` e notifica uma vez por versão.
 3. Resolve a `ref` do repo de config com `git ls-remote`. Remoto inacessível: registra no log e para, sem erro.
-4. Se o commit e as fontes móveis são os mesmos do último plano (`watch.json`), para.
-5. Senão, planeja como o `diff` faria e grava em `pending.json` o que o `apply` mudaria, os builds e as instalações manuais em conflito. Um `agsync.yaml` inválido também vira pendência.
+4. Se o commit e as fontes móveis são os mesmos do último plano (`watch.json`) e nenhum valor do `secrets.env` mudou desde o último `apply`, para.
+5. Senão, planeja como o `diff` faria e grava em `pending.json` o que o `apply` mudaria, os builds, as instalações manuais em conflito e os segredos alterados (só o nome e os itens). Um `agsync.yaml` inválido também vira pendência.
 6. Notifica uma vez por novidade: a mesma pendência não gera outra notificação.
 
 Cada passo vira uma linha em `<dados>/logs/check.log`.
