@@ -41,7 +41,8 @@ try {
     Expect 'add creates Path when there is none' $null add $dir
     Expect 'add to an empty Path' '' add $dir
     Expect 'add appends after the other entries' "%USERPROFILE%\bin;$scoop" add "%USERPROFILE%\bin;$scoop;$dir"
-    Expect 'add after a trailing separator' "$scoop;" add "$scoop;$dir"
+    Expect 'add after a trailing separator keeps it at the end' "$scoop;" add "$scoop;$dir;"
+    Expect 'remove undoes an add after a trailing separator' "$scoop;$dir;" remove "$scoop;"
     Expect 'add keeps a plain string Path plain' $scoop add "$scoop;$dir" 'String' 'String'
     Expect 'add twice keeps one entry' "$scoop;$dir" add "$scoop;$dir"
     Expect 'add sees the entry with another case and a trailing backslash' "$scoop;$($dir.ToUpper())\" add "$scoop;$($dir.ToUpper())\"
@@ -99,7 +100,7 @@ try {
     }
 
     Set-TestPath $scoop
-    $code = Invoke-UserPath add ''
+    $code = Invoke-UserPath add '""'
     if ($code -ne 0 -and (Get-TestPath).Value -ceq $scoop) {
         Write-Output 'ok   empty install folder fails and changes nothing'
     } else {

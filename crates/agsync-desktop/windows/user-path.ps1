@@ -41,9 +41,10 @@ try {
 
     if ($Action -eq 'add') {
         if ($present) { exit 0 }
-        $separator = ';'
-        if (-not $path -or $path.EndsWith(';')) { $separator = '' }
-        $regKey.SetValue('Path', "$path$separator$Dir", $kind)
+        $updated = "$path;$Dir"
+        if (-not $path) { $updated = $Dir }
+        elseif ($path.EndsWith(';')) { $updated = "$path$Dir;" }
+        $regKey.SetValue('Path', $updated, $kind)
         exit 0
     }
 
