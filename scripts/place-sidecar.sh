@@ -12,7 +12,7 @@ if [ ! -f "$cli" ]; then
   exit 1
 fi
 
-triple=${TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}
+triple=${TARGET_TRIPLE:-$( (rustc -vV 2> /dev/null || true) | sed -n 's/^host: //p')}
 if [ -z "$triple" ]; then
   echo "::error::could not tell the target triple; set TARGET_TRIPLE"
   exit 1

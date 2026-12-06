@@ -93,4 +93,14 @@ got=0
 SIDECAR_DIR="$work/none" TARGET_TRIPLE=x86_64-unknown-linux-gnu "$script" "$work/missing" > /dev/null 2>&1 || got=$?
 check "missing cli creates no sidecar" [ ! -e "$work/none/agsync-x86_64-unknown-linux-gnu" ]
 
+mkdir -p "$work/norustc"
+got=0
+env -u TARGET_TRIPLE PATH="$work/norustc:/usr/bin:/bin" SIDECAR_DIR="$work/norustc-bin" bash "$script" "$work/binary" > "$work/norustc.out" 2>&1 || got=$?
+if command -v rustc > /dev/null 2>&1 && PATH="$work/norustc:/usr/bin:/bin" command -v rustc > /dev/null 2>&1; then
+  echo "skip without rustc: rustc is in /usr/bin or /bin"
+else
+  check "without rustc asks for TARGET_TRIPLE" grep -q "set TARGET_TRIPLE" "$work/norustc.out"
+  check "without rustc exits 1" [ "$got" = 1 ]
+fi
+
 exit "$failures"
