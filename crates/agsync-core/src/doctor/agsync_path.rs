@@ -1,31 +1,40 @@
 //! More than one `agsync` in `PATH`: the desktop app ships its own next to it, and a CLI
-//! from Scoop or WinGet may still be there. Doctor warns; it never removes one.
+//! from Scoop, WinGet or `install.sh` may still be there. Doctor warns; it never removes one.
 
 use std::path::{Path, PathBuf};
 
 const SCOOP: &str = "`scoop uninstall agsync`";
 const WINGET: &str = "`winget uninstall Chamoouske.agsync`";
+const ELSEWHERE: &str = "apague o binario avulso ou desinstale o pacote que o trouxe";
 
 /// The warning for `found`, the `agsync` in `PATH` in lookup order, or `None` with one
 /// or none.
 pub(super) fn warning(found: &[PathBuf]) -> Option<String> {
+    text(found, cfg!(windows))
+}
+
+/// [`warning`] on Windows (`windows`), where Scoop and WinGet install agsync, or elsewhere.
+fn text(found: &[PathBuf], windows: bool) -> Option<String> {
     let (active, others) = found.split_first()?;
     if others.is_empty() {
         return None;
     }
     let others: Vec<String> = others.iter().map(|exe| exe.display().to_string()).collect();
     Some(format!(
-        "{} agsync no PATH; o ativo e {}; tambem: {}. Remova o que sobra com {} (nada foi removido)",
+        "{} agsync no PATH; o ativo e {}; tambem: {}. Remova o que sobra: {} (nada foi removido)",
         found.len(),
         active.display(),
         others.join(", "),
-        removal(found)
+        removal(found, windows)
     ))
 }
 
 /// The uninstall commands for the package managers that installed one of `found`, or both
-/// when none is recognized.
-fn removal(found: &[PathBuf]) -> String {
+/// when none is recognized; off Windows, where neither exists, a plain hint.
+fn removal(found: &[PathBuf], windows: bool) -> String {
+    if !windows {
+        return ELSEWHERE.to_string();
+    }
     let scoop = found.iter().any(|exe| from_scoop(exe));
     let winget = found.iter().any(|exe| from_winget(exe));
     match (scoop, winget) {
@@ -60,10 +69,19 @@ mod tests {
 
     #[test]
     fn two_name_the_active_one_first() {
-        let text = warning(&paths(&["/opt/a/agsync", "/opt/b/agsync"])).unwrap();
+        let found = paths(&["C:/a/agsync.exe", "D:/b/agsync.exe"]);
         assert_eq!(
-            text,
-            "2 agsync no PATH; o ativo e /opt/a/agsync; tambem: /opt/b/agsync. Remova o que sobra com `scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync` (nada foi removido)"
+            text(&found, true).unwrap(),
+            "2 agsync no PATH; o ativo e C:/a/agsync.exe; tambem: D:/b/agsync.exe. Remova o que sobra: `scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync` (nada foi removido)"
+        );
+    }
+
+    #[test]
+    fn off_windows_no_windows_package_manager_is_named() {
+        let found = paths(&["/usr/bin/agsync", "/home/u/.local/bin/agsync"]);
+        assert_eq!(
+            text(&found, false).unwrap(),
+            "2 agsync no PATH; o ativo e /usr/bin/agsync; tambem: /home/u/.local/bin/agsync. Remova o que sobra: apague o binario avulso ou desinstale o pacote que o trouxe (nada foi removido)"
         );
     }
 
@@ -74,7 +92,7 @@ mod tests {
             "C:/Users/u/scoop/shims/agsync.exe",
         ]);
         assert!(
-            warning(&scoop)
+            text(&scoop, true)
                 .unwrap()
                 .ends_with(&format!("{SCOOP} (nada foi removido)"))
         );
@@ -83,7 +101,7 @@ mod tests {
             "C:/Program Files/agsync/agsync.exe",
         ]);
         assert!(
-            warning(&winget)
+            text(&winget, true)
                 .unwrap()
                 .ends_with(&format!("{WINGET} (nada foi removido)"))
         );

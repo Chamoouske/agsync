@@ -421,7 +421,7 @@ function healthChecks() {
   const checks = [
     { level: "ok", text: "git 2.45.1" },
     ...(healthScenario === "dois-agsync"
-      ? [{ level: "warn", text: "2 agsync no PATH; o ativo e C:\Program Files\agsync\agsync.exe; tambem: C:\Users\voce\scoop\shims\agsync.exe. Remova o que sobra com `scoop uninstall agsync` (nada foi removido)" }]
+      ? [{ level: "warn", text: "2 agsync no PATH; o ativo e C:\\Program Files\\agsync\\agsync.exe; tambem: C:\\Users\\voce\\scoop\\shims\\agsync.exe. Remova o que sobra: `scoop uninstall agsync` (nada foi removido)" }]
       : []),
     { level: "info", text: "agentes: claude-code, codex detectados; gemini ausente" },
     { level: "ok", text: "secrets.env acessivel so pelo usuario" },
