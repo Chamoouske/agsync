@@ -94,6 +94,14 @@ function New-Remote {
     git -C $remote -c user.name=agsync-test -c user.email=agsync-test@example.invalid commit -q -m init
 }
 
+function Set-EnvVar($name, $value) {
+    if ($null -eq $value) {
+        Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+    } else {
+        Set-Item -Path "Env:$name" -Value $value
+    }
+}
+
 function Set-Sandbox {
     $script:savedEnv = @{}
     $vars = @{
@@ -114,13 +122,13 @@ function Set-Sandbox {
     }
     foreach ($name in $vars.Keys) {
         $script:savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $vars[$name], 'Process')
+        Set-EnvVar $name $vars[$name]
     }
 }
 
 function Restore-Env {
     foreach ($name in $script:savedEnv.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $script:savedEnv[$name], 'Process')
+        Set-EnvVar $name $script:savedEnv[$name]
     }
 }
 
@@ -148,6 +156,7 @@ function Test-Hook {
 function Test-Schedule {
     $out = Invoke-Agsync schedule install
     Check 'schedule install with the installed agsync exits 0' ($script:cliExit -eq 0) $out
+    if ($script:cliExit -ne 0) { return }
     if (-not $RealScheduler) { schtasks.exe /change /tn $taskName /disable | Out-Null }
     [xml]$task = (schtasks.exe /query /tn $taskName /xml ONE) -join "`n"
     $exec = $task.Task.Actions.Exec
