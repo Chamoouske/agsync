@@ -77,7 +77,7 @@ O bloco instalado nos perfis fica entre as linhas `# >>> agsync hook >>>` e `# <
 
 ## doctor
 
-Confere, nesta ordem: ambiente (WSL), `git`, versão do agsync, agentes detectados, permissão do `secrets.env` e da pasta de backups, agendamento, `machine.toml`, acesso ao repo de config e, para cada item ativo, `requires`, segredos e repos de fonte. Termina com `tudo certo` ou `N problema(s)` e sai com `1` se houver problema.
+Confere, nesta ordem: ambiente (WSL), `git`, versão do agsync (e se há mais de um `agsync` no PATH: aviso com o ativo e o comando para remover o outro), agentes detectados, permissão do `secrets.env` e da pasta de backups, agendamento, `machine.toml`, acesso ao repo de config e, para cada item ativo, `requires`, segredos e repos de fonte. Termina com `tudo certo` ou `N problema(s)` e sai com `1` se houver problema.
 
 ## uninstall
 
