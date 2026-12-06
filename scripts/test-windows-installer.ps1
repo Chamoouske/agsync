@@ -126,7 +126,36 @@ function Test-Msi {
     Test-Data 'the msi uninstall'
 }
 
+function Test-NsisOverOldInstall {
+    $oldDir = Join-Path $env:TEMP 'agsync-old-install'
+    $before = Get-UserPath
+    Write-Data
+    foreach ($name in 'agsync.exe', 'agsync-desktop.exe', 'uninstall.exe') { Set-Content -Path (Join-Path $dataDir $name) -Value 'old' }
+    $product = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsync\agsync')
+    $product.SetValue('', $oldDir)
+    $product.Close()
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $environment.SetValue('Path', "$("$before".TrimEnd(';'));$oldDir", 'ExpandString')
+    $environment.Close()
+
+    Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$userDir" -Wait
+    $after = Get-UserPath
+    Check 'upgrade removes the old install folder from the user Path' (-not (Test-HasEntry $after $oldDir)) "[$after]"
+    Check 'upgrade adds the new install folder to the user Path' (Test-HasEntry $after $userDir) "[$after]"
+    Check 'upgrade deletes the old binaries from the data folder' (-not (Test-Path (Join-Path $dataDir 'agsync.exe')) -and -not (Test-Path (Join-Path $dataDir 'agsync-desktop.exe')) -and -not (Test-Path (Join-Path $dataDir 'uninstall.exe')))
+    Test-Data 'the upgrade'
+
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    $restored = Get-UserPath
+    Check 'uninstall after the upgrade restores the user Path' ("$restored".TrimEnd(';') -ceq "$before".TrimEnd(';')) "[$before] -> [$restored]"
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $environment.SetValue('Path', $before, 'ExpandString')
+    $environment.Close()
+}
+
 Test-Nsis @('/S') 'nsis'
+Test-NsisOverOldInstall
 Test-Nsis @('/S', "/D=$dataDir") 'nsis asked for the data folder'
 Test-Nsis @('/S', "/D=$dataDir\bin") 'nsis asked for a folder inside the data folder'
 $leftover = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsync\agsync')
