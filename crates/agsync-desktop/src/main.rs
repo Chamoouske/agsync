@@ -487,6 +487,8 @@ async fn update_cli(app: AppHandle) -> Result<String, String> {
 /// An `agsync update` runs: a second one would swap the same binary at the same time.
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
+/// What the CLI printed goes out masked with the values of `secrets.env` too: the CLI resolved
+/// them in its own process, which this one never saw.
 fn run_update() -> anyhow::Result<String> {
     let exe = cli()?;
     if agsync_core::self_update::installed_by_scoop(&exe) {
@@ -500,13 +502,13 @@ fn run_update() -> anyhow::Result<String> {
         .stdin(std::process::Stdio::null());
     hide_console(&mut command);
     let out = command.output()?;
-    let text = format!(
+    let printed = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
-    )
-    .trim()
-    .to_string();
+    );
+    let known = secret::file_values(&Dirs::from_env()?.config);
+    let text = secret::redact_with(printed.trim(), &known);
     if !out.status.success() {
         anyhow::bail!("agsync update saiu com {}: {text}", out.status);
     }
