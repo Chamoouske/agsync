@@ -28,13 +28,20 @@ pub fn uninstall(confirm: &dyn crate::prompt::Confirm, purge: bool) -> anyhow::R
         delete_local_state(&dirs)?;
     }
     drop(lock);
-    if purge && entries_ok {
+    let purged = purge && entries_ok;
+    if purged {
         purge_dir(&dirs.config, &exe)?;
         purge_dir(&dirs.data, &exe)?;
         println!(
             "apagados {} e {}",
             dirs.config.display(),
             dirs.data.display()
+        );
+    } else {
+        println!(
+            "mantidos: {} e os backups em {}",
+            dirs.machine_file().display(),
+            dirs.backups().display()
         );
     }
     if !entries_ok {
