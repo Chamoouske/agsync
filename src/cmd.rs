@@ -3,10 +3,16 @@
 use std::io::{BufRead, IsTerminal};
 
 use agsync_core::paths::Dirs;
+use agsync_core::prompt::yes_or;
 use agsync_core::secret;
+use agsync_core::secret::reapply::{self, Outcome};
 
-/// Reads a value (no echo on a terminal, else one stdin line) and stores it in `secrets.env`.
-pub fn secret_set(name: &str) -> anyhow::Result<()> {
+use crate::apply::print_event;
+use crate::prompt::TerminalYesByDefault;
+
+/// Reads a value (no echo on a terminal, else one stdin line), stores it in `secrets.env`,
+/// then offers to reapply the MCPs that use it; `yes` reapplies without asking.
+pub fn secret_set(name: &str, yes: bool) -> anyhow::Result<()> {
     if !secret::valid_name(name) {
         anyhow::bail!("nome '{name}' invalido (use letras, numeros e _)");
     }
@@ -24,7 +30,54 @@ pub fn secret_set(name: &str) -> anyhow::Result<()> {
     let file = secret::file_path(&dirs.config);
     secret::file::set(&file, name, &value)?;
     println!("{name} gravado em {}", file.display());
-    Ok(())
+    match reapply::plan(name) {
+        Ok(planned) => reapply_users(name, planned, yes),
+        Err(e) => {
+            let e = secret::redact_with(&format!("{e:#}"), &[value]);
+            eprintln!("aviso: nao deu para ver quem usa {name}: {e}; rode `agsync apply`");
+            Ok(())
+        }
+    }
+}
+
+/// Lists who uses `name`, asks and rewrites the outdated ones.
+fn reapply_users(name: &str, planned: Option<reapply::Planned>, yes: bool) -> anyhow::Result<()> {
+    let Some(planned) = planned else {
+        println!("nenhum agente ou MCP aplicado usa {name}");
+        return Ok(());
+    };
+    println!("{name} e usado por:");
+    for item in &planned.users {
+        println!("  {item}");
+    }
+    if !planned.left.is_empty() {
+        let left = planned.left.join(", ");
+        println!("com outras mudancas, ficam para `agsync apply`: {left}");
+    }
+    if planned.outdated.is_empty() {
+        println!("nada a reaplicar");
+        return planned.close();
+    }
+    println!("a reaplicar: {}", planned.outdated.join(", "));
+    let confirm = yes_or(yes, &TerminalYesByDefault);
+    match planned.apply(confirm, &mut print_event)? {
+        Outcome::Declined { line } => {
+            println!("nao reaplicado; {line}");
+            Ok(())
+        }
+        Outcome::Applied { applied, rewritten } => {
+            for line in &applied.hints {
+                println!("{line}");
+            }
+            if !rewritten.is_empty() {
+                println!("atualizado: {}", rewritten.join(", "));
+                println!(
+                    "Reinicie ou reconecte o MCP nos agentes ja abertos para usar o valor novo."
+                );
+            }
+            applied.check()
+        }
+    }
 }
 
 /// Prints the names in `secrets.env`, one per line.

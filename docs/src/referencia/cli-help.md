@@ -253,7 +253,7 @@ Manage secrets.env, the local file for `${VAR}` values
 Usage: agsync secret <COMMAND>
 
 Commands:
-  set   Store a value; read without echo from the terminal, or from stdin
+  set   Store a value (read without echo from the terminal, or from stdin), then offer to reapply the agents and MCPs that use it
   list  Show the names defined in secrets.env (never the values)
   help  Print this message or the help of the given subcommand(s)
 
@@ -264,14 +264,15 @@ Options:
 ## `agsync secret set`
 
 ```text
-Store a value; read without echo from the terminal, or from stdin
+Store a value (read without echo from the terminal, or from stdin), then offer to reapply the agents and MCPs that use it
 
-Usage: agsync secret set <NAME>
+Usage: agsync secret set [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  Variable name, as used in `${NAME}`
 
 Options:
+      --yes   Reapply the agents and MCPs that use it without asking
   -h, --help  Print help
 ```
 

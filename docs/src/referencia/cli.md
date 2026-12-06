@@ -16,7 +16,7 @@ Visão de cada comando. A saída exata de `--help` de cada um está em [Ajuda da
 | `agsync schedule install` | registra o `check` periódico a cada `check_interval_minutes` |
 | `agsync schedule remove` | apaga o `check` periódico |
 | `agsync schedule status` | diz se o `check` está registrado e roda este binário |
-| `agsync secret set NOME` | grava um valor no `secrets.env`, lido sem eco ou da stdin |
+| `agsync secret set NOME [--yes]` | grava um valor no `secrets.env`, lido sem eco ou da stdin, e reaplica os MCPs que o usam (pergunta; `--yes` não pergunta) |
 | `agsync secret list` | lista os nomes do `secrets.env`, nunca os valores |
 | `agsync doctor` | confere git, repo, agentes, `requires`, segredos, permissões, agendamento e repos de fonte |
 | `agsync update [--yes]` | troca o binário pela última release; instalado pelo Scoop, só diz para rodar `scoop update agsync` |

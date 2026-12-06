@@ -125,10 +125,14 @@ enum ScheduleCmd {
 
 #[derive(Subcommand)]
 enum SecretCmd {
-    /// Store a value; read without echo from the terminal, or from stdin.
+    /// Store a value (read without echo from the terminal, or from stdin), then offer to
+    /// reapply the agents and MCPs that use it.
     Set {
         /// Variable name, as used in `${NAME}`.
         name: String,
+        /// Reapply the agents and MCPs that use it without asking.
+        #[arg(long)]
+        yes: bool,
     },
     /// Show the names defined in secrets.env (never the values).
     List,
@@ -178,8 +182,8 @@ fn main() {
         Cmd::Uninstall { yes, purge } => agsync_core::uninstall::uninstall(from_flag(yes), purge),
         Cmd::Update { yes } => agsync_core::self_update::update(from_flag(yes)),
         Cmd::Secret {
-            command: SecretCmd::Set { name },
-        } => cmd::secret_set(&name).map(|()| true),
+            command: SecretCmd::Set { name, yes },
+        } => cmd::secret_set(&name, yes).map(|()| true),
         Cmd::Secret {
             command: SecretCmd::List,
         } => cmd::secret_list().map(|()| true),
