@@ -221,9 +221,7 @@ fn ask_cli() -> tray::Cli {
     let scoop = exe
         .as_ref()
         .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
-    let installer = exe
-        .as_ref()
-        .is_ok_and(|exe| agsync_core::self_update::installed_with_app(exe));
+    let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
