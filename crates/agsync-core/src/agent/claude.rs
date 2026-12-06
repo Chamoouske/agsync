@@ -148,14 +148,14 @@ impl Claude {
     /// Runs one `claude` call. Output is only echoed when it cannot hold secrets.
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
         self.cache.take();
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
         let what = format!("claude {}", args[..2].join(" "));
         cli::run(cmd, &what, show_output)
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
         cmd
     }

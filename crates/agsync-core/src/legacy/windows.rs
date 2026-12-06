@@ -2,7 +2,7 @@
 //! `ONE_MCP_CONFIG` and APM under `%LOCALAPPDATA%\Programs\apm`.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -157,7 +157,7 @@ fn kill_trees(needle: &str) -> anyhow::Result<()> {
     let me = std::process::id();
     for pid in process_ids()? {
         if pid != me && command_line(pid).is_some_and(|line| line.contains(needle)) {
-            let _ = Command::new(system32().join("taskkill.exe"))
+            let _ = crate::process::command(system32().join("taskkill.exe"))
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())

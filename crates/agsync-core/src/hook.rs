@@ -3,7 +3,7 @@
 //! background.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, SystemTime};
 
 use anyhow::Context;
@@ -60,7 +60,7 @@ fn modified(path: &Path) -> Option<SystemTime> {
 fn start_check(dirs: &Dirs) -> anyhow::Result<()> {
     crate::atomic::write_atomic(&dirs.hook_started_file(), b"")?;
     let exe = std::env::current_exe().context("caminho do agsync")?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::process::command(exe);
     cmd.arg("check")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

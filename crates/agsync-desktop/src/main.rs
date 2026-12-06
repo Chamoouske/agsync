@@ -220,9 +220,8 @@ fn ask_cli() -> tray::Cli {
 }
 
 fn cli_version(exe: &std::path::Path) -> Option<Version> {
-    let mut command = std::process::Command::new(exe);
+    let mut command = agsync_core::process::command(exe);
     command.arg("--version").stdin(std::process::Stdio::null());
-    hide_console(&mut command);
     let out = command.output().ok()?;
     version_printed(&String::from_utf8_lossy(&out.stdout))
 }
@@ -496,11 +495,10 @@ fn run_update() -> anyhow::Result<String> {
             "o agsync foi instalado pelo Scoop, que não atualiza um agsync em execução: rode `scoop update agsync` no terminal"
         );
     }
-    let mut command = std::process::Command::new(&exe);
+    let mut command = agsync_core::process::command(&exe);
     command
         .args(["update", "--yes"])
         .stdin(std::process::Stdio::null());
-    hide_console(&mut command);
     let out = command.output()?;
     let printed = format!(
         "{}{}",
@@ -514,17 +512,6 @@ fn run_update() -> anyhow::Result<String> {
     }
     Ok(text)
 }
-
-/// Windows: the CLI is a console program; without this flag a console window flashes.
-#[cfg(windows)]
-fn hide_console(command: &mut std::process::Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-fn hide_console(_command: &mut std::process::Command) {}
 
 /// Opens the app log with the system's program for it and returns its path, to show. The path
 /// is never taken from the window. The log is the file "Abrir log" opens (PER-48, PER-74).

@@ -4,7 +4,7 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -173,7 +173,7 @@ fn protocol(base: &str) -> anyhow::Result<&'static str> {
 /// first so no `.curlrc` changes the options.
 fn curl(url: &str, proto: &str) -> anyhow::Result<Option<Vec<u8>>> {
     let exe = crate::which::require("curl").map_err(anyhow::Error::msg)?;
-    let out = Command::new(exe)
+    let out = crate::process::command(exe)
         .args(["-q", "--proto", proto, "--proto-redir", proto, "-fsSL"])
         .arg(url)
         .stdin(Stdio::null())
@@ -240,7 +240,7 @@ fn swap(exe: &Path, new: &Path, old: &Path) -> anyhow::Result<()> {
 }
 
 fn runs(exe: &Path) -> bool {
-    Command::new(exe)
+    crate::process::command(exe)
         .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

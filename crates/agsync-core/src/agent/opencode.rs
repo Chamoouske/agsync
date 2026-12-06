@@ -108,7 +108,7 @@ impl OpenCode {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.env("OPENCODE_CONFIG_DIR", &self.dir).args(args);
         cmd
     }
@@ -166,7 +166,7 @@ impl Adapter for OpenCode {
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.env("OPENCODE_CONFIG_DIR", &self.dir)
             .args(["mcp", "add", "--global", name])
             .args(add_args(spec));
