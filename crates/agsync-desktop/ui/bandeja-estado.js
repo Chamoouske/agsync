@@ -20,7 +20,7 @@ export function icons(current) {
 }
 
 /** Where the app's new installer is downloaded. */
-const RELEASES = "https://github.com/Chamoouske/agsync/releases/latest";
+const RELEASES = "https://github.com/Chamoouske/agsync/releases";
 
 /**
  * The question before updating agsync, or `null` without a newer version. Installed by Scoop,

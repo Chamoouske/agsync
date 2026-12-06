@@ -39,7 +39,7 @@ test("installed with the app, the update points to the app's installer and runs 
   const dialog = updateDialog(view({ installer: true }));
   assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
   assert.equal(dialog.run, false);
-  assert.equal(dialog.command, "https://github.com/Chamoouske/agsync/releases/latest");
+  assert.equal(dialog.command, "https://github.com/Chamoouske/agsync/releases");
   assert.match(dialog.text, /instalador/);
   assert.doesNotMatch(dialog.text, /agsync update/);
 });
