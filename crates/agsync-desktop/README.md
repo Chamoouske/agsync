@@ -40,7 +40,7 @@ O AppImage leva a CLI dentro, mas ela não entra no PATH e o app não a usa para
 
 - `scripts/test-windows-installer.ps1 -RunCli`: instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH (um shell novo acha o `agsync` pelo nome e roda `agsync --version`), o PATH limpo e os dados preservados depois de desinstalar. Muda o PATH e o `%LOCALAPPDATA%` reais, por isso só roda no runner do CI (workflow `desktop` e release).
 - `scripts/test-installed-cli.ps1 -Exe <agsync.exe>`: com o `agsync` instalado, roda `hook install`, o perfil do PowerShell com o hook (que dispara um `check` em segundo plano), `schedule install` e a ação da tarefa (`conhost --headless ... check`), e confere que o `check` chega a um repo git local e que nenhuma janela abriu. Config, dados, perfil e repo ficam numa pasta temporária; só a tarefa `agsync-test-installer` vai para o Agendador e sai no fim. O teste do instalador o chama com `-RealScheduler`, que também dispara a tarefa pelo próprio Agendador.
-- `scripts/test-watch-windows.ps1`: prova que o observador de janelas (`scripts/watch-windows.ps1`) vê um console que abre e não vê o `conhost --headless`. Numa sessão sem janelas visíveis o observador não prova nada, e os dois scripts dizem `skip` em vez de passar.
+- `scripts/test-watch-windows.ps1`: prova que o observador de janelas (`scripts/watch-windows.ps1`) vê um console que abre e não vê o `conhost --headless`. Só contam janelas de console (pela classe ou pelo processo dono), então uma dica de ferramenta ou notificação na tela não reprova. Numa sessão sem janelas visíveis o observador não prova nada: na sua máquina os dois scripts dizem `skip` em vez de passar, e no CI reprovam.
 
 ## Modo navegador
 
