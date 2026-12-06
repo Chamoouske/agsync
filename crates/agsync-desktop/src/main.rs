@@ -20,6 +20,7 @@ use agsync_core::prompt::Yes;
 use agsync_core::report::{self, Report, StatusView};
 use agsync_core::rollback;
 use agsync_core::secret::{self, view::Table};
+use agsync_core::update::Version;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, WindowEvent};
 
@@ -189,11 +190,46 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?)
 }
 
-/// True when Scoop installed the CLI next to the app (or the app, without it): then the update is
-/// `scoop update agsync`, as `agsync update` itself says.
-fn cli_from_scoop() -> bool {
+/// The CLI next to the app as the tray sees it, asked once and again after an update: its
+/// version (the app's own without the CLI) and whether Scoop installed it (the app, without it).
+static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
+
+fn cli_info() -> tray::Cli {
+    let mut known = CLI
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *known.get_or_insert_with(ask_cli)
+}
+
+/// Asks the CLI again on the next [`cli_info`]: `agsync update` just replaced it.
+fn forget_cli() {
+    *CLI.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
+fn ask_cli() -> tray::Cli {
     let exe = cli().or_else(|_| agsync_core::paths::current_exe());
-    exe.is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(&exe))
+    let scoop = exe
+        .as_ref()
+        .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
+    let version = cli().ok().and_then(|exe| cli_version(&exe));
+    tray::Cli {
+        version: version.unwrap_or_else(Version::current),
+        scoop,
+    }
+}
+
+fn cli_version(exe: &std::path::Path) -> Option<Version> {
+    let mut command = std::process::Command::new(exe);
+    command.arg("--version").stdin(std::process::Stdio::null());
+    hide_console(&mut command);
+    let out = command.output().ok()?;
+    version_printed(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// The version in `agsync --version`, which prints `agsync X.Y.Z`.
+fn version_printed(output: &str) -> Option<Version> {
+    Version::parse(output.trim().strip_prefix("agsync ")?)
 }
 
 /// First use, step 3: registers the periodic check of the CLI. A failure is data (a warning
@@ -433,15 +469,23 @@ async fn tray() -> Result<tray::TrayView, String> {
 /// `scoop update agsync`. Returns what the CLI printed; the tray reads `update.json` again.
 #[tauri::command]
 async fn update_cli(app: AppHandle) -> Result<String, String> {
+    if UPDATING.swap(true, Ordering::SeqCst) {
+        return Err("o agsync update já está rodando; espere ele terminar".to_string());
+    }
     applog::info("atualizar agsync: iniciado pelo usuário");
-    let output = tauri::async_runtime::spawn_blocking(run_update)
-        .await
+    let done = tauri::async_runtime::spawn_blocking(run_update).await;
+    UPDATING.store(false, Ordering::SeqCst);
+    forget_cli();
+    let _ = tauri::async_runtime::spawn_blocking(move || systray::refresh(&app)).await;
+    let output = done
         .map_err(|e| failed("update_cli", e.to_string()))?
         .map_err(|e| failed("update_cli", format!("{e:#}")))?;
     applog::info(&format!("atualizar agsync: {output}"));
-    systray::refresh(&app);
     Ok(output)
 }
+
+/// An `agsync update` runs: a second one would swap the same binary at the same time.
+static UPDATING: AtomicBool = AtomicBool::new(false);
 
 fn run_update() -> anyhow::Result<String> {
     let exe = cli()?;
@@ -571,12 +615,21 @@ fn main() {
         default_hook(info);
     }));
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            systray::open(app, "painel");
+        }))
         .setup(|app| {
-            match systray::install(app.handle()) {
-                Ok(()) => IN_TRAY.store(true, Ordering::SeqCst),
-                Err(e) => applog::error(&format!(
+            let handle = app.handle().clone();
+            let installed =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| systray::install(&handle)));
+            match installed {
+                Ok(Ok(())) => IN_TRAY.store(true, Ordering::SeqCst),
+                Ok(Err(e)) => applog::error(&format!(
                     "bandeja indisponível, fechar a janela fecha o app: {e:#}"
                 )),
+                Err(_) => applog::error(
+                    "bandeja indisponível (sem libayatana-appindicator3?), fechar a janela fecha o app",
+                ),
             }
             Ok(())
         })
@@ -618,7 +671,27 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::cli_next_to;
+    use super::{cli_next_to, version_printed};
+    use agsync_core::update::Version;
+
+    #[test]
+    fn the_version_of_the_cli_is_read_from_its_version_line() {
+        assert_eq!(
+            version_printed(
+                "agsync 0.20.1
+"
+            ),
+            Some(Version(0, 20, 1))
+        );
+        assert_eq!(
+            version_printed(
+                "agsync
+"
+            ),
+            None
+        );
+        assert_eq!(version_printed("error: unexpected argument"), None);
+    }
 
     #[test]
     fn the_cli_is_the_executable_next_to_the_app() {

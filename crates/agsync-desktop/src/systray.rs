@@ -52,8 +52,11 @@ pub fn install(app: &AppHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Reads the files again and redraws the tray when what it shows changed.
+/// Reads the files again and redraws the tray when what it shows changed. The background
+/// thread and `update_cli` both call it; the lock is held from the read to the redraw, so an
+/// older read never draws over a newer one.
 pub fn refresh(app: &AppHandle) {
+    let mut last = shown();
     let view = match read() {
         Ok(view) => view,
         Err(e) => {
@@ -61,19 +64,19 @@ pub fn refresh(app: &AppHandle) {
             return;
         }
     };
-    if shown().as_ref() == Some(&view) {
+    if last.as_ref() == Some(&view) {
         return;
     }
     if let Err(e) = redraw(app, &view) {
         applog::error(&format!("bandeja: {e:#}"));
         return;
     }
-    *shown() = Some(view);
+    *last = Some(view);
 }
 
 /// The view the tray draws, for the Bandeja screen.
 pub fn read() -> anyhow::Result<TrayView> {
-    Ok(tray::load(&Dirs::from_env()?, crate::cli_from_scoop()))
+    Ok(tray::load(&Dirs::from_env()?, &crate::cli_info()))
 }
 
 fn shown() -> std::sync::MutexGuard<'static, Option<TrayView>> {
@@ -159,7 +162,7 @@ fn on_item(app: &AppHandle, id: &str) {
 
 /// Shows the window on `screen` (a location hash without `#`). The page stays loaded while the
 /// window is hidden, so it only changes its hash; the same hash is read again, as a fresh visit.
-fn open(app: &AppHandle, screen: &str) {
+pub fn open(app: &AppHandle, screen: &str) {
     let Some(window) = app.get_webview_window("main") else {
         applog::error("bandeja: janela principal não encontrada");
         return;

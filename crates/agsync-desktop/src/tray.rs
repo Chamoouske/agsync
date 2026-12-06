@@ -91,16 +91,25 @@ impl Action {
     }
 }
 
-/// The state of this machine for the tray. `scoop`: Scoop installed the CLI.
-pub fn load(dirs: &Dirs, scoop: bool) -> TrayView {
-    let newer = update::recorded(dirs);
+/// The CLI next to the app: `agsync update` replaces it, so its version, not the app's, is the
+/// one a newer release is judged against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cli {
+    pub version: Version,
+    /// Scoop installed it: the update is `scoop update agsync`, run by the user.
+    pub scoop: bool,
+}
+
+/// The state of this machine for the tray.
+pub fn load(dirs: &Dirs, cli: &Cli) -> TrayView {
+    let newer = update::recorded_over(dirs, cli.version);
     let (icon, title, first, repo, configured) = situation(dirs);
     let shown_icon = match (icon, newer) {
         (Icon::UpToDate, Some(_)) => Icon::Update,
         _ => icon,
     };
     let shown_title = match (shown_icon, newer) {
-        (Icon::Update, Some(v)) => format!("agsync {v} disponível (atual {})", Version::current()),
+        (Icon::Update, Some(v)) => format!("agsync {v} disponível (atual {})", cli.version),
         _ => title,
     };
     let mut items: Vec<Item> = first.into_iter().map(|a| item(a, newer)).collect();
@@ -115,9 +124,9 @@ pub fn load(dirs: &Dirs, scoop: bool) -> TrayView {
         title: shown_title,
         repo,
         items,
-        current: Version::current().to_string(),
+        current: cli.version.to_string(),
         newer: newer.map(|v| v.to_string()),
-        scoop,
+        scoop: cli.scoop,
     }
 }
 
@@ -141,16 +150,18 @@ fn situation(dirs: &Dirs) -> Situation {
     let Some(pending) = Pending::load(&dirs.pending_file()) else {
         return (Icon::UpToDate, "Em dia".to_string(), None, Some(repo), true);
     };
-    let short = pending
-        .commit
-        .get(..7)
-        .unwrap_or(&pending.commit)
-        .to_string();
+    let short = pending.commit.get(..7).unwrap_or(&pending.commit);
     if let Found::Invalid { .. } = pending.found {
-        let title = format!("agsync.yaml inválido no commit {short}");
+        let title = match short {
+            "" => "agsync.yaml inválido".to_string(),
+            _ => format!("agsync.yaml inválido no commit {short}"),
+        };
         return (Icon::Problem, title, Some(Action::Health), Some(repo), true);
     }
-    let title = format!("{} ({short})", pending_text(&pending));
+    let title = match short {
+        "" => pending_text(&pending),
+        _ => format!("{} ({short})", pending_text(&pending)),
+    };
     (Icon::Pending, title, Some(Action::Review), Some(repo), true)
 }
 
