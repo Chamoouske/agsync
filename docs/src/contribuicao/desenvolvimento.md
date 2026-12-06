@@ -35,11 +35,17 @@ O app desktop fica em `crates/agsync-desktop`: Tauri v2 sobre o `agsync-core`, c
 
 Requisitos além dos da CLI: Node.js com npm, o `tauri-cli` (`cargo install tauri-cli --version "^2" --locked`) e, no Linux, as [dependências de sistema do Tauri](https://v2.tauri.app/start/prerequisites/#linux) (WebKitGTK 4.1 e, para o ícone da bandeja, `libayatana-appindicator3`).
 
+O app leva a CLI como sidecar do Tauri (`bundle.externalBin` em `tauri.conf.json`): o instalador põe o `agsync` ao lado do `agsync-desktop`. O build da crate (inclusive `cargo check` e `cargo clippy`) falha sem o arquivo `bin/agsync-<triple>` (`.exe` no Windows), que não vai para o git. Compile a CLI e ponha-a no lugar antes:
+
 ```sh
+cargo build --release
+scripts/place-sidecar.sh target/release/agsync      # target/release/agsync.exe no Windows
 cd crates/agsync-desktop
 npm --prefix ui install
 cargo tauri dev
 ```
+
+O `scripts/place-sidecar.sh` copia o binário para `crates/agsync-desktop/bin/agsync-<triple do rustc>` com permissão de execução; o deb herda essa permissão.
 
 Os comandos IPC devolvem as structs `Serialize` do `agsync-core` (por exemplo `StatusView`); o frontend não redefine esses tipos.
 
@@ -67,6 +73,8 @@ scripts/test-manifests.sh
 scripts/test-merge-pr.sh
 scripts/test-next-version.sh
 scripts/test-check-conventional.sh
+scripts/test-place-sidecar.sh
+scripts/test-check-sidecar.sh
 ```
 
 ## Convenções

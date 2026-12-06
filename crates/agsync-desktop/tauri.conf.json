@@ -19,6 +19,7 @@
   },
   "bundle": {
     "active": true,
+    "externalBin": ["bin/agsync"],
     "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }

@@ -34,7 +34,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ] \
             || git diff --name-only "origin/$BASE_REF...HEAD" \
-              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|\.github/workflows/desktop\.yml$)'; then
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|scripts/place-sidecar\.sh$|\.github/workflows/desktop\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -78,6 +78,13 @@ jobs:
       - name: Test the frontend logic
         if: steps.changes.outputs.run == 'true'
         run: npm test --prefix ui
+
+      - name: Put an empty placeholder where the CLI sidecar goes
+        if: steps.changes.outputs.run == 'true'
+        working-directory: .
+        run: |
+          : > "$RUNNER_TEMP/agsync-placeholder"
+          scripts/place-sidecar.sh "$RUNNER_TEMP/agsync-placeholder"
 
       - name: Check formatting
         if: steps.changes.outputs.run == 'true'

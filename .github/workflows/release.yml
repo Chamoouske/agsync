@@ -97,15 +97,17 @@ jobs:
 
   desktop:
     name: desktop (${{ matrix.os }})
-    needs: [ci, version]
+    needs: [ci, version, build]
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             bundles: nsis,msi
+            cli: agsync-x86_64-pc-windows-msvc.exe
           - os: ubuntu-22.04
             bundles: appimage,deb
+            cli: agsync-x86_64-unknown-linux-musl
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -114,6 +116,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set the version in the app and agsync-core manifests and lock
         working-directory: .
@@ -145,8 +149,42 @@ jobs:
       - name: Install the frontend dependencies
         run: npm ci --prefix ui
 
+      - name: Download the CLI built by the build job
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ${{ matrix.cli }}
+          path: ${{ runner.temp }}/cli
+
+      - name: Put the CLI next to the app as its sidecar
+        working-directory: .
+        run: scripts/place-sidecar.sh "$RUNNER_TEMP/cli/${{ matrix.cli }}"
+
       - name: Build the installers
         run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} -- --locked
+
+      - name: Check that the sidecar in the build is the CLI artifact
+        working-directory: .
+        run: |
+          cli="$RUNNER_TEMP/cli/${{ matrix.cli }}"
+          app=crates/agsync-desktop
+          extracted="$RUNNER_TEMP/bundles"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x -y -o"$extracted/nsis" "$app"/target/release/bundle/nsis/*-setup.exe > /dev/null
+            msi=$(cygpath -w "$(ls "$app"/target/release/bundle/msi/*.msi)")
+            msiexec //a "$msi" //qn TARGETDIR="$(cygpath -w "$extracted/msi")"
+            test -f "$extracted/nsis/agsync-desktop.exe"
+            test -f "$extracted/msi/PFiles/agsync/agsync-desktop.exe"
+            scripts/check-sidecar.sh "$cli" "$app"/bin/agsync-*.exe "$extracted/nsis/agsync.exe" "$extracted/msi/PFiles/agsync/agsync.exe"
+            exit 0
+          fi
+          dpkg-deb -x "$app"/target/release/bundle/deb/*.deb "$extracted/deb"
+          test -x "$extracted/deb/usr/bin/agsync-desktop"
+          test -x "$extracted/deb/usr/bin/agsync"
+          appimage=$(realpath "$app"/target/release/bundle/appimage/*.AppImage)
+          mkdir -p "$extracted/appimage"
+          (cd "$extracted/appimage" && "$appimage" --appimage-extract > /dev/null)
+          test -x "$extracted/appimage/squashfs-root/usr/bin/agsync"
+          scripts/check-sidecar.sh "$cli" "$app"/bin/agsync-* "$extracted/deb/usr/bin/agsync" "$extracted/appimage/squashfs-root/usr/bin/agsync"
 
       - name: Name the installers after the app and architecture
         run: |
