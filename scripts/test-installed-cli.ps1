@@ -21,6 +21,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($RealScheduler -and $env:GITHUB_ACTIONS -ne 'true') {
+    Write-Error '-RealScheduler changes the real %APPDATA%\agsync and %LOCALAPPDATA%\agsync: it runs only on a GitHub Actions runner.'
+    exit 2
+}
 . (Join-Path $PSScriptRoot 'watch-windows.ps1')
 $script:failures = 0
 $Exe = (Resolve-Path $Exe).Path
@@ -85,6 +89,8 @@ function Set-Sandbox {
         HOME                       = $sandboxHome
         USERPROFILE                = $sandboxHome
         XDG_CONFIG_HOME            = (Join-Path $sandboxHome '.config')
+        ZDOTDIR                    = $sandboxHome
+        AGSYNC_TEST_SCHEDULE_FILE  = $null
     }
     foreach ($name in $vars.Keys) {
         $script:savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -109,7 +115,7 @@ function Test-Hook {
     $lastCheck = Join-Path $data 'last-check'
     $script:hookExit = $null
     $shown = Watch-NewWindows {
-        & $powershell -NoProfile -NonInteractive -Command ". '$profilePath'" | Out-Null
+        & $powershell -NoProfile -NonInteractive -Command ". '$($profilePath.Replace("'", "''"))'" | Out-Null
         $script:hookExit = $LASTEXITCODE
         Wait-File $lastCheck 90 | Out-Null
     }
@@ -161,6 +167,7 @@ function Test-RealScheduler {
     }
 }
 
+try { schtasks.exe /delete /tn $taskName /f 2>$null | Out-Null } catch { }
 New-Item -ItemType Directory -Force $root, $config, $data, $documents | Out-Null
 $script:probe = Test-WindowProbe
 New-Remote
@@ -171,8 +178,8 @@ try {
     Test-Schedule
     if ($RealScheduler) { Test-RealScheduler }
 } finally {
-    & $Exe hook remove | Out-Null
-    & $Exe schedule remove | Out-Null
+    try { & $Exe hook remove | Out-Null } catch { Write-Output "FAIL hook remove: $_" }
+    try { & $Exe schedule remove | Out-Null } catch { Write-Output "FAIL schedule remove: $_" }
     Restore-Env
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
