@@ -46,6 +46,21 @@ $short = Watch-NewWindows {
 }
 Check 'a console that lives about a second is still seen' (@($short).Count -gt 0)
 
+$instant = Watch-NewWindows {
+    Start-Process -FilePath $conhost -ArgumentList (Join-Path $env:SystemRoot 'System32\cmd.exe'), '/c', 'exit' -Wait
+}
+Check 'a console that exits at once is still seen' (@($instant).Count -gt 0)
+
+$tooltip = Watch-NewWindows {
+    Add-Type -AssemblyName System.Windows.Forms
+    $form = New-Object System.Windows.Forms.Form
+    $form.ShowInTaskbar = $false
+    $form.Show()
+    Start-Sleep -Milliseconds 300
+    $form.Close()
+}
+Check 'a window that is not a console is not counted' (@($tooltip).Count -eq 0) ($tooltip | Out-String)
+
 $inline = Watch-NewWindows { & $ping -n 2 127.0.0.1 | Out-Null }
 Check 'a console program run in this console opens no window' (@($inline).Count -eq 0) ($inline | Out-String)
 
