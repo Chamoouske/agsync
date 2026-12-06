@@ -59,18 +59,30 @@ FunctionEnd
 !macro AGSYNC_CLI_UNINSTALL
   Push $0
   Push $1
+  Push $2
   ReadEnvStr $1 AGSYNC_NSIS_REINSTALL
   ${If} $UpdateMode <> 1
   ${AndIf} $1 == ""
   ${AndIf} ${FileExists} "$INSTDIR\agsync.exe"
-    DetailPrint "agsync: removing the scheduled check and the shell hook (agsync uninstall)"
-    nsExec::ExecToLog /TIMEOUT=300000 '"$INSTDIR\agsync.exe" uninstall --yes'
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    nsExec::ExecToStack /TIMEOUT=60000 '"$INSTDIR\agsync.exe" schedule status'
     Pop $0
-    ${If} $0 != 0
-      DetailPrint "agsync: agsync uninstall failed ($0)"
-      MessageBox MB_OK|MB_ICONEXCLAMATION "agsync uninstall failed ($0). The scheduled check or the shell hook may be left behind: install the agsync CLI again and run 'agsync uninstall', or remove them by hand. Your machine.toml and backups were kept." /SD IDOK
+    Pop $1
+    ClearErrors
+    ${WordFind} $1 "outro binario" "E+1{" $2
+    ${IfNot} ${Errors}
+      DetailPrint "agsync: the scheduled check runs another agsync, so its schedule and shell hook stay: $1"
+    ${Else}
+      DetailPrint "agsync: removing the scheduled check and the shell hook (agsync uninstall)"
+      nsExec::ExecToLog /TIMEOUT=300000 '"$INSTDIR\agsync.exe" uninstall --yes'
+      Pop $0
+      ${If} $0 != 0
+        DetailPrint "agsync: agsync uninstall failed ($0)"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "agsync uninstall failed ($0). The scheduled check or the shell hook may be left behind: with another agsync, run 'agsync schedule remove' and 'agsync hook remove', or remove them by hand. Your machine.toml and backups were kept." /SD IDOK
+      ${EndIf}
     ${EndIf}
   ${EndIf}
+  Pop $2
   Pop $1
   Pop $0
 !macroend
