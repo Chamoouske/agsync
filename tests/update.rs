@@ -489,3 +489,38 @@ fn update_to_a_binary_that_does_not_run_restores_the_old_one() {
     assert!(run(&env, &exe, &["--version"]).0);
     assert!(env.data.join("update.json").exists());
 }
+
+#[test]
+fn update_next_to_the_desktop_app_at_the_latest_version_says_so_and_clears_the_notice() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&app, "app").unwrap();
+    let repo = releases(&env, "releases", &["v0.0.1"]);
+    use_releases(&mut env, &repo);
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("ja e a ultima versao"), "{out}");
+    assert!(!out.contains("instalador"), "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+}
+
+#[test]
+fn update_with_a_folder_named_like_the_app_is_not_left_to_the_installer() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
+    std::fs::create_dir(&app).unwrap();
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+    env.ok(&["check"]);
+
+    let (_, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert!(!out.contains("instalado com o app"), "{out}");
+}

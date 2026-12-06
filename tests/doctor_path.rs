@@ -91,3 +91,39 @@ fn two_agsync_of_unknown_origin_show_both_removal_commands() {
         "{out}"
     );
 }
+
+#[test]
+fn three_agsync_in_path_are_one_warning_naming_the_active_and_both_others() {
+    let mut env = Env::new();
+    let dirs = [
+        agsync_in(&env, "one"),
+        agsync_in(&env, "two"),
+        agsync_in(&env, "three"),
+    ];
+    env.path = Some(path_with(&["git"], &dirs));
+
+    let out = doctor(&env);
+    let lines = agsync_lines(&out);
+    assert_eq!(lines.len(), 1, "{out}");
+    let exe = |dir: &PathBuf| dir.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
+    let line = lines[0];
+    assert!(line.starts_with("AVISO   3 agsync no PATH"), "{out}");
+    assert!(
+        line.contains(&format!("o ativo e {}", exe(&dirs[0]).display())),
+        "{out}"
+    );
+    assert!(line.contains(&exe(&dirs[1]).display().to_string()), "{out}");
+    assert!(line.contains(&exe(&dirs[2]).display().to_string()), "{out}");
+    assert!(line.contains("nada foi removido"), "{out}");
+    assert!(dirs.iter().all(|dir| exe(dir).exists()));
+}
+
+#[test]
+fn one_folder_listed_twice_is_still_one_agsync() {
+    let mut env = Env::new();
+    let only = agsync_in(&env, "only");
+    env.path = Some(path_with(&["git"], &[only.clone(), only]));
+
+    let out = doctor(&env);
+    assert!(agsync_lines(&out).is_empty(), "{out}");
+}
