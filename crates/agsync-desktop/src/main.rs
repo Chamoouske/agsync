@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod applog;
+mod systray;
+mod tray;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use agsync_core::apply::{self, Applied, Event, ReviewedBuild};
 use agsync_core::check::{self, Outcome};
@@ -18,6 +21,7 @@ use agsync_core::report::{self, Report, StatusView};
 use agsync_core::rollback;
 use agsync_core::secret::{self, view::Table};
 use tauri::ipc::Channel;
+use tauri::{AppHandle, WindowEvent};
 
 /// Logs a command that failed and hands the message to the window: the window shows the real
 /// output, with the secrets it may quote redacted by the core, as the log has them.
@@ -183,6 +187,13 @@ fn cli_next_to(app: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
 
 fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?)
+}
+
+/// True when Scoop installed the CLI next to the app (or the app, without it): then the update is
+/// `scoop update agsync`, as `agsync update` itself says.
+fn cli_from_scoop() -> bool {
+    let exe = cli().or_else(|_| agsync_core::paths::current_exe());
+    exe.is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(&exe))
 }
 
 /// First use, step 3: registers the periodic check of the CLI. A failure is data (a warning
@@ -407,6 +418,68 @@ async fn rollback(
     Ok(done)
 }
 
+/// What the tray icon and its menu show now: `machine.toml`, `pending.json` and `update.json`
+/// only, no network. See `tray::load`.
+#[tauri::command]
+async fn tray() -> Result<tray::TrayView, String> {
+    tauri::async_runtime::spawn_blocking(systray::read)
+        .await
+        .map_err(|e| failed("tray", e.to_string()))?
+        .map_err(|e| failed("tray", format!("{e:#}")))
+}
+
+/// "Atualizar agsync": `agsync update --yes` of the CLI next to the app, after the window asked
+/// the user. Installed by Scoop it runs nothing, as `agsync update` would only tell to run
+/// `scoop update agsync`. Returns what the CLI printed; the tray reads `update.json` again.
+#[tauri::command]
+async fn update_cli(app: AppHandle) -> Result<String, String> {
+    applog::info("atualizar agsync: iniciado pelo usuário");
+    let output = tauri::async_runtime::spawn_blocking(run_update)
+        .await
+        .map_err(|e| failed("update_cli", e.to_string()))?
+        .map_err(|e| failed("update_cli", format!("{e:#}")))?;
+    applog::info(&format!("atualizar agsync: {output}"));
+    systray::refresh(&app);
+    Ok(output)
+}
+
+fn run_update() -> anyhow::Result<String> {
+    let exe = cli()?;
+    if agsync_core::self_update::installed_by_scoop(&exe) {
+        anyhow::bail!(
+            "o agsync foi instalado pelo Scoop, que não atualiza um agsync em execução: rode `scoop update agsync` no terminal"
+        );
+    }
+    let mut command = std::process::Command::new(&exe);
+    command
+        .args(["update", "--yes"])
+        .stdin(std::process::Stdio::null());
+    hide_console(&mut command);
+    let out = command.output()?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+    .trim()
+    .to_string();
+    if !out.status.success() {
+        anyhow::bail!("agsync update saiu com {}: {text}", out.status);
+    }
+    Ok(text)
+}
+
+/// Windows: the CLI is a console program; without this flag a console window flashes.
+#[cfg(windows)]
+fn hide_console(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut std::process::Command) {}
+
 /// Opens the app log with the system's program for it and returns its path, to show. The path
 /// is never taken from the window. The log is the file "Abrir log" opens (PER-48, PER-74).
 #[tauri::command]
@@ -482,6 +555,10 @@ fn reveal_command(path: &std::path::Path) -> std::process::Command {
     command
 }
 
+/// The tray icon is up: closing the window hides it, and only "Sair" in the tray menu closes the
+/// app. Without a tray (a Linux desktop with none), closing the window closes the app.
+static IN_TRAY: AtomicBool = AtomicBool::new(false);
+
 fn main() {
     applog::info(&format!(
         "agsync-desktop {} iniciado",
@@ -494,6 +571,23 @@ fn main() {
         default_hook(info);
     }));
     tauri::Builder::default()
+        .setup(|app| {
+            match systray::install(app.handle()) {
+                Ok(()) => IN_TRAY.store(true, Ordering::SeqCst),
+                Err(e) => applog::error(&format!(
+                    "bandeja indisponível, fechar a janela fecha o app: {e:#}"
+                )),
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && IN_TRAY.load(Ordering::SeqCst)
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             status,
             panel,
@@ -514,7 +608,9 @@ fn main() {
             rollback_plan,
             rollback,
             open_logs,
-            log_ui_error
+            log_ui_error,
+            tray,
+            update_cli
         ])
         .run(tauri::generate_context!())
         .expect("run the agsync desktop app");
