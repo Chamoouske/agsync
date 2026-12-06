@@ -18,11 +18,16 @@ Also start the task through the Task Scheduler (changes the real %APPDATA%\agsyn
 .PARAMETER Uninstaller
 The NSIS uninstall.exe of the install that holds Exe. Run silently inside the sandbox at the end,
 it must remove the task and the hook, keep machine.toml and the backups, and leave no app running.
+
+.PARAMETER OtherOwner
+With Uninstaller: a copy of Exe outside the install folder registers the task first, so the
+uninstall must keep the task and the hook and still remove the app.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [switch]$RealScheduler,
-    [string]$Uninstaller
+    [string]$Uninstaller,
+    [switch]$OtherOwner
 )
 
 $ErrorActionPreference = 'Stop'
@@ -213,8 +218,22 @@ function Test-Uninstall {
     Check 'before the uninstall the profile has the hook' ("$(Get-Content -Raw $profilePath -ErrorAction SilentlyContinue)".Contains("& '$Exe' hook"))
 
     $dir = Split-Path -Parent $Uninstaller
+    if ($OtherOwner) {
+        $script:other = Join-Path $root 'other\agsync.exe'
+        New-Item -ItemType Directory -Force (Split-Path -Parent $script:other) | Out-Null
+        Copy-Item $Exe $script:other
+        & $script:other schedule install | Out-Null
+        Check 'another agsync takes over the task' ($LASTEXITCODE -eq 0)
+    }
     Start-Process -FilePath $Uninstaller -ArgumentList '/S', "_?=$dir" -Wait
     Check 'the uninstall removes the CLI' (-not (Test-Path $Exe))
+    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" })
+    Check 'the uninstall leaves no process from the install folder running' ($running.Count -eq 0) ($running.Path -join '; ')
+    if ($OtherOwner) {
+        Check 'the uninstall keeps the task another agsync owns' ($null -ne (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue))
+        Check 'the uninstall keeps the hook when another agsync owns the task' ("$(Get-Content -Raw $profilePath -ErrorAction SilentlyContinue)".Contains("& '$Exe' hook"))
+        return
+    }
     Check 'the uninstall removes the task' ($null -eq (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue))
     $text = Get-Content -Raw $profilePath -ErrorAction SilentlyContinue
     Check 'the uninstall takes the hook out of the profile' (-not "$text".Contains(' hook')) "[$text]"
@@ -222,8 +241,6 @@ function Test-Uninstall {
     Check 'the uninstall backs up the profile before editing it' ($saved.Count -gt 0)
     Check 'the uninstall keeps the backups' ((Get-Content (Join-Path $backups 'marker') -ErrorAction SilentlyContinue) -eq 'marker')
     Check 'the uninstall keeps machine.toml' (Test-Path (Join-Path $config 'machine.toml'))
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" })
-    Check 'the uninstall leaves no process from the install folder running' ($running.Count -eq 0) ($running.Path -join '; ')
 }
 
 try { schtasks.exe /delete /tn $taskName /f 2>$null | Out-Null } catch { }

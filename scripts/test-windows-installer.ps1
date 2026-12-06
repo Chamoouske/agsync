@@ -85,15 +85,20 @@ function Test-AgsyncOnPath($dir) {
     }
 }
 
-function Test-InstalledCli {
+function Test-InstalledCli([switch]$OtherOwner) {
     Remove-Item -Force (Join-Path $dataDir 'state.json') -ErrorAction SilentlyContinue
     Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
     $exe = Join-Path $userDir 'agsync.exe'
     Check 'the installer put agsync.exe where the schedule and hook test expects it' (Test-Path $exe)
     if (-not (Test-Path $exe)) { return }
     Set-NewPath
-    & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler -Uninstaller (Join-Path $userDir 'uninstall.exe')
-    Check 'the schedule and the hook run the installed agsync without a window, and the uninstall removes them' ($LASTEXITCODE -eq 0)
+    if ($OtherOwner) {
+        & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -Uninstaller (Join-Path $userDir 'uninstall.exe') -OtherOwner
+        Check 'the uninstall keeps the task and the hook when another agsync owns the task' ($LASTEXITCODE -eq 0)
+    } else {
+        & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler -Uninstaller (Join-Path $userDir 'uninstall.exe')
+        Check 'the schedule and the hook run the installed agsync without a window, and the uninstall removes them' ($LASTEXITCODE -eq 0)
+    }
 
     Set-NewPath
     $left = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$userDir\*" }
@@ -187,7 +192,10 @@ $leftover = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsyn
 $leftover.SetValue('', $userDir)
 $leftover.Close()
 Test-Msi
-if ($RunCli) { Test-InstalledCli }
+if ($RunCli) {
+    Test-InstalledCli
+    Test-InstalledCli -OtherOwner
+}
 
 if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"
