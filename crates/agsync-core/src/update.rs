@@ -172,11 +172,7 @@ mod tests {
             config: tmp.path().join("config"),
             data: tmp.path().to_path_buf(),
         };
-        std::fs::write(
-            dirs.update_file(),
-            r#"{"version":"5.0.0","notified":true}"#,
-        )
-        .unwrap();
+        std::fs::write(dirs.update_file(), r#"{"version":"5.0.0","notified":true}"#).unwrap();
         assert_eq!(
             recorded_over(&dirs, Version(4, 9, 9)),
             Some(Version(5, 0, 0))
