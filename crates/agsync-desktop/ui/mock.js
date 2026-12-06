@@ -356,7 +356,8 @@ async function checkNow() {
  * Saúde: `?saude=` picks what the doctor finds. `normal` has a missing schedule (the warning
  * with its fix) and a missing secret; `limpo` finds nothing wrong; `problema` has the schedule
  * pointing to another agsync; `parou` stops before the end; `erro` fails; `lento` takes 20 s;
- * `sem-cli` has no agsync next to the app, so the schedule is not judged; `sem-agendador` makes "Reinstalar agendamento" fail. Reinstalling fixes the schedule.
+ * `sem-cli` has no agsync next to the app, so the schedule is not judged; `sem-agendador` makes "Reinstalar agendamento" fail; `dois-agsync` finds a Scoop agsync in PATH
+ * besides the app's. Reinstalling fixes the schedule.
  */
 const healthScenario = new URLSearchParams(globalThis.location?.search).get("saude") ?? "normal";
 
@@ -419,6 +420,9 @@ function healthChecks() {
       : { level: "warn", text: "agendamento ausente; o `agsync hook` dispara o check quando o shell abre; rode `agsync schedule install`", fix: "schedule" };
   const checks = [
     { level: "ok", text: "git 2.45.1" },
+    ...(healthScenario === "dois-agsync"
+      ? [{ level: "warn", text: "2 agsync no PATH; o ativo e C:\Program Files\agsync\agsync.exe; tambem: C:\Users\voce\scoop\shims\agsync.exe. Remova o que sobra com `scoop uninstall agsync` (nada foi removido)" }]
+      : []),
     { level: "info", text: "agentes: claude-code, codex detectados; gemini ausente" },
     { level: "ok", text: "secrets.env acessivel so pelo usuario" },
     { level: "ok", text: "backups em ~/.local/share/agsync/backups" },
@@ -575,7 +579,8 @@ async function rollbackRun(args, onEvent) {
  * Bandeja: `?bandeja=` picks what the tray shows. `normal` has changes pending and a newer agsync;
  * `em-dia` has nothing; `versao` only the newer agsync; `problema` an agsync.yaml that does not
  * validate; `vazio` a machine with no machine.toml; `scoop` is `normal` installed by Scoop (the
- * update only shows the command); `erro` fails to read; `lento` takes 5 s to read and to update;
+ * update only shows the command); `instalador` is `normal` shipped by the app's installer (the
+ * update only points to the new installer); `erro` fails to read; `lento` takes 5 s to read and to update;
  * `falha-update` fails the update with the output of agsync update.
  */
 const trayScenario = new URLSearchParams(globalThis.location?.search).get("bandeja") ?? "normal";
@@ -610,6 +615,7 @@ function trayView() {
     current: trayUpdated ? "0.20.0" : "0.19.1",
     newer,
     scoop: trayScenario === "scoop",
+    installer: trayScenario === "instalador",
   };
 }
 
@@ -627,6 +633,9 @@ async function updateCli() {
   await sleep(trayScenario === "lento" ? 5000 : 1200);
   if (trayScenario === "scoop") {
     throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
+  }
+  if (trayScenario === "instalador") {
+    throw new Error("a CLI agsync veio com o app: baixe e rode o instalador novo do app");
   }
   if (trayScenario === "falha-update") {
     throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");
