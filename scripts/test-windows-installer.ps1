@@ -23,6 +23,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:failures = 0
 
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    Write-Error 'test-windows-installer.ps1 changes the real Path and %LOCALAPPDATA%\agsync: it runs only on a GitHub Actions runner.'
+    exit 2
+}
+
 $dataDir = Join-Path $env:LOCALAPPDATA 'agsync'
 $userDir = Join-Path $env:LOCALAPPDATA 'Programs\agsync'
 $machineDir = Join-Path $env:ProgramFiles 'agsync'
@@ -123,6 +128,10 @@ function Test-Msi {
 
 Test-Nsis @('/S') 'nsis'
 Test-Nsis @('/S', "/D=$dataDir") 'nsis asked for the data folder'
+Test-Nsis @('/S', "/D=$dataDir\bin") 'nsis asked for a folder inside the data folder'
+$leftover = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsync\agsync')
+$leftover.SetValue('', $userDir)
+$leftover.Close()
 Test-Msi
 
 if ($script:failures -gt 0) {
