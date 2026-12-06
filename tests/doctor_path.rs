@@ -75,6 +75,7 @@ fn two_agsync_in_path_warn_with_the_active_one_and_how_to_remove_the_other() {
     assert!(shim.exists() && first.exists(), "doctor removed an agsync");
 }
 
+#[cfg(windows)]
 #[test]
 fn two_agsync_of_unknown_origin_show_both_removal_commands() {
     let mut env = Env::new();
@@ -126,4 +127,57 @@ fn one_folder_listed_twice_is_still_one_agsync() {
 
     let out = doctor(&env);
     assert!(agsync_lines(&out).is_empty(), "{out}");
+}
+
+/// The same folder reached by another spelling: another case on Windows, a symlink elsewhere.
+#[cfg(windows)]
+fn same_folder(env: &Env, dir: &Path) -> PathBuf {
+    let _ = env;
+    PathBuf::from(dir.to_string_lossy().to_uppercase())
+}
+
+#[cfg(unix)]
+fn same_folder(env: &Env, dir: &Path) -> PathBuf {
+    let link = env.root.path().join("link");
+    std::os::unix::fs::symlink(dir, &link).unwrap();
+    link
+}
+
+#[test]
+fn one_folder_reached_by_two_paths_is_still_one_agsync() {
+    let mut env = Env::new();
+    let only = agsync_in(&env, "only");
+    let other = same_folder(&env, &only);
+    env.path = Some(path_with(&["git"], &[only, other]));
+
+    let out = doctor(&env);
+    assert!(agsync_lines(&out).is_empty(), "{out}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_wrapper_next_to_agsync_in_the_same_folder_is_not_another_install() {
+    let mut env = Env::new();
+    let only = agsync_in(&env, "only");
+    std::fs::write(only.join("agsync.cmd"), "@echo off\r\n").unwrap();
+    env.path = Some(path_with(&["git"], &[only]));
+
+    let out = doctor(&env);
+    assert!(agsync_lines(&out).is_empty(), "{out}");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn two_agsync_off_windows_name_no_windows_package_manager() {
+    let mut env = Env::new();
+    let first = agsync_in(&env, "one");
+    let second = agsync_in(&env, "two");
+    env.path = Some(path_with(&["git"], &[first, second]));
+
+    let out = doctor(&env);
+    let lines = agsync_lines(&out);
+    assert_eq!(lines.len(), 1, "{out}");
+    assert!(!lines[0].contains("scoop"), "{out}");
+    assert!(!lines[0].contains("winget"), "{out}");
+    assert!(lines[0].contains("apague"), "{out}");
 }

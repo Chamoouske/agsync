@@ -12,16 +12,31 @@ pub fn find(name: &str) -> Option<PathBuf> {
 }
 
 /// Every executable named `name` in `PATH` that belongs to this OS, in lookup order: the
-/// first is the one a shell runs. A folder listed twice in `PATH` counts once.
+/// first is the one a shell runs. A folder counts once, however `PATH` spells it (twice,
+/// another case, a symlink), and so does a file reached through a link; within a folder only
+/// the match a shell runs counts, not a wrapper next to it.
 pub fn find_all(name: &str) -> Vec<PathBuf> {
     let host = crate::host::current();
     let mut found: Vec<PathBuf> = Vec::new();
+    let mut seen: Vec<(PathBuf, PathBuf)> = Vec::new();
     for exe in candidates(&extensions(name), name) {
-        if !host.foreign(&exe) && !found.contains(&exe) {
+        if host.foreign(&exe) {
+            continue;
+        }
+        let file = identity(&exe);
+        let folder = exe.parent().map(identity).unwrap_or_default();
+        let again = seen.iter().any(|(f, d)| *f == file || *d == folder);
+        if !again {
+            seen.push((file, folder));
             found.push(exe);
         }
     }
     found
+}
+
+/// `path` with links and case resolved by the file system, or as given when that fails.
+fn identity(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// First executable named `name` (or `name.exe`) that [`find`] skipped as foreign.
