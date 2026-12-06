@@ -51,9 +51,29 @@ function Wait-File($path, $seconds) {
     Test-Path $path
 }
 
+function Wait-CheckDone($seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $running = @(Get-Process agsync -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $Exe })
+        if ($running.Count -eq 0) { return $true }
+        Start-Sleep -Milliseconds 250
+    }
+    $false
+}
+
+function Invoke-Agsync {
+    $ErrorActionPreference = 'Continue'
+    $out = & $Exe @args 2>&1 | Out-String
+    $script:cliExit = $LASTEXITCODE
+    $out
+}
+
 function Check-NoWindow($name, $shown) {
     if (-not $script:probe) {
-        Check "$name (the probe must see windows on CI)" ($env:GITHUB_ACTIONS -ne 'true')
+        if ($env:GITHUB_ACTIONS -eq 'true') {
+            Check "$name (the probe must see windows on CI)" $false
+            return
+        }
         Write-Output "skip $name (this session shows no console window, so the probe proves nothing)"
         return
     }
@@ -105,8 +125,8 @@ function Restore-Env {
 }
 
 function Test-Hook {
-    $out = & $Exe hook install --yes 2>&1
-    Check 'hook install with the installed agsync exits 0' ($LASTEXITCODE -eq 0) ($out | Out-String)
+    $out = Invoke-Agsync hook install --yes
+    Check 'hook install with the installed agsync exits 0' ($script:cliExit -eq 0) $out
     $profilePath = Join-Path $documents 'WindowsPowerShell\profile.ps1'
     $text = Get-Content -Raw $profilePath -ErrorAction SilentlyContinue
     Check 'hook install writes the installed agsync into the PowerShell profile' ("$text".Contains("& '$Exe' hook")) "[$text]"
@@ -118,6 +138,7 @@ function Test-Hook {
         & $powershell -NoProfile -NonInteractive -Command ". '$($profilePath.Replace("'", "''"))'" | Out-Null
         $script:hookExit = $LASTEXITCODE
         Wait-File $lastCheck 90 | Out-Null
+        Wait-CheckDone 120 | Out-Null
     }
     Check 'the profile runs the hook with exit 0' ($script:hookExit -eq 0) "exit $script:hookExit"
     Check 'the hook starts a check in the background that reaches the repo' (Test-Path $lastCheck) (Get-Content (Join-Path $data 'logs\check.log') -ErrorAction SilentlyContinue | Out-String)
@@ -125,8 +146,9 @@ function Test-Hook {
 }
 
 function Test-Schedule {
-    $out = & $Exe schedule install 2>&1
-    Check 'schedule install with the installed agsync exits 0' ($LASTEXITCODE -eq 0) ($out | Out-String)
+    $out = Invoke-Agsync schedule install
+    Check 'schedule install with the installed agsync exits 0' ($script:cliExit -eq 0) $out
+    if (-not $RealScheduler) { schtasks.exe /change /tn $taskName /disable | Out-Null }
     [xml]$task = (schtasks.exe /query /tn $taskName /xml ONE) -join "`n"
     $exec = $task.Task.Actions.Exec
     $command = [Environment]::ExpandEnvironmentVariables($exec.Command)
@@ -158,6 +180,7 @@ function Test-RealScheduler {
         $shown = Watch-NewWindows {
             schtasks.exe /run /tn $taskName | Out-Null
             Wait-File $realLastCheck 120 | Out-Null
+            Wait-CheckDone 120 | Out-Null
         }
         $info = schtasks.exe /query /tn $taskName /v /fo list | Out-String
         Check 'the Task Scheduler runs the installed agsync check, which reaches the repo' (Test-Path $realLastCheck) $info
