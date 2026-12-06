@@ -180,6 +180,8 @@ jobs:
           dpkg-deb -x "$app"/target/release/bundle/deb/*.deb "$extracted/deb"
           test -x "$extracted/deb/usr/bin/agsync-desktop"
           test -x "$extracted/deb/usr/bin/agsync"
+          dpkg-deb -e "$app"/target/release/bundle/deb/*.deb "$extracted/deb-control"
+          grep -q "agsync uninstall" "$extracted/deb-control/prerm"
           appimage=$(realpath "$app"/target/release/bundle/appimage/*.AppImage)
           mkdir -p "$extracted/appimage"
           (cd "$extracted/appimage" && "$appimage" --appimage-extract > /dev/null)

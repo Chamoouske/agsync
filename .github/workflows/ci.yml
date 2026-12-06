@@ -64,6 +64,9 @@ jobs:
           scripts/test-place-sidecar.sh
           scripts/test-check-sidecar.sh
 
+      - name: Test the desktop deb pre-removal script
+        run: scripts/test-deb-prerm.sh
+
       - name: Check that the manifests match the published asset
         run: scripts/check-manifests.sh --remote
 

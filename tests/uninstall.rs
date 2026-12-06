@@ -69,6 +69,14 @@ fn uninstall_removes_tracked_entries_schedule_hook_and_state() {
         out.contains(&format!("o binario continua em {}", exe.display())),
         "{out}"
     );
+    assert!(
+        out.contains(&format!(
+            "mantidos: {} e os backups em {}",
+            env.config.join("machine.toml").display(),
+            env.data.join("backups").display()
+        )),
+        "{out}"
+    );
     assert_eq!(
         read(&env.codex_dir.join("config.toml")).trim(),
         CODEX.trim()
@@ -92,4 +100,72 @@ fn uninstall_removes_tracked_entries_schedule_hook_and_state() {
     assert!(out.contains("TODOS OS BACKUPS"), "{out}");
     assert!(!env.config.exists());
     assert!(!env.data.exists());
+}
+
+#[test]
+fn declined_uninstall_does_not_report_kept_files() {
+    let env = setup();
+    let (ok, out) = env.agsync(&["uninstall"]);
+    assert!(!ok, "{out}");
+    assert!(!out.contains("mantidos:"), "{out}");
+    assert!(env.data.join("state.json").is_file());
+}
+
+#[test]
+fn purge_deletes_everything_and_does_not_report_kept_files() {
+    let env = setup();
+    let out = env.ok(&["uninstall", "--yes", "--purge"]);
+    assert!(!out.contains("mantidos:"), "{out}");
+    assert!(out.contains("apagados "), "{out}");
+    assert!(!env.config.join("machine.toml").exists());
+    assert!(!env.data.join("backups").exists());
+}
+
+#[test]
+fn failed_entry_blocks_purge_and_still_reports_kept_files() {
+    let env = setup();
+    std::fs::write(env.codex_dir.join("config.toml"), "[mcp_servers\nbroken = ").unwrap();
+    let (ok, out) = env.agsync(&["uninstall", "--yes", "--purge"]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("codex:"), "{out}");
+    assert!(out.contains("continuam em"), "{out}");
+    assert!(
+        out.contains(&format!(
+            "mantidos: {} e os backups em {}",
+            env.config.join("machine.toml").display(),
+            env.data.join("backups").display()
+        )),
+        "{out}"
+    );
+    assert!(!out.contains("apagados "), "{out}");
+    assert!(env.config.join("machine.toml").is_file());
+    assert!(env.config.join("secrets.env").is_file());
+    assert!(env.data.join("state.json").is_file());
+}
+
+#[test]
+fn second_uninstall_is_a_clean_no_op() {
+    let env = setup();
+    env.ok(&["uninstall", "--yes"]);
+    let out = env.ok(&["uninstall", "--yes"]);
+    assert!(
+        out.contains(&format!(
+            "mantidos: {} e os backups em {}",
+            env.config.join("machine.toml").display(),
+            env.data.join("backups").display()
+        )),
+        "{out}"
+    );
+    assert!(env.config.join("machine.toml").is_file());
+    assert!(count(&env.data.join("backups")) > 0);
+    assert_eq!(read(&env.home.join(".bashrc")), BASHRC);
+}
+
+#[test]
+fn uninstall_on_a_machine_that_never_ran_init_succeeds() {
+    let env = Env::new();
+    let (ok, out) = env.agsync(&["uninstall", "--yes"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("mantidos:"), "{out}");
+    assert!(!env.schedule_file().exists());
 }
