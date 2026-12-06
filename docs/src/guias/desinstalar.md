@@ -24,5 +24,6 @@ O binário nunca é removido; o comando imprime onde ele está. Apague-o à mão
 - Windows (script): `%LOCALAPPDATA%\agsync\bin\agsync.exe`, e tire a pasta do PATH do usuário.
 - Scoop: `scoop uninstall agsync`.
 - Linux: `~/.local/bin/agsync`.
+- App desktop (a CLI veio no instalador do app): desinstale o app (Configurações > Aplicativos no Windows; `sudo apt remove` do pacote no deb). Rode o `agsync uninstall` antes, porque o desinstalador do app não tira o agendamento nem o hook. Ver [Instalar, atualizar e remover](https://github.com/Chamoouske/agsync/blob/master/crates/agsync-desktop/README.md#instalar-atualizar-e-remover).
 
 Sem terminal, o `uninstall` só roda com `--yes`.

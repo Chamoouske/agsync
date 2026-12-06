@@ -85,7 +85,7 @@ No Windows, `scripts/test-user-path.ps1` testa o `user-path.ps1` numa chave de r
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-user-path.ps1
 ```
 
-O `scripts/test-windows-installer.ps1` instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH e que os dados em `%LOCALAPPDATA%\agsync` sobrevivem. Ele muda o PATH e o `%LOCALAPPDATA%` reais: rode só no runner do CI (o workflow `desktop` e a release o rodam), nunca na sua máquina.
+O `scripts/test-windows-installer.ps1` instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH e que os dados em `%LOCALAPPDATA%\agsync` sobrevivem. Ele muda o PATH e o `%LOCALAPPDATA%` reais: rode só no runner do CI (o workflow `desktop` e a release o rodam), nunca na sua máquina. Com `-RunCli` (o workflow `desktop` compila a CLI e a põe como sidecar; a release usa a da release) ele também roda `agsync --version` num shell novo e o `scripts/test-installed-cli.ps1` com o `agsync` instalado: agendamento e hook de shell funcionando sem abrir janela, provado pelo `scripts/watch-windows.ps1`. O `test-installed-cli.ps1` sem `-RealScheduler` e o `scripts/test-watch-windows.ps1` rodam na sua máquina: tudo fica numa pasta temporária, menos a tarefa `agsync-test-installer` do Agendador, que sai no fim.
 
 ## Convenções
 
