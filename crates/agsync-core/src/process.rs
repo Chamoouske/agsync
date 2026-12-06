@@ -3,17 +3,27 @@
 use std::ffi::OsStr;
 use std::process::Command;
 
-/// A [`Command`] for `program`. On Windows it carries `CREATE_NO_WINDOW`, so a
-/// console child of the GUI desktop app (git, agent CLIs, build shells) never opens
-/// a console window; its own children share that hidden console. Elsewhere it is a
-/// plain [`Command::new`].
+/// A [`Command`] for `program`. On Windows, when agsync has no console window (the
+/// GUI desktop app, or a hidden background run), it carries `CREATE_NO_WINDOW`, so a
+/// console child (git, agent CLIs, build shells) never opens a window; its own
+/// children share that hidden console. Run from a terminal, the child shares the
+/// terminal's console as before, so Ctrl+C still reaches it.
 #[cfg(windows)]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     use std::os::windows::process::CommandExt;
     use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
     let mut cmd = Command::new(program);
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    if !has_console_window() {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd
+}
+
+/// Whether this process shows a console window its children can share.
+#[cfg(windows)]
+fn has_console_window() -> bool {
+    let window = unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() };
+    !window.is_null()
 }
 
 /// A plain [`Command::new`]: only Windows needs a flag to keep the console hidden.
