@@ -49,6 +49,7 @@ function Wait-File($path, $seconds) {
 
 function Check-NoWindow($name, $shown) {
     if (-not $script:probe) {
+        Check "$name (the probe must see windows on CI)" ($env:GITHUB_ACTIONS -ne 'true')
         Write-Output "skip $name (this session shows no console window, so the probe proves nothing)"
         return
     }
@@ -180,3 +181,4 @@ if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"
     exit 1
 }
+exit 0
