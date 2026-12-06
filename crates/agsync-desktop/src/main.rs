@@ -170,7 +170,14 @@ async fn init_save(
 
 /// The CLI that sits next to the app (D-004: two executables in one folder). The schedule and
 /// the shell hook must run this one: the app has no `check` nor `hook` to be called by them.
-fn cli_next_to(app: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
+/// Inside an AppImage the CLI next to the app lives in a mount that is gone once the app quits,
+/// so it is never handed out there: the schedule and the hook would point at a dead path.
+fn cli_next_to(app: &std::path::Path, in_appimage: bool) -> anyhow::Result<std::path::PathBuf> {
+    if in_appimage {
+        anyhow::bail!(
+            "o AppImage leva a CLI agsync só para dentro dele; instale o deb ou o binário avulso e rode agsync init no terminal"
+        );
+    }
     let name = if cfg!(windows) {
         "agsync.exe"
     } else {
@@ -187,7 +194,8 @@ fn cli_next_to(app: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn cli() -> anyhow::Result<std::path::PathBuf> {
-    cli_next_to(&agsync_core::paths::current_exe()?)
+    let in_appimage = std::env::var_os("APPIMAGE").is_some();
+    cli_next_to(&agsync_core::paths::current_exe()?, in_appimage)
 }
 
 /// The CLI next to the app as the tray sees it, asked once and again after an update: its
@@ -687,7 +695,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("agsync-cli-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let app = dir.join("agsync-desktop");
-        let missing = cli_next_to(&app).unwrap_err().to_string();
+        let missing = cli_next_to(&app, false).unwrap_err().to_string();
         assert!(missing.contains("não está ao lado do app"), "{missing}");
 
         let name = if cfg!(windows) {
@@ -696,7 +704,10 @@ mod tests {
             "agsync"
         };
         std::fs::write(dir.join(name), "").unwrap();
-        assert_eq!(cli_next_to(&app).unwrap(), dir.join(name));
+        assert_eq!(cli_next_to(&app, false).unwrap(), dir.join(name));
+
+        let appimage = cli_next_to(&app, true).unwrap_err().to_string();
+        assert!(appimage.contains("AppImage"), "{appimage}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
