@@ -127,8 +127,14 @@ fn save(file: &Path, version: Version, notified: bool) -> anyhow::Result<()> {
 
 /// The version in `update.json` while it is newer than this binary.
 pub fn recorded(dirs: &Dirs) -> Option<Version> {
+    recorded_over(dirs, Version::current())
+}
+
+/// The version in `update.json` while it is newer than `current`: the desktop app asks it of
+/// the CLI next to it, whose version can differ from its own after an `agsync update`.
+pub fn recorded_over(dirs: &Dirs, current: Version) -> Option<Version> {
     let saved = load(&dirs.update_file())?;
-    Version::parse(&saved.version).filter(|v| *v > Version::current())
+    Version::parse(&saved.version).filter(|v| *v > current)
 }
 
 fn load(file: &Path) -> Option<Saved> {
@@ -158,6 +164,26 @@ pub fn line(newer: Version) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_version_is_news_only_over_the_version_given() {
+        let tmp = crate::tmp::TempDir::new("agsync-update-over").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().to_path_buf(),
+        };
+        std::fs::write(
+            dirs.update_file(),
+            r#"{"version":"5.0.0","notified":true}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            recorded_over(&dirs, Version(4, 9, 9)),
+            Some(Version(5, 0, 0))
+        );
+        assert_eq!(recorded_over(&dirs, Version(5, 0, 0)), None);
+        assert_eq!(recorded_over(&dirs, Version(5, 0, 1)), None);
+    }
 
     #[test]
     fn parses_only_three_numbers() {
