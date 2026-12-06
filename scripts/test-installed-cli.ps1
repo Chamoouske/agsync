@@ -1,0 +1,182 @@
+<#
+.SYNOPSIS
+Proves that the scheduled agsync check and the shell hook run an agsync.exe without opening a window.
+
+.DESCRIPTION
+Everything runs in a temporary folder: config, data, profile, documents and a local git repo.
+The only thing outside it is a Task Scheduler task named agsync-test-installer, which is removed
+at the end. With -RealScheduler the task is also started by the Task Scheduler itself, which runs
+it with the real %APPDATA% and %LOCALAPPDATA%: scripts/test-windows-installer.ps1 passes it only on
+a throwaway CI runner.
+
+.PARAMETER Exe
+The agsync.exe to test, for example the one the desktop installer put on the Path.
+
+.PARAMETER RealScheduler
+Also start the task through the Task Scheduler (changes the real %APPDATA%\agsync\machine.toml).
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [switch]$RealScheduler
+)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'watch-windows.ps1')
+$script:failures = 0
+$Exe = (Resolve-Path $Exe).Path
+$taskName = 'agsync-test-installer'
+$root = Join-Path ([IO.Path]::GetTempPath()) "agsync-installed-cli-$([guid]::NewGuid().ToString('N'))"
+$remote = Join-Path $root 'remote'
+$config = Join-Path $root 'config'
+$data = Join-Path $root 'data'
+$sandboxHome = Join-Path $root 'home'
+$documents = Join-Path $sandboxHome 'Documents'
+
+function Check($name, [bool]$ok, $detail = '') {
+    if ($ok) {
+        Write-Output "ok   $name"
+    } else {
+        Write-Output "FAIL $name $detail"
+        $script:failures++
+    }
+}
+
+function Wait-File($path, $seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while (-not (Test-Path $path) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    Test-Path $path
+}
+
+function Check-NoWindow($name, $shown) {
+    if (-not $script:probe) {
+        Write-Output "skip $name (this session shows no console window, so the probe proves nothing)"
+        return
+    }
+    Check $name (@($shown).Count -eq 0) ($shown -join '; ')
+}
+
+function Write-Machine($dir) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $repo = $remote.Replace('\', '/')
+    Set-Content -Path (Join-Path $dir 'machine.toml') -Value "repo = `"$repo`"`nref = `"main`"`n" -Encoding ascii
+}
+
+function New-Remote {
+    New-Item -ItemType Directory -Force $remote | Out-Null
+    Set-Content -Path (Join-Path $remote 'agsync.yaml') -Value 'version: 1' -Encoding ascii
+    git -C $remote init -q -b main
+    git -C $remote add -A
+    git -C $remote -c user.name=agsync-test -c user.email=agsync-test@example.invalid commit -q -m init
+}
+
+function Set-Sandbox {
+    $script:savedEnv = @{}
+    $vars = @{
+        AGSYNC_CONFIG_DIR          = $config
+        AGSYNC_DATA_DIR            = $data
+        AGSYNC_DOCUMENTS_DIR       = $documents
+        AGSYNC_RELEASES_URL        = (Join-Path $root 'no-releases')
+        AGSYNC_TEST_SCHEDULE_NAME  = $taskName
+        AGSYNC_OPENCODE_CONFIG_DIR = (Join-Path $root 'opencode')
+        CLAUDE_CONFIG_DIR          = (Join-Path $root 'claude')
+        CODEX_HOME                 = (Join-Path $root 'codex')
+        HERMES_HOME                = (Join-Path $root 'hermes')
+        HOME                       = $sandboxHome
+        USERPROFILE                = $sandboxHome
+        XDG_CONFIG_HOME            = (Join-Path $sandboxHome '.config')
+    }
+    foreach ($name in $vars.Keys) {
+        $script:savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $vars[$name], 'Process')
+    }
+}
+
+function Restore-Env {
+    foreach ($name in $script:savedEnv.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:savedEnv[$name], 'Process')
+    }
+}
+
+function Test-Hook {
+    $out = & $Exe hook install --yes 2>&1
+    Check 'hook install with the installed agsync exits 0' ($LASTEXITCODE -eq 0) ($out | Out-String)
+    $profilePath = Join-Path $documents 'WindowsPowerShell\profile.ps1'
+    $text = Get-Content -Raw $profilePath -ErrorAction SilentlyContinue
+    Check 'hook install writes the installed agsync into the PowerShell profile' ("$text".Contains("& '$Exe' hook")) "[$text]"
+
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $lastCheck = Join-Path $data 'last-check'
+    $script:hookExit = $null
+    $shown = Watch-NewWindows {
+        & $powershell -NoProfile -NonInteractive -Command ". '$profilePath'" | Out-Null
+        $script:hookExit = $LASTEXITCODE
+        Wait-File $lastCheck 90 | Out-Null
+    }
+    Check 'the profile runs the hook with exit 0' ($script:hookExit -eq 0) "exit $script:hookExit"
+    Check 'the hook starts a check in the background that reaches the repo' (Test-Path $lastCheck) (Get-Content (Join-Path $data 'logs\check.log') -ErrorAction SilentlyContinue | Out-String)
+    Check-NoWindow 'the hook and its background check open no window' $shown
+}
+
+function Test-Schedule {
+    $out = & $Exe schedule install 2>&1
+    Check 'schedule install with the installed agsync exits 0' ($LASTEXITCODE -eq 0) ($out | Out-String)
+    [xml]$task = (schtasks.exe /query /tn $taskName /xml ONE) -join "`n"
+    $exec = $task.Task.Actions.Exec
+    $command = [Environment]::ExpandEnvironmentVariables($exec.Command)
+    $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    Check 'the task runs conhost.exe' ($command -ieq $conhost) "[$($exec.Command)]"
+    Check 'the task runs the installed agsync check headless' ($exec.Arguments -ceq "--headless `"$Exe`" check") "[$($exec.Arguments)]"
+    & $Exe schedule status | Out-Null
+    Check 'schedule status accepts the task' ($LASTEXITCODE -eq 0)
+
+    $lastCheck = Join-Path $data 'last-check'
+    Remove-Item -Force $lastCheck -ErrorAction SilentlyContinue
+    $shown = Watch-NewWindows {
+        Start-Process -FilePath $command -ArgumentList $exec.Arguments -Wait
+    }
+    Check 'the task action reaches the repo' (Test-Path $lastCheck) (Get-Content (Join-Path $data 'logs\check.log') -ErrorAction SilentlyContinue | Out-String)
+    Check-NoWindow 'the task action opens no window' $shown
+}
+
+function Test-RealScheduler {
+    $realConfig = Join-Path $env:APPDATA 'agsync'
+    $realLastCheck = Join-Path $env:LOCALAPPDATA 'agsync\last-check'
+    if (Test-Path (Join-Path $realConfig 'machine.toml')) {
+        Check 'the real config has no machine.toml to overwrite' $false
+        return
+    }
+    Write-Machine $realConfig
+    Remove-Item -Force $realLastCheck -ErrorAction SilentlyContinue
+    try {
+        $shown = Watch-NewWindows {
+            schtasks.exe /run /tn $taskName | Out-Null
+            Wait-File $realLastCheck 120 | Out-Null
+        }
+        $info = schtasks.exe /query /tn $taskName /v /fo list | Out-String
+        Check 'the Task Scheduler runs the installed agsync check, which reaches the repo' (Test-Path $realLastCheck) $info
+        Check-NoWindow 'the task started by the Task Scheduler opens no window' $shown
+    } finally {
+        Remove-Item -Force (Join-Path $realConfig 'machine.toml') -ErrorAction SilentlyContinue
+    }
+}
+
+New-Item -ItemType Directory -Force $root, $config, $data, $documents | Out-Null
+$script:probe = Test-WindowProbe
+New-Remote
+Write-Machine $config
+Set-Sandbox
+try {
+    Test-Hook
+    Test-Schedule
+    if ($RealScheduler) { Test-RealScheduler }
+} finally {
+    & $Exe hook remove | Out-Null
+    & $Exe schedule remove | Out-Null
+    Restore-Env
+    Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+}
+
+if ($script:failures -gt 0) {
+    Write-Output "$($script:failures) failure(s)"
+    exit 1
+}
