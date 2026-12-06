@@ -166,7 +166,7 @@ fn copy_redacted(pipe: Option<impl Read + Send + 'static>, log: &Log) -> mpsc::R
 #[cfg(windows)]
 fn shell(command: &str) -> Command {
     use std::os::windows::process::CommandExt;
-    let mut cmd = Command::new("cmd");
+    let mut cmd = crate::process::command("cmd");
     cmd.args(["/D", "/S", "/C"])
         .raw_arg(format!("\"{command}\""));
     cmd
@@ -174,7 +174,7 @@ fn shell(command: &str) -> Command {
 
 #[cfg(not(windows))]
 fn shell(command: &str) -> Command {
-    let mut cmd = Command::new("sh");
+    let mut cmd = crate::process::command("sh");
     cmd.arg("-c").arg(command);
     cmd
 }

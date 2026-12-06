@@ -1,7 +1,7 @@
 //! Linux: `<name>.service` + `<name>.timer` in the systemd user dir.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -144,7 +144,7 @@ fn quote(text: &str) -> String {
 
 /// `systemctl --user <args>`; the error carries its stderr.
 pub fn systemctl(args: &[&str]) -> anyhow::Result<()> {
-    let out = Command::new("systemctl")
+    let out = crate::process::command("systemctl")
         .arg("--user")
         .args(args)
         .stdin(Stdio::null())

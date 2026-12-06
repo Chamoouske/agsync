@@ -90,14 +90,14 @@ impl Codex {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.env("CODEX_HOME", &self.home).args(args);
         cmd
     }
 
     fn run(&self, args: &[String], show_output: bool) -> anyhow::Result<()> {
         self.plugins.take();
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.env("CODEX_HOME", &self.home).args(args);
         let what = format!("codex {}", args[..2].join(" "));
         cli::run(cmd, &what, show_output)

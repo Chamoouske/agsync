@@ -153,7 +153,7 @@ fn junction(original: &Path, link: &Path) -> anyhow::Result<()> {
     if forced_to_fail("junction") {
         anyhow::bail!("mklink /J falhou ({TEST_FAIL_VAR})");
     }
-    let status = std::process::Command::new("cmd")
+    let status = crate::process::command("cmd")
         .arg("/C")
         .arg("mklink")
         .arg("/J")

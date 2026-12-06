@@ -7,7 +7,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -147,7 +147,7 @@ fn write_script(script: &Path, text: &str) -> anyhow::Result<()> {
 
 /// The current crontab; none yet reads as empty.
 fn read_table() -> String {
-    let out = Command::new("crontab")
+    let out = crate::process::command("crontab")
         .arg("-l")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -159,7 +159,7 @@ fn read_table() -> String {
 }
 
 fn write_table(table: &str) -> anyhow::Result<()> {
-    let mut child = Command::new("crontab")
+    let mut child = crate::process::command("crontab")
         .arg("-")
         .stdin(Stdio::piped())
         .spawn()
@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(mode, 0o700);
         let line = cron_line(&script, 15, "agsync-test-x");
         assert!(line.len() < 200, "{line}");
-        let out = Command::new(&script)
+        let out = crate::process::command(&script)
             .env("PATH", "/usr/bin:/bin")
             .output()
             .unwrap();
