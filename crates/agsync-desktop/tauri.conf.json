@@ -24,6 +24,9 @@
     "windows": {
       "nsis": { "installerHooks": "windows/installer-hooks.nsh" },
       "wix": { "fragmentPaths": ["windows/path.wxs"], "componentRefs": ["AgsyncPath"] }
+    },
+    "linux": {
+      "deb": { "preRemoveScript": "linux/prerm.sh" }
     }
   }
 }
