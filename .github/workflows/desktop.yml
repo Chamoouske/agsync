@@ -35,7 +35,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ] \
             || git diff --name-only "origin/$BASE_REF...HEAD" \
-              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|scripts/place-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|\.github/workflows/desktop\.yml$)'; then
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|src/|Cargo\.(toml|lock)$|build\.rs$|scripts/place-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|scripts/test-installed-cli\.ps1$|scripts/(test-)?watch-windows\.ps1$|\.github/workflows/desktop\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -58,7 +58,9 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: Swatinem/rust-cache@v2.9.3
         with:
-          workspaces: crates/agsync-desktop
+          workspaces: |
+            crates/agsync-desktop
+            . -> target
 
       - name: Install Node.js
         if: steps.changes.outputs.run == 'true'
@@ -81,11 +83,18 @@ jobs:
         run: npm test --prefix ui
 
       - name: Put an empty placeholder where the CLI sidecar goes
-        if: steps.changes.outputs.run == 'true'
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
         working-directory: .
         run: |
           : > "$RUNNER_TEMP/agsync-placeholder"
           scripts/place-sidecar.sh "$RUNNER_TEMP/agsync-placeholder"
+
+      - name: Build the CLI and put it where the sidecar goes, so the installer test runs the real agsync
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        working-directory: .
+        run: |
+          cargo build --locked
+          scripts/place-sidecar.sh target/debug/agsync.exe
 
       - name: Check formatting
         if: steps.changes.outputs.run == 'true'
@@ -105,6 +114,12 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-user-path.ps1
 
+      - name: Test the window probe used by the installer test
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-watch-windows.ps1
+
       - name: Build the Windows installers
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
         env:
@@ -117,4 +132,4 @@ jobs:
         run: |
           $setup = (Get-Item target/debug/bundle/nsis/*-setup.exe).FullName
           $msi = (Get-Item target/debug/bundle/msi/*.msi).FullName
-          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli

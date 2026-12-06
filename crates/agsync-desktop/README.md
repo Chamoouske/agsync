@@ -2,6 +2,46 @@
 
 App Tauri v2 sobre o `agsync-core`, com o frontend Vite em `ui/`. Requisitos e build do app completo: [docs/src/contribuicao/desenvolvimento.md](../../docs/src/contribuicao/desenvolvimento.md#app-desktop).
 
+## Instalar, atualizar e remover
+
+O instalador do app traz a CLI: põe o `agsync` (o mesmo binário da CLI avulsa da release) ao lado do `agsync-desktop` e a pasta no PATH. Os instaladores, as pastas e a ordem no PATH estão no [README da raiz](../../README.md#instalação).
+
+| | Windows NSIS (`-setup.exe`) | Windows MSI | Linux deb | Linux AppImage |
+|---|---|---|---|---|
+| Pasta | `%LOCALAPPDATA%\Programs\agsync` | `C:\Program Files\agsync` | `/usr/bin` | dentro do AppImage |
+| PATH | do usuário, no fim | da máquina | já está | não entra |
+| `agsync` no terminal | sim, num terminal novo | sim, num terminal novo | sim | não |
+
+**Instalar.** Rode o instalador e abra um terminal novo (o terminal aberto antes não vê o PATH novo). Depois registre o agendamento e o hook de shell com o `agsync` instalado:
+
+```sh
+agsync schedule install
+agsync hook install
+agsync doctor
+```
+
+Os dois gravam o caminho do `agsync` que os rodou, por isso rode de novo sempre que esse caminho mudar: ao trocar a CLI do Scoop, do WinGet ou do `install.sh`/`install.ps1` pela do app, ao trocar o NSIS pelo MSI ou o contrário. O assistente de Primeiro uso e o botão **Reinstalar agendamento** da tela Saúde fazem o mesmo com o `agsync` ao lado do app. O `doctor` acusa "agendamento aponta para outro binario" quando falta rodar.
+
+O agendamento roda `conhost.exe --headless "<pasta>\agsync.exe" check` e o hook roda o `agsync` dentro do próprio shell, e o `check` que o hook dispara sobe sem janela (`CREATE_NO_WINDOW`): nenhum dos dois abre janela nem pisca console.
+
+**Atualizar.** Baixe o instalador novo da [página de releases](https://github.com/Chamoouske/agsync/releases) e rode por cima, do mesmo tipo (NSIS sobre NSIS, MSI sobre MSI); no Linux, `sudo apt install ./agsync-desktop-amd64.deb`. A pasta não muda, então o agendamento e o hook continuam valendo. O `agsync update` não troca a CLI que veio com o app (o app e a CLI andam na mesma versão) e manda usar o instalador; a bandeja faz o mesmo. Ver [Atualizar](../../docs/src/guias/atualizar.md).
+
+**Remover.** Primeiro rode `agsync uninstall` (ou pelo menos `agsync schedule remove` e `agsync hook remove`): o desinstalador do app não tira o agendamento nem o hook, e um agendamento que sobra roda um `agsync.exe` que não existe mais. Depois desinstale o app em Configurações > Aplicativos (o NSIS também pelo `uninstall.exe` da pasta) ou, no deb, com `sudo apt remove` do pacote que `dpkg -S /usr/bin/agsync-desktop` mostrar. O desinstalador tira a pasta do PATH e não apaga os dados do agsync (`%LOCALAPPDATA%\agsync` no Windows, `~/.local/share/agsync` no Linux) nem a config; para apagá-los, `agsync uninstall --purge` antes. Ver [Desinstalar](../../docs/src/guias/desinstalar.md).
+
+### Convivência com Scoop e WinGet
+
+O instalador do app não mexe numa CLI instalada pelo Scoop ou pelo WinGet. Com as duas, o PATH tem dois `agsync`: no NSIS o do Scoop/WinGet fica na frente (a pasta do app vai no fim do PATH do usuário); no MSI o do app fica na frente (o PATH da máquina vem antes). O `agsync doctor` e a tela Saúde avisam, com o ativo, os outros e o comando para remover o que sobra (`scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync`); o app nunca remove nada sozinho. Fique com uma só: removida a do Scoop/WinGet, rode `agsync schedule install` e `agsync hook install` de novo num terminal novo, para que apontem para o `agsync` do app.
+
+### AppImage
+
+O AppImage leva a CLI dentro, mas ela não entra no PATH e o app não a usa para o agendamento nem para o hook, porque o caminho dela some quando o app fecha. Com o AppImage, instale a CLI à parte (o deb ou o `install.sh`) e rode `agsync schedule install` e `agsync hook install` com ela; ou extraia com `./agsync-desktop-x86_64.AppImage --appimage-extract` e use `squashfs-root/usr/bin/agsync`, sabendo que uma versão nova pede extrair e registrar de novo.
+
+### Testes da instalação
+
+- `scripts/test-windows-installer.ps1 -RunCli`: instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH (um shell novo acha o `agsync` pelo nome e roda `agsync --version`), o PATH limpo e os dados preservados depois de desinstalar. Muda o PATH e o `%LOCALAPPDATA%` reais, por isso só roda no runner do CI (workflow `desktop` e release).
+- `scripts/test-installed-cli.ps1 -Exe <agsync.exe>`: com o `agsync` instalado, roda `hook install`, o perfil do PowerShell com o hook (que dispara um `check` em segundo plano), `schedule install` e a ação da tarefa (`conhost --headless ... check`), e confere que o `check` chega a um repo git local e que nenhuma janela abriu. Config, dados, perfil e repo ficam numa pasta temporária; só a tarefa `agsync-test-installer` vai para o Agendador e sai no fim. O teste do instalador o chama com `-RealScheduler`, que também dispara a tarefa pelo próprio Agendador.
+- `scripts/test-watch-windows.ps1`: prova que o observador de janelas (`scripts/watch-windows.ps1`) vê um console que abre e não vê o `conhost --headless`. Só contam janelas de console (pela classe ou pelo processo dono), então uma dica de ferramenta ou notificação na tela não reprova. Numa sessão sem janelas visíveis o observador não prova nada: na sua máquina os dois scripts dizem `skip` em vez de passar, e no CI reprovam.
+
 ## Modo navegador
 
 Para prototipar a interface sem Rust nem Tauri, só com Node.js:
