@@ -13,7 +13,8 @@ The MSI.
 
 .PARAMETER RunCli
 Also run agsync --version from the new Path, and the schedule and the shell hook with the
-installed agsync (scripts/test-installed-cli.ps1). Needs the real CLI as the sidecar.
+installed agsync (scripts/test-installed-cli.ps1), then the NSIS uninstall in that sandbox, which
+must remove them. Needs the real CLI as the sidecar.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Setup,
@@ -59,14 +60,14 @@ function Test-HasEntry($path, $dir) {
 }
 
 function Write-Data {
-    New-Item -ItemType Directory -Force (Join-Path $dataDir 'logs') | Out-Null
-    Set-Content -Path (Join-Path $dataDir 'state.json') -Value '{"marker":true}'
+    New-Item -ItemType Directory -Force (Join-Path $dataDir 'logs'), (Join-Path $dataDir 'backups') | Out-Null
+    Set-Content -Path (Join-Path $dataDir 'backups\marker') -Value 'marker'
     Set-Content -Path (Join-Path $dataDir 'logs\check.log') -Value 'marker'
 }
 
 function Test-Data($when) {
-    Check "data survives $when" ((Test-Path (Join-Path $dataDir 'state.json')) -and (Test-Path (Join-Path $dataDir 'logs\check.log')))
-    Check "data content is intact after $when" (((Get-Content (Join-Path $dataDir 'state.json') -ErrorAction SilentlyContinue) -eq '{"marker":true}') -and ((Get-Content (Join-Path $dataDir 'logs\check.log') -ErrorAction SilentlyContinue) -eq 'marker'))
+    Check "data survives $when" ((Test-Path (Join-Path $dataDir 'backups\marker')) -and (Test-Path (Join-Path $dataDir 'logs\check.log')))
+    Check "data content is intact after $when" (((Get-Content (Join-Path $dataDir 'backups\marker') -ErrorAction SilentlyContinue) -eq 'marker') -and ((Get-Content (Join-Path $dataDir 'logs\check.log') -ErrorAction SilentlyContinue) -eq 'marker'))
 }
 
 function Set-NewPath {
@@ -91,15 +92,12 @@ function Test-InstalledCli {
     Check 'the installer put agsync.exe where the schedule and hook test expects it' (Test-Path $exe)
     if (-not (Test-Path $exe)) { return }
     Set-NewPath
-    & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler
-    Check 'the schedule and the hook run the installed agsync without a window' ($LASTEXITCODE -eq 0)
+    & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler -Uninstaller (Join-Path $userDir 'uninstall.exe')
+    Check 'the schedule and the hook run the installed agsync without a window, and the uninstall removes them' ($LASTEXITCODE -eq 0)
 
-    Write-Data
-    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
     Set-NewPath
     $left = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$userDir\*" }
     Check 'after the uninstall a new Path finds no agsync in the install folder' ($null -eq $left)
-    Check 'the uninstall keeps the data folder' (Test-Path (Join-Path $dataDir 'state.json'))
     Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
 }
 
@@ -141,6 +139,8 @@ function Test-Msi {
     Check 'msi does not put the data folder on the machine Path' (-not (Test-HasEntry $after $dataDir)) "[$after]"
     Check 'msi leaves the user Path alone' ("$(Get-UserPath)" -ceq "$userBefore")
     Test-AgsyncOnPath $machineDir
+    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'agsync' -and $_.WindowsInstaller -eq 1 }
+    Check 'msi tells in Apps to run agsync uninstall before removing it' ("$($entry.Comments)".Contains('agsync uninstall')) "[$($entry.Comments)]"
 
     Start-Process -FilePath msiexec.exe -ArgumentList '/x', "`"$Msi`"", '/qn', '/norestart' -Wait
     Check 'msi uninstall removes the CLI' (-not (Test-Path (Join-Path $machineDir 'agsync.exe')))
