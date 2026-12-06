@@ -116,6 +116,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set the version in the app and agsync-core manifests and lock
         working-directory: .
