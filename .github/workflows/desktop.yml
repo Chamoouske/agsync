@@ -132,4 +132,4 @@ jobs:
         run: |
           $setup = (Get-Item target/debug/bundle/nsis/*-setup.exe).FullName
           $msi = (Get-Item target/debug/bundle/msi/*.msi).FullName
-          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli
