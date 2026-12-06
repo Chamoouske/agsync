@@ -194,3 +194,233 @@ fn each_screen_action_opens_its_screen() {
     assert_eq!(Action::Update.screen(), Some("bandeja/atualizar"));
     assert_eq!(Action::Quit.screen(), None);
 }
+
+fn invalid(dirs: &Dirs) {
+    pending(dirs, r#""kind":"invalid","line":1,"reason":"x""#);
+}
+
+#[test]
+fn action_ids_round_trip_and_unknown_ids_are_none() {
+    let all = [
+        Action::Review,
+        Action::Setup,
+        Action::Health,
+        Action::Panel,
+        Action::Update,
+        Action::Quit,
+    ];
+    for action in all {
+        assert_eq!(Action::from_id(action.id()), Some(action));
+    }
+    let mut ids: Vec<&str> = all.iter().map(|a| a.id()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), all.len());
+    assert_eq!(Action::from_id(""), None);
+    assert_eq!(Action::from_id("Quit"), None);
+    assert_eq!(Action::from_id("nope"), None);
+}
+
+#[test]
+fn an_invalid_agsync_yaml_wins_the_icon_over_a_newer_release() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    invalid(&dirs);
+    newer(&dirs);
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::Problem);
+    assert_eq!(view.title, "agsync.yaml inválido no commit 8b41d07");
+    assert_eq!(
+        ids(&view),
+        [Action::Health, Action::Panel, Action::Update, Action::Quit]
+    );
+    assert_eq!(view.newer.as_deref(), Some("999.0.0"));
+}
+
+#[test]
+fn a_problem_with_machine_toml_wins_over_a_newer_release() {
+    let (_tmp, dirs) = machine();
+    std::fs::write(dirs.machine_file(), "repo = ").unwrap();
+    newer(&dirs);
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::Problem);
+    assert_eq!(
+        ids(&view),
+        [Action::Health, Action::Panel, Action::Update, Action::Quit]
+    );
+}
+
+#[test]
+fn an_unconfigured_machine_keeps_the_setup_icon_with_a_newer_release() {
+    let (_tmp, dirs) = machine();
+    newer(&dirs);
+    let view = load(&dirs, false);
+    assert!(!view.configured);
+    assert_eq!(view.icon, Icon::Pending);
+    assert_eq!(
+        ids(&view),
+        [Action::Setup, Action::Panel, Action::Update, Action::Quit]
+    );
+}
+
+#[test]
+fn two_manual_installs_are_plural() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":[],"conflicts":["mcp a","mcp b"]}},"builds":[]"#,
+    );
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::Pending);
+    assert_eq!(
+        view.title,
+        "2 instalações manuais com o mesmo nome (8b41d07)"
+    );
+}
+
+#[test]
+fn manual_installs_across_agents_are_summed() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":[],"conflicts":["mcp a"]},"codex":{"added":[],"changed":[],"removed":[],"conflicts":["mcp b"]}},"builds":[]"#,
+    );
+    assert_eq!(
+        load(&dirs, false).title,
+        "2 instalações manuais com o mesmo nome (8b41d07)"
+    );
+}
+
+#[test]
+fn changes_with_manual_installs_count_only_the_changes() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""kind":"changes","agents":{"claude":{"added":["a"],"changed":[],"removed":[],"conflicts":["mcp x","mcp y"]}},"builds":[]"#,
+    );
+    assert_eq!(load(&dirs, false).title, "1 mudança pendente (8b41d07)");
+}
+
+#[test]
+fn removed_items_count_as_changes() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":["a","b"],"conflicts":[]}},"builds":[]"#,
+    );
+    assert_eq!(load(&dirs, false).title, "2 mudanças pendentes (8b41d07)");
+}
+
+#[test]
+fn builds_alone_are_counted_as_changes() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""kind":"changes","agents":{},"builds":[{"name":"a","repo":"r","sha":"s"},{"name":"b","repo":"r","sha":"s"}]"#,
+    );
+    assert_eq!(load(&dirs, false).title, "2 mudanças pendentes (8b41d07)");
+}
+
+#[test]
+fn a_corrupt_pending_json_is_ignored() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(dirs.pending_file(), "{not json").unwrap();
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::UpToDate);
+    assert_eq!(view.title, "Em dia");
+    assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
+}
+
+#[test]
+fn an_empty_pending_json_is_ignored() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(dirs.pending_file(), "").unwrap();
+    assert_eq!(load(&dirs, false).icon, Icon::UpToDate);
+}
+
+#[test]
+fn a_corrupt_update_json_is_no_news() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(dirs.update_file(), "garbage").unwrap();
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::UpToDate);
+    assert_eq!(view.newer, None);
+    assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
+}
+
+#[test]
+fn an_update_json_with_an_unparsable_version_is_no_news() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(
+        dirs.update_file(),
+        r#"{"version":"banana","notified":true}"#,
+    )
+    .unwrap();
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::UpToDate);
+    assert_eq!(view.newer, None);
+}
+
+#[test]
+fn the_current_version_is_not_news() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(
+        dirs.update_file(),
+        format!(r#"{{"version":"{}","notified":true}}"#, Version::current()),
+    )
+    .unwrap();
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::UpToDate);
+    assert_eq!(view.newer, None);
+}
+
+#[test]
+fn a_corrupt_update_json_does_not_hide_pending_changes() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    three_changes(&dirs);
+    std::fs::write(dirs.update_file(), "garbage").unwrap();
+    let view = load(&dirs, false);
+    assert_eq!(view.icon, Icon::Pending);
+    assert_eq!(ids(&view), [Action::Review, Action::Panel, Action::Quit]);
+}
+
+#[test]
+fn the_menu_always_ends_with_quit_and_has_one_update_item_at_most() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    three_changes(&dirs);
+    newer(&dirs);
+    let view = load(&dirs, false);
+    assert_eq!(view.items.last().unwrap().id, Action::Quit);
+    assert_eq!(view.items.last().unwrap().label, "Sair");
+    assert_eq!(
+        view.items.iter().filter(|i| i.id == Action::Update).count(),
+        1
+    );
+    assert_eq!(view.items[1].label, "Abrir painel");
+}
+
+#[test]
+fn the_scoop_flag_is_passed_through() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    assert!(load(&dirs, true).scoop);
+    assert!(!load(&dirs, false).scoop);
+}
+
+#[test]
+fn the_header_repo_without_credentials_keeps_host_path_and_ref() {
+    let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
+    let repo = load(&dirs, false).repo.unwrap();
+    assert!(repo.contains("github.com/acme/agent-config"), "{repo}");
+    assert!(!repo.contains("user:"), "{repo}");
+    assert!(repo.ends_with(" · main"), "{repo}");
+}
+
+#[test]
+fn a_short_commit_is_shown_whole() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(
+        dirs.pending_file(),
+        r#"{"commit":"abc","checked_at":"2026-12-01T10:00:00Z","kind":"changes","agents":{},"builds":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(load(&dirs, false).title, "Pendências para revisar (abc)");
+}

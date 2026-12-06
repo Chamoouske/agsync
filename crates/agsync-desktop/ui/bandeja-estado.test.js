@@ -44,3 +44,33 @@ test("the tray asks the update with a step in the hash", () => {
   assert.equal(updateAsked("#bandeja"), false);
   assert.equal(updateAsked(""), false);
 });
+
+test("the icon ids match the TrayView icons of the app", () => {
+  assert.deepEqual(icons("x").map((i) => i.id), ["up_to_date", "pending", "update", "problem"]);
+  assert.deepEqual(icons("x").filter((i) => i.current), []);
+});
+
+test("each icon can be the current one", () => {
+  for (const id of ["up_to_date", "pending", "update", "problem"]) {
+    assert.deepEqual(icons(id).filter((i) => i.current).map((i) => i.id), [id]);
+  }
+});
+
+test("an empty newer version offers no update", () => {
+  assert.equal(updateDialog(view({ newer: "" })), null);
+  assert.equal(updateDialog(view({ newer: undefined })), null);
+});
+
+test("scoop without a newer version still offers nothing", () => {
+  assert.equal(updateDialog(view({ newer: null, scoop: true })), null);
+});
+
+test("the scoop dialog title names both versions", () => {
+  assert.equal(updateDialog(view({ scoop: true })).title, "Atualizar agsync de 0.19.1 para 0.20.0?");
+});
+
+test("updateAsked accepts the hash with or without #, and nothing else", () => {
+  assert.equal(updateAsked("bandeja/atualizar"), true);
+  assert.equal(updateAsked("#bandeja/atualizar/"), false);
+  assert.equal(updateAsked("#painel"), false);
+});

@@ -364,6 +364,20 @@ mod tests {
     }
 
     #[test]
+    fn installed_by_scoop_sees_shims_and_ignores_case_and_slash_direction() {
+        assert!(installed_by_scoop(Path::new(
+            r"C:\Users\x\scoop\shims\agsync.exe"
+        )));
+        assert!(installed_by_scoop(Path::new(
+            "c:/USERS/x/Scoop/Apps/agsync/current/agsync.exe"
+        )));
+        assert!(!installed_by_scoop(Path::new("/usr/local/bin/agsync")));
+        assert!(!installed_by_scoop(Path::new(
+            r"C:\Users\x\scooper\apps2\agsync.exe"
+        )));
+    }
+
+    #[test]
     fn scoop_roots_from_the_environment_match_by_prefix() {
         let roots = [r"D:\Tools\Pkgs\".to_string(), "e:/global".to_string()];
         let found = |path: &str| from_scoop(Path::new(path), &roots);

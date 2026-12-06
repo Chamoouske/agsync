@@ -33,3 +33,12 @@ test("a hash with a step after the screen opens that screen", () => {
   assert.equal(screenFor("#bandeja/atualizar", screens).id, "bandeja");
   assert.equal(screenFor("#revisao", screens).id, "revisao");
 });
+
+test("an unknown hash falls back to the panel, also with a step", () => {
+  assert.equal(screenFor("#nao-existe/atualizar", screens).id, "painel");
+  assert.equal(screenFor("", screens).id, "painel");
+});
+
+test("a bare bandeja hash opens the Bandeja screen", () => {
+  assert.equal(screenFor("#bandeja", screens).id, "bandeja");
+});
