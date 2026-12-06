@@ -234,6 +234,35 @@ fn update_from_scoop_prints_the_scoop_command_and_keeps_the_notice() {
 }
 
 #[test]
+fn update_next_to_the_desktop_app_points_to_the_installer_and_changes_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&app, "app").unwrap();
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+    env.ok(&["check"]);
+    assert!(env.data.join("update.json").exists());
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("instalado com o app agsync-desktop"), "{out}");
+    assert!(out.contains("instalador"), "{out}");
+    assert!(env.data.join("update.json").exists());
+    assert_eq!(
+        std::fs::read(&exe).unwrap(),
+        before,
+        "the app's CLI was replaced"
+    );
+    assert_eq!(common::count(exe.parent().unwrap()), 2);
+}
+
+#[test]
 fn update_refuses_a_wrong_hash_and_changes_nothing() {
     let mut env = setup();
     let exe = agsync_copy(&env);
