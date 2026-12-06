@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="AgsyncPath" Guid="A31B2E31-2C8C-4BEF-90D2-9776B5A2D1AB">
+        <RegistryValue Root="HKLM" Key="Software\agsync\desktop" Name="PathEntry" Type="integer" Value="1" KeyPath="yes" />
+        <Environment Id="AgsyncPathEntry" Name="PATH" Value="[INSTALLDIR]" Part="last" Action="set" System="yes" Permanent="no" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

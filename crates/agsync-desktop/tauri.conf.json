@@ -20,6 +20,10 @@
   "bundle": {
     "active": true,
     "externalBin": ["bin/agsync"],
-    "icon": ["icons/icon.png", "icons/icon.ico"]
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "windows": {
+      "nsis": { "installerHooks": "windows/installer-hooks.nsh" },
+      "wix": { "fragmentPaths": ["windows/path.wxs"], "componentRefs": ["AgsyncPath"] }
+    }
   }
 }
