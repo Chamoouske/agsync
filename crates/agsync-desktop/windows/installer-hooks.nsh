@@ -7,9 +7,15 @@
 !define MUI_CUSTOMFUNCTION_GUIINIT AgsyncInstallOutsideDataDir
 
 !macro AGSYNC_INSTALL_OUTSIDE_DATA_DIR
-  ${If} $INSTDIR == "${AGSYNC_DATA_DIR}"
+  Push $R0
+  Push $R1
+  StrLen $R1 "${AGSYNC_DATA_DIR}\"
+  StrCpy $R0 "$INSTDIR\" $R1
+  ${If} $R0 == "${AGSYNC_DATA_DIR}\"
     StrCpy $INSTDIR "${AGSYNC_DEFAULT_INSTALL_DIR}"
   ${EndIf}
+  Pop $R1
+  Pop $R0
 !macroend
 
 Function AgsyncInstallOutsideDataDir
