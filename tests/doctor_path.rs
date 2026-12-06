@@ -1,0 +1,93 @@
+//! `agsync doctor` with one and with two `agsync` in `PATH`: only more than one is a
+//! warning, which names the active one and the command to remove the other.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{Env, path_with};
+
+/// A folder under the env root holding a file named `agsync` that `PATH` lookup takes.
+fn agsync_in(env: &Env, folder: &str) -> PathBuf {
+    let dir = env.root.path().join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&exe, "agsync").unwrap();
+    make_executable(&exe);
+    dir
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) {}
+
+fn doctor(env: &Env) -> String {
+    let (_, out) = env.agsync(&["doctor"]);
+    out
+}
+
+fn agsync_lines(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|line| line.contains("agsync no PATH"))
+        .collect()
+}
+
+#[test]
+fn one_agsync_in_path_adds_nothing() {
+    let mut env = Env::new();
+    let only = agsync_in(&env, "only");
+    env.path = Some(path_with(&["git"], &[only]));
+
+    let out = doctor(&env);
+    assert!(agsync_lines(&out).is_empty(), "{out}");
+}
+
+#[test]
+fn two_agsync_in_path_warn_with_the_active_one_and_how_to_remove_the_other() {
+    let mut env = Env::new();
+    let first = agsync_in(&env, "app");
+    let second = agsync_in(&env, "scoop").join("shims");
+    std::fs::create_dir_all(&second).unwrap();
+    let shim = second.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&shim, "agsync").unwrap();
+    make_executable(&shim);
+    env.path = Some(path_with(
+        &["git"],
+        &[first.clone(), second.clone(), first.clone()],
+    ));
+
+    let out = doctor(&env);
+    let lines = agsync_lines(&out);
+    assert_eq!(lines.len(), 1, "{out}");
+    let line = lines[0];
+    assert!(line.starts_with("AVISO   2 agsync no PATH"), "{out}");
+    let active = first.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
+    let active = format!("o ativo e {}", active.display());
+    assert!(line.contains(&active), "{out}");
+    assert!(line.contains(&shim.display().to_string()), "{out}");
+    assert!(line.contains("`scoop uninstall agsync`"), "{out}");
+    assert!(!line.contains("winget"), "{out}");
+    assert!(shim.exists() && first.exists(), "doctor removed an agsync");
+}
+
+#[test]
+fn two_agsync_of_unknown_origin_show_both_removal_commands() {
+    let mut env = Env::new();
+    let first = agsync_in(&env, "one");
+    let second = agsync_in(&env, "two");
+    env.path = Some(path_with(&["git"], &[first, second]));
+
+    let out = doctor(&env);
+    let lines = agsync_lines(&out);
+    assert_eq!(lines.len(), 1, "{out}");
+    assert!(lines[0].contains("`scoop uninstall agsync`"), "{out}");
+    assert!(
+        lines[0].contains("`winget uninstall Chamoouske.agsync`"),
+        "{out}"
+    );
+}

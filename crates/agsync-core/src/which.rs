@@ -11,6 +11,19 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .find(|exe| !host.foreign(exe))
 }
 
+/// Every executable named `name` in `PATH` that belongs to this OS, in lookup order: the
+/// first is the one a shell runs. A folder listed twice in `PATH` counts once.
+pub fn find_all(name: &str) -> Vec<PathBuf> {
+    let host = crate::host::current();
+    let mut found: Vec<PathBuf> = Vec::new();
+    for exe in candidates(&extensions(name), name) {
+        if !host.foreign(&exe) && !found.contains(&exe) {
+            found.push(exe);
+        }
+    }
+    found
+}
+
 /// First executable named `name` (or `name.exe`) that [`find`] skipped as foreign.
 pub fn foreign(name: &str) -> Option<PathBuf> {
     let host = crate::host::current();

@@ -12,6 +12,8 @@ use crate::schedule::{self, Status};
 use crate::secret::{self, Secrets};
 use crate::source;
 
+mod agsync_path;
+
 /// How bad one check is; only `Problem` makes the exit code 1.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -264,6 +266,9 @@ fn check_version(checks: &mut Report, dirs: &Dirs) {
     checks.info(&format!("agsync {}", crate::update::Version::current()));
     if let Some(newer) = crate::update::recorded(dirs) {
         checks.info(&crate::update::line(newer));
+    }
+    if let Some(warning) = agsync_path::warning(&crate::which::find_all("agsync")) {
+        checks.warn(&warning);
     }
 }
 
