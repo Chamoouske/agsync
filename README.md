@@ -31,7 +31,7 @@ Linux x86_64 (instala em `~/.local/bin`):
 curl -fsSL https://raw.githubusercontent.com/Chamoouske/agsync/master/install.sh | sh
 ```
 
-App desktop (prévia): baixe da [release](https://github.com/Chamoouske/agsync/releases/latest) o instalador `agsync-desktop-x86_64-setup.exe` (NSIS) ou `agsync-desktop-x86_64.msi` no Windows, e `agsync-desktop-x86_64.AppImage` ou `agsync-desktop-amd64.deb` no Linux. Confira o SHA256 com a linha do arquivo no `SHA256SUMS`.
+App desktop (prévia): baixe da [release](https://github.com/Chamoouske/agsync/releases/latest) o instalador `agsync-desktop-x86_64-setup.exe` (NSIS) ou `agsync-desktop-x86_64.msi` no Windows, e `agsync-desktop-x86_64.AppImage` ou `agsync-desktop-amd64.deb` no Linux. Confira o SHA256 com a linha do arquivo no `SHA256SUMS`. O app traz a CLI junto: o deb instala os comandos `agsync` e `agsync-desktop`. O AppImage leva a CLI dentro, mas não a põe no PATH; para usá-la no terminal, instale o deb ou o binário avulso, ou extraia com `./agsync-desktop-x86_64.AppImage --appimage-extract` (fica em `squashfs-root/usr/bin/agsync`).
 
 Os scripts conferem o SHA256 com o `SHA256SUMS` da release. Versão específica, Cargo e mirror: veja [Instalação](docs/src/primeiros-passos/instalacao.md).
 
