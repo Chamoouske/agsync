@@ -165,11 +165,16 @@ jobs:
         run: |
           cli="$RUNNER_TEMP/cli/${{ matrix.cli }}"
           app=crates/agsync-desktop
+          extracted="$RUNNER_TEMP/bundles"
           if [ "$RUNNER_OS" = Windows ]; then
-            scripts/check-sidecar.sh "$cli" "$app"/bin/agsync-*.exe "$app/target/release/agsync.exe"
+            7z x -y -o"$extracted/nsis" "$app"/target/release/bundle/nsis/*-setup.exe > /dev/null
+            msi=$(cygpath -w "$(ls "$app"/target/release/bundle/msi/*.msi)")
+            msiexec //a "$msi" //qn TARGETDIR="$(cygpath -w "$extracted/msi")"
+            test -f "$extracted/nsis/agsync-desktop.exe"
+            test -f "$extracted/msi/PFiles/agsync/agsync-desktop.exe"
+            scripts/check-sidecar.sh "$cli" "$app"/bin/agsync-*.exe "$extracted/nsis/agsync.exe" "$extracted/msi/PFiles/agsync/agsync.exe"
             exit 0
           fi
-          extracted="$RUNNER_TEMP/bundles"
           dpkg-deb -x "$app"/target/release/bundle/deb/*.deb "$extracted/deb"
           test -x "$extracted/deb/usr/bin/agsync-desktop"
           test -x "$extracted/deb/usr/bin/agsync"
