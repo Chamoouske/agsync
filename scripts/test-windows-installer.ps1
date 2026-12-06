@@ -85,7 +85,7 @@ function Test-AgsyncOnPath($dir) {
 }
 
 function Test-InstalledCli {
-    Write-Data
+    Remove-Item -Force (Join-Path $dataDir 'state.json') -ErrorAction SilentlyContinue
     Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
     $exe = Join-Path $userDir 'agsync.exe'
     Check 'the installer put agsync.exe where the schedule and hook test expects it' (Test-Path $exe)
@@ -94,6 +94,7 @@ function Test-InstalledCli {
     & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler
     Check 'the schedule and the hook run the installed agsync without a window' ($LASTEXITCODE -eq 0)
 
+    Write-Data
     Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
     Set-NewPath
     $left = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$userDir\*" }
