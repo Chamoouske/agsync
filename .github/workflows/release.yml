@@ -186,6 +186,14 @@ jobs:
           test -x "$extracted/appimage/squashfs-root/usr/bin/agsync"
           scripts/check-sidecar.sh "$cli" "$app"/bin/agsync-* "$extracted/deb/usr/bin/agsync" "$extracted/appimage/squashfs-root/usr/bin/agsync"
 
+      - name: Install and uninstall on this runner, checking the Path and the data folder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+          $msi = (Get-Item target/release/bundle/msi/*.msi).FullName
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli
+
       - name: Name the installers after the app and architecture
         run: |
           mkdir dist

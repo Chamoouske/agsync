@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Decide whether the pull request touches the desktop app
         id: changes
@@ -34,7 +35,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ] \
             || git diff --name-only "origin/$BASE_REF...HEAD" \
-              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|scripts/place-sidecar\.sh$|\.github/workflows/desktop\.yml$)'; then
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|scripts/place-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|\.github/workflows/desktop\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -97,3 +98,23 @@ jobs:
       - name: Run every test
         if: steps.changes.outputs.run == 'true'
         run: cargo test --all-targets --no-fail-fast
+
+      - name: Test the user Path script on a scratch registry key
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-user-path.ps1
+
+      - name: Build the Windows installers
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        env:
+          TAURI_CLI_VERSION: 2.12.6
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi -- --locked
+
+      - name: Install and uninstall on this runner, checking the Path and the data folder
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-Item target/debug/bundle/nsis/*-setup.exe).FullName
+          $msi = (Get-Item target/debug/bundle/msi/*.msi).FullName
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi
