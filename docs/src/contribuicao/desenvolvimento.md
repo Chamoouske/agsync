@@ -47,6 +47,8 @@ cargo tauri dev
 
 O `scripts/place-sidecar.sh` copia o binário para `crates/agsync-desktop/bin/agsync-<triple do rustc>` com permissão de execução; o deb herda essa permissão.
 
+No Windows, `crates/agsync-desktop/windows/` tem o que os instaladores fazem além do Tauri: `installer-hooks.nsh` (hooks do NSIS: troca a pasta de instalação `%LOCALAPPDATA%\agsync`, que é a pasta de dados, por `%LOCALAPPDATA%\Programs\agsync`, e põe e tira a pasta do PATH do usuário), `user-path.ps1` (a edição do `HKCU\Environment\Path`, em PowerShell porque as strings do NSIS param em 1024 caracteres) e `path.wxs` (fragmento WiX do MSI com `Environment` no PATH da máquina).
+
 Os comandos IPC devolvem as structs `Serialize` do `agsync-core` (por exemplo `StatusView`); o frontend não redefine esses tipos.
 
 ## Testar
@@ -76,6 +78,14 @@ scripts/test-check-conventional.sh
 scripts/test-place-sidecar.sh
 scripts/test-check-sidecar.sh
 ```
+
+No Windows, `scripts/test-user-path.ps1` testa o `user-path.ps1` numa chave de registro descartável, sem tocar no PATH real:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-user-path.ps1
+```
+
+O `scripts/test-windows-installer.ps1` instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH e que os dados em `%LOCALAPPDATA%\agsync` sobrevivem. Ele muda o PATH e o `%LOCALAPPDATA%` reais: rode só no runner do CI (o workflow `desktop` e a release o rodam), nunca na sua máquina.
 
 ## Convenções
 
