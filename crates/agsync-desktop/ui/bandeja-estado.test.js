@@ -35,6 +35,19 @@ test("installed by Scoop, the update only shows the command to run", () => {
   assert.match(dialog.text, /Scoop/);
 });
 
+test("installed with the app, the update points to the app's installer and runs nothing", () => {
+  const dialog = updateDialog(view({ installer: true }));
+  assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
+  assert.equal(dialog.run, false);
+  assert.equal(dialog.command, "https://github.com/Chamoouske/agsync/releases/latest");
+  assert.match(dialog.text, /instalador/);
+  assert.doesNotMatch(dialog.text, /agsync update/);
+});
+
+test("installed by Scoop next to the app, Scoop still updates it", () => {
+  assert.equal(updateDialog(view({ scoop: true, installer: true })).command, "scoop update agsync");
+});
+
 test("without a newer version there is nothing to update", () => {
   assert.equal(updateDialog(view({ newer: null })), null);
 });

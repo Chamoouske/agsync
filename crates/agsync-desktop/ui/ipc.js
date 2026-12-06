@@ -216,6 +216,7 @@
  * @property {string} current version of agsync now
  * @property {string | null} newer newer release recorded by check
  * @property {boolean} scoop Scoop installed the CLI: the update is `scoop update agsync`
+ * @property {boolean} installer the app's installer shipped the CLI: the update is the app's new installer
  */
 
 /**

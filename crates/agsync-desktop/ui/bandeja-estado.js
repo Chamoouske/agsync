@@ -19,10 +19,14 @@ export function icons(current) {
   return ICONS.map((icon) => ({ ...icon, current: icon.id === current }));
 }
 
+/** Where the app's new installer is downloaded. */
+const RELEASES = "https://github.com/Chamoouske/agsync/releases/latest";
+
 /**
  * The question before updating agsync, or `null` without a newer version. Installed by Scoop,
  * the app does not run anything: Scoop does not update an agsync that is running, so it only
- * shows the command.
+ * shows the command. Otherwise, shipped by the app's installer, it only points to the new installer,
+ * which updates the app and the CLI together.
  * @param {import("./ipc.js").TrayView} view
  */
 export function updateDialog(view) {
@@ -36,6 +40,14 @@ export function updateDialog(view) {
       run: false,
       command: "scoop update agsync",
       text: "O agsync foi instalado pelo Scoop, que não atualiza um agsync em execução. Rode no terminal:",
+    };
+  }
+  if (view.installer) {
+    return {
+      title,
+      run: false,
+      command: RELEASES,
+      text: "A CLI veio com o app. Baixe e rode o instalador novo do app: ele atualiza o app e a CLI juntos, na mesma versão.",
     };
   }
   return {
