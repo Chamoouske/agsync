@@ -9,6 +9,7 @@ test("the default tray scenario has pending changes and a newer agsync", async (
   assert.equal(view.newer, "0.20.0");
   assert.equal(view.current, "0.19.1");
   assert.equal(view.scoop, false);
+  assert.equal(view.installer, false);
   assert.deepEqual(view.items.map((i) => i.id), ["review", "panel", "update", "quit"]);
   assert.equal(view.items.at(-1).label, "Sair");
   assert.match(view.repo, / · /);

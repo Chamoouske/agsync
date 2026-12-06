@@ -1,6 +1,7 @@
 //! `agsync update`: replaces this binary with the latest release after checking its
 //! SHA256, or tells to run `scoop update agsync` when Scoop installed it: Scoop does not
-//! update an app that is running, and this process is.
+//! update an app that is running, and this process is. Installed with the desktop app, it
+//! tells to update through the app's installer, which ships both.
 
 use std::io::Write;
 use std::path::Path;
@@ -46,6 +47,12 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         );
         return Ok(true);
     }
+    if installed_with_app(&exe) {
+        println!(
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo instalador do app, para a CLI e o app ficarem na mesma versao"
+        );
+        return Ok(true);
+    }
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     let Some(asset) = release_asset(os, arch) else {
         anyhow::bail!(
@@ -75,6 +82,13 @@ fn scoop_roots() -> Vec<String> {
 /// `scoop update agsync`, and so does the desktop app for the CLI next to it.
 pub fn installed_by_scoop(exe: &Path) -> bool {
     from_scoop(exe, &scoop_roots())
+}
+
+/// True when the desktop app installed `exe`: `agsync-desktop` sits next to it. The app's
+/// installer updates both, so `agsync update` leaves this binary alone.
+pub fn installed_with_app(exe: &Path) -> bool {
+    let app = format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX);
+    exe.with_file_name(app).is_file()
 }
 
 /// True for a binary under one of `roots` or under a `scoop\apps` or `scoop\shims`

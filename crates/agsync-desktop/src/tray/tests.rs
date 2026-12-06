@@ -418,6 +418,17 @@ fn the_scoop_flag_is_passed_through() {
 }
 
 #[test]
+fn the_installer_flag_is_passed_through() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    let shipped = Cli {
+        installer: true,
+        ..cli(false)
+    };
+    assert!(load(&dirs, &shipped).installer);
+    assert!(!load(&dirs, &cli(false)).installer);
+}
+
+#[test]
 fn the_header_repo_without_credentials_keeps_host_path_and_ref() {
     let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
     let repo = load(&dirs, &cli(false)).repo.unwrap();
@@ -444,6 +455,7 @@ fn cli(scoop: bool) -> Cli {
     Cli {
         version: Version::current(),
         scoop,
+        installer: false,
     }
 }
 
@@ -454,6 +466,7 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
     let updated = Cli {
         version: Version(999, 0, 0),
         scoop: false,
+        installer: false,
     };
     let view = load(&dirs, &updated);
     assert_eq!(view.current, "999.0.0");
@@ -463,6 +476,7 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
     let older = Cli {
         version: Version(998, 1, 0),
         scoop: false,
+        installer: false,
     };
     let view = load(&dirs, &older);
     assert_eq!(view.title, "agsync 999.0.0 disponível (atual 998.1.0)");

@@ -199,7 +199,8 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
 }
 
 /// The CLI next to the app as the tray sees it, asked once and again after an update: its
-/// version (the app's own without the CLI) and whether Scoop installed it (the app, without it).
+/// version (the app's own without the CLI), whether Scoop installed it (the app, without it) and
+/// whether the app's installer shipped it.
 static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
 
 fn cli_info() -> tray::Cli {
@@ -220,10 +221,12 @@ fn ask_cli() -> tray::Cli {
     let scoop = exe
         .as_ref()
         .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
+    let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
+        installer,
     }
 }
 
@@ -472,8 +475,8 @@ async fn tray() -> Result<tray::TrayView, String> {
 }
 
 /// "Atualizar agsync": `agsync update --yes` of the CLI next to the app, after the window asked
-/// the user. Installed by Scoop it runs nothing, as `agsync update` would only tell to run
-/// `scoop update agsync`. Returns what the CLI printed; the tray reads `update.json` again.
+/// the user. Installed by Scoop or shipped by the app's installer it runs nothing, as
+/// `agsync update` would only tell to run `scoop update agsync` or the new installer. Returns what the CLI printed; the tray reads `update.json` again.
 #[tauri::command]
 async fn update_cli(app: AppHandle) -> Result<String, String> {
     if UPDATING.swap(true, Ordering::SeqCst) {
@@ -501,6 +504,11 @@ fn run_update() -> anyhow::Result<String> {
     if agsync_core::self_update::installed_by_scoop(&exe) {
         anyhow::bail!(
             "o agsync foi instalado pelo Scoop, que não atualiza um agsync em execução: rode `scoop update agsync` no terminal"
+        );
+    }
+    if agsync_core::self_update::installed_with_app(&exe) {
+        anyhow::bail!(
+            "a CLI agsync veio com o app: baixe e rode o instalador novo do app, que atualiza os dois juntos"
         );
     }
     let mut command = agsync_core::process::command(&exe);

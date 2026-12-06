@@ -51,6 +51,8 @@ pub struct TrayView {
     pub newer: Option<String>,
     /// Scoop installed the CLI: the update is `scoop update agsync`, run by the user.
     pub scoop: bool,
+    /// The app's installer shipped the CLI: the update is the app's new installer.
+    pub installer: bool,
 }
 
 impl Action {
@@ -98,6 +100,9 @@ pub struct Cli {
     pub version: Version,
     /// Scoop installed it: the update is `scoop update agsync`, run by the user.
     pub scoop: bool,
+    /// The app's installer shipped it next to the app: the update is the app's new installer,
+    /// which keeps the app and the CLI on the same version.
+    pub installer: bool,
 }
 
 /// The state of this machine for the tray.
@@ -127,6 +132,7 @@ pub fn load(dirs: &Dirs, cli: &Cli) -> TrayView {
         current: cli.version.to_string(),
         newer: newer.map(|v| v.to_string()),
         scoop: cli.scoop,
+        installer: cli.installer,
     }
 }
 
