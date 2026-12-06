@@ -70,7 +70,8 @@ fn two_agsync_in_path_warn_with_the_active_one_and_how_to_remove_the_other() {
     let active = format!("o ativo e {}", active.display());
     assert!(line.contains(&active), "{out}");
     assert!(line.contains(&shim.display().to_string()), "{out}");
-    assert!(line.contains("`scoop uninstall agsync`"), "{out}");
+    let scoop = line.contains("`scoop uninstall agsync`");
+    assert_eq!(scoop, cfg!(windows), "{out}");
     assert!(!line.contains("winget"), "{out}");
     assert!(shim.exists() && first.exists(), "doctor removed an agsync");
 }
