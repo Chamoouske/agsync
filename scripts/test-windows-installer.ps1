@@ -12,7 +12,8 @@ The NSIS *-setup.exe.
 The MSI.
 
 .PARAMETER RunCli
-Also run agsync --version from the new Path (needs the real CLI as the sidecar).
+Also run agsync --version from the new Path, and the schedule and the shell hook with the
+installed agsync (scripts/test-installed-cli.ps1). Needs the real CLI as the sidecar.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Setup,
@@ -68,14 +69,35 @@ function Test-Data($when) {
     Check "data content is intact after $when" (((Get-Content (Join-Path $dataDir 'state.json') -ErrorAction SilentlyContinue) -eq '{"marker":true}') -and ((Get-Content (Join-Path $dataDir 'logs\check.log') -ErrorAction SilentlyContinue) -eq 'marker'))
 }
 
-function Test-AgsyncOnPath($dir) {
+function Set-NewPath {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Test-AgsyncOnPath($dir) {
+    Set-NewPath
     $found = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$dir\*" }
     Check "agsync resolves from $dir on the new Path" ($null -ne $found)
     if ($RunCli -and $found) {
-        & $found[0].Source --version
-        Check "agsync --version from $dir exits 0" ($LASTEXITCODE -eq 0)
+        $out = powershell.exe -NoProfile -NonInteractive -Command '(Get-Command agsync).Source; agsync --version; exit $LASTEXITCODE'
+        $exit = $LASTEXITCODE
+        Check "a new shell runs agsync --version from $dir by name" (($exit -eq 0) -and ("$($out[0])" -like "$dir\*") -and ("$($out[1])" -like 'agsync *')) "exit $exit [$($out -join ' | ')]"
     }
+}
+
+function Test-InstalledCli {
+    Write-Data
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $exe = Join-Path $userDir 'agsync.exe'
+    Set-NewPath
+    & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler
+    Check 'the schedule and the hook run the installed agsync without a window' ($LASTEXITCODE -eq 0)
+
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    Set-NewPath
+    $left = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$userDir\*" }
+    Check 'after the uninstall a new Path finds no agsync in the install folder' ($null -eq $left)
+    Check 'the uninstall keeps the data folder' (Test-Path (Join-Path $dataDir 'state.json'))
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
 }
 
 function Test-Nsis($installArgs, $label) {
@@ -162,6 +184,7 @@ $leftover = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsyn
 $leftover.SetValue('', $userDir)
 $leftover.Close()
 Test-Msi
+if ($RunCli) { Test-InstalledCli }
 
 if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"
