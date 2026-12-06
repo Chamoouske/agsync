@@ -164,6 +164,9 @@ function forgetAsked() {
 }
 
 function openUpdate() {
+  if (document.querySelector("dialog.dlg[open]")) {
+    return;
+  }
   const ask = updateDialog(view.data);
   if (!ask) {
     forgetAsked();
