@@ -142,3 +142,30 @@ fn failed_entry_blocks_purge_and_still_reports_kept_files() {
     assert!(env.config.join("secrets.env").is_file());
     assert!(env.data.join("state.json").is_file());
 }
+
+#[test]
+fn second_uninstall_is_a_clean_no_op() {
+    let env = setup();
+    env.ok(&["uninstall", "--yes"]);
+    let out = env.ok(&["uninstall", "--yes"]);
+    assert!(
+        out.contains(&format!(
+            "mantidos: {} e os backups em {}",
+            env.config.join("machine.toml").display(),
+            env.data.join("backups").display()
+        )),
+        "{out}"
+    );
+    assert!(env.config.join("machine.toml").is_file());
+    assert!(count(&env.data.join("backups")) > 0);
+    assert_eq!(read(&env.home.join(".bashrc")), BASHRC);
+}
+
+#[test]
+fn uninstall_on_a_machine_that_never_ran_init_succeeds() {
+    let env = Env::new();
+    let (ok, out) = env.agsync(&["uninstall", "--yes"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("mantidos:"), "{out}");
+    assert!(!env.schedule_file().exists());
+}
