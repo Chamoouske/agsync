@@ -33,7 +33,7 @@ Os agentes reais da máquina ainda são detectados pelo PATH; `status` e `diff` 
 
 O app desktop fica em `crates/agsync-desktop`: Tauri v2 sobre o `agsync-core`, com um frontend Vite em `ui/`. A crate tem workspace e `Cargo.lock` próprios, fora do workspace da CLI, então `cargo build` e o CI da CLI não dependem do WebView.
 
-Requisitos além dos da CLI: Node.js com npm, o `tauri-cli` (`cargo install tauri-cli --version "^2" --locked`) e, no Linux, as [dependências de sistema do Tauri](https://v2.tauri.app/start/prerequisites/#linux) (WebKitGTK 4.1).
+Requisitos além dos da CLI: Node.js com npm, o `tauri-cli` (`cargo install tauri-cli --version "^2" --locked`) e, no Linux, as [dependências de sistema do Tauri](https://v2.tauri.app/start/prerequisites/#linux) (WebKitGTK 4.1 e, para o ícone da bandeja, `libayatana-appindicator3`).
 
 ```sh
 cd crates/agsync-desktop

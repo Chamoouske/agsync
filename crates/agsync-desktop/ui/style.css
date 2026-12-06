@@ -911,3 +911,16 @@ label.check {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+ul.tray-icons,
+ul.tray-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul.tray-icons li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

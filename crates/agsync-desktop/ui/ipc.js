@@ -201,6 +201,24 @@
  */
 
 /**
+ * @typedef {"up_to_date" | "pending" | "update" | "problem"} TrayIcon
+ */
+
+/**
+ * `TrayView` of the app (src/tray.rs), as the `tray` command returns it: what the tray icon and
+ * its menu show, read from machine.toml, pending.json and update.json only (no network).
+ * @typedef {object} TrayView
+ * @property {boolean} configured false without a machine.toml
+ * @property {TrayIcon} icon
+ * @property {string} title the header of the menu, as "3 mudanças pendentes (8b41d07)"
+ * @property {string | null} repo "repo · ref", with no user nor password in the URL
+ * @property {{ id: "review" | "setup" | "health" | "panel" | "update" | "quit", label: string }[]} items the menu, in order
+ * @property {string} current version of agsync now
+ * @property {string | null} newer newer release recorded by check
+ * @property {boolean} scoop Scoop installed the CLI: the update is `scoop update agsync`
+ */
+
+/**
  * Runs a Tauri command, or its mock when the page is open in a plain browser.
  *
  * A command that has not answered after `SLOW_MS` calls `options.onSlow`, so the screen can say
@@ -242,11 +260,12 @@ export async function invoke(command, args, onEvent, options = {}) {
 }
 
 /**
- * Commands that are not given up on: an apply can take as long as its builds do. `secret_set`
+ * Commands that are not given up on: an apply can take as long as its builds do, and
+ * `update_cli` as long as the download. `secret_set`
  * is here for another reason: its arguments hold a secret, and a call that waits under a key made
  * of its arguments (below) would keep it in a map.
  */
-const NO_DEADLINE = new Set(["apply", "rollback", "secret_set"]);
+const NO_DEADLINE = new Set(["apply", "rollback", "secret_set", "update_cli"]);
 
 /** What a command is called in a message to a person. */
 const LABELS = {
@@ -268,6 +287,7 @@ const LABELS = {
   history: "A leitura do histórico",
   show_backup: "A abertura do backup",
   open_backups: "A abertura da pasta de backups",
+  tray: "A leitura da bandeja",
 };
 
 /** Calls still running, by command and arguments, so asking again joins them. */

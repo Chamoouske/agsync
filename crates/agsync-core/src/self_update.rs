@@ -40,7 +40,7 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         return Ok(true);
     }
     let exe = crate::paths::current_exe()?;
-    if from_scoop(&exe, &scoop_roots()) {
+    if installed_by_scoop(&exe) {
         println!(
             "agsync {current} -> {latest}: instalado pelo Scoop, que nao atualiza um agsync em execucao; rode `scoop update agsync`"
         );
@@ -69,6 +69,12 @@ fn scoop_roots() -> Vec<String> {
         .filter_map(|var| std::env::var(var).ok())
         .filter(|root| !root.trim().is_empty())
         .collect()
+}
+
+/// True when Scoop installed `exe`: `agsync update` then only tells to run
+/// `scoop update agsync`, and so does the desktop app for the CLI next to it.
+pub fn installed_by_scoop(exe: &Path) -> bool {
+    from_scoop(exe, &scoop_roots())
 }
 
 /// True for a binary under one of `roots` or under a `scoop\apps` or `scoop\shims`
@@ -345,6 +351,30 @@ mod tests {
         assert!(!found(r"C:\Users\x\scoop-tools\apps\agsync.exe"));
         assert!(!found(r"C:\Users\x\scoop\agsync.exe"));
         assert!(!found("/home/x/.local/bin/agsync"));
+    }
+
+    #[test]
+    fn a_binary_under_scoop_apps_was_installed_by_scoop() {
+        assert!(installed_by_scoop(Path::new(
+            r"C:\Users\x\scoop\apps\agsync\current\agsync.exe"
+        )));
+        assert!(!installed_by_scoop(Path::new(
+            r"C:\Users\x\AppData\Local\agsync\bin\agsync.exe"
+        )));
+    }
+
+    #[test]
+    fn installed_by_scoop_sees_shims_and_ignores_case_and_slash_direction() {
+        assert!(installed_by_scoop(Path::new(
+            r"C:\Users\x\scoop\shims\agsync.exe"
+        )));
+        assert!(installed_by_scoop(Path::new(
+            "c:/USERS/x/Scoop/Apps/agsync/current/agsync.exe"
+        )));
+        assert!(!installed_by_scoop(Path::new("/usr/local/bin/agsync")));
+        assert!(!installed_by_scoop(Path::new(
+            r"C:\Users\x\scooper\apps2\agsync.exe"
+        )));
     }
 
     #[test]

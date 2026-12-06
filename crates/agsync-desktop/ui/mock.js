@@ -571,6 +571,70 @@ async function rollbackRun(args, onEvent) {
   };
 }
 
+/**
+ * Bandeja: `?bandeja=` picks what the tray shows. `normal` has changes pending and a newer agsync;
+ * `em-dia` has nothing; `versao` only the newer agsync; `problema` an agsync.yaml that does not
+ * validate; `vazio` a machine with no machine.toml; `scoop` is `normal` installed by Scoop (the
+ * update only shows the command); `erro` fails to read; `lento` takes 5 s to read and to update;
+ * `falha-update` fails the update with the output of agsync update.
+ */
+const trayScenario = new URLSearchParams(globalThis.location?.search).get("bandeja") ?? "normal";
+let trayUpdated = false;
+
+const trayItem = {
+  review: "Revisar pendências…",
+  setup: "Configurar esta máquina…",
+  health: "Abrir saúde…",
+  panel: "Abrir painel",
+  update: "Atualizar agsync para 0.20.0…",
+  quit: "Sair",
+};
+
+/** @returns {import("./ipc.js").TrayView} */
+function trayView() {
+  const newer = trayUpdated || ["em-dia", "problema", "vazio"].includes(trayScenario) ? null : "0.20.0";
+  const pick = {
+    "em-dia": { icon: "up_to_date", title: "Em dia", ids: ["panel"] },
+    versao: { icon: "update", title: "agsync 0.20.0 disponível (atual 0.19.1)", ids: ["panel"] },
+    problema: { icon: "problem", title: "agsync.yaml inválido no commit 8d41e07", ids: ["health", "panel"] },
+    vazio: { icon: "pending", title: "Máquina não configurada", ids: ["setup", "panel"] },
+  }[trayScenario] ?? { icon: "pending", title: "6 mudanças pendentes (8d41e07)", ids: ["review", "panel"] };
+  const icon = pick.icon === "update" && !newer ? "up_to_date" : pick.icon;
+  const ids = [...pick.ids, ...(newer ? ["update"] : []), "quit"];
+  return {
+    configured: trayScenario !== "vazio",
+    icon,
+    title: icon === "up_to_date" ? "Em dia" : pick.title,
+    repo: trayScenario === "vazio" ? null : `${status.repo} · ${status.git_ref}`,
+    items: ids.map((id) => ({ id, label: trayItem[id] })),
+    current: trayUpdated ? "0.20.0" : "0.19.1",
+    newer,
+    scoop: trayScenario === "scoop",
+  };
+}
+
+async function tray() {
+  if (trayScenario === "lento") {
+    await sleep(5000);
+  }
+  if (trayScenario === "erro") {
+    throw new Error("C:\\Users\\voce\\AppData\\Roaming\\agsync\\machine.toml invalido: TOML parse error at line 1, column 8");
+  }
+  return trayView();
+}
+
+async function updateCli() {
+  await sleep(trayScenario === "lento" ? 5000 : 1200);
+  if (trayScenario === "scoop") {
+    throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
+  }
+  if (trayScenario === "falha-update") {
+    throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");
+  }
+  trayUpdated = true;
+  return "agsync atualizado para 0.20.0";
+}
+
 const commands = {
   status: read,
   rollback_plan: rollbackPlan,
@@ -588,6 +652,8 @@ const commands = {
   check_now: checkNow,
   apply,
   history,
+  tray,
+  update_cli: updateCli,
   show_backup: async ({ name }) => {
     console.info(`mock: mostraria o backup ${name} na pasta`);
     return `~/.local/share/agsync/backups/${name}`;
