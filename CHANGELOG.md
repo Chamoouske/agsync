@@ -4,6 +4,15 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.20.2] - 2026-12-07
+
+### Corrigido
+
+- Hash_dir e copy_dir recusam symlinks dentro de skills (#171)
+- AppImage leva a CLI publicada sem o rpath do linuxdeploy (#172)
+
+[0.20.2]: https://github.com/Chamoouske/agsync/compare/v0.20.1...v0.20.2
+
 ## [0.20.1] - 2026-12-07
 
 ### Corrigido
