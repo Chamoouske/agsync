@@ -580,8 +580,9 @@ async function rollbackRun(args, onEvent) {
  * `em-dia` has nothing; `versao` only the newer agsync; `problema` an agsync.yaml that does not
  * validate; `vazio` a machine with no machine.toml; `scoop` is `normal` installed by Scoop (the
  * update only shows the command); `instalador` is `normal` shipped by the app's installer (the
- * update only points to the new installer); `erro` fails to read; `lento` takes 5 s to read and to update;
- * `falha-update` fails the update with the output of agsync update.
+ * update only points to the new deb); `app` is `normal` in an app that updates itself; `erro` fails to
+ * read; `lento` takes 5 s to read and to update; `falha-update` fails the update with the output of
+ * agsync update; `falha-app` fails the app's update on a bad signature.
  */
 const trayScenario = new URLSearchParams(globalThis.location?.search).get("bandeja") ?? "normal";
 let trayUpdated = false;
@@ -615,7 +616,8 @@ function trayView() {
     current: trayUpdated ? "0.20.0" : "0.19.1",
     newer,
     scoop: trayScenario === "scoop",
-    installer: trayScenario === "instalador",
+    installer: ["instalador", "app", "falha-app"].includes(trayScenario),
+    app_update: ["app", "falha-app"].includes(trayScenario),
   };
 }
 
@@ -635,13 +637,33 @@ async function updateCli() {
     throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
   }
   if (trayScenario === "instalador") {
-    throw new Error("a CLI agsync veio com o app: baixe e rode o instalador novo do app");
+    throw new Error("a CLI agsync veio com o app: atualize pelo app (no deb, pelo pacote novo da página de releases)");
   }
   if (trayScenario === "falha-update") {
     throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");
   }
   trayUpdated = true;
   return "agsync atualizado para 0.20.0";
+}
+
+/**
+ * The app's update: the download in four steps, then the install. The real app quits and reopens
+ * on the new version; here the tray only stops offering it.
+ * @param {Record<string, any>} _args
+ * @param {(step: import("./ipc.js").UpdateStep) => void} [onEvent]
+ */
+async function updateApp(_args, onEvent) {
+  const total = 8_400_000;
+  for (let part = 1; part <= 4; part += 1) {
+    await sleep(trayScenario === "lento" ? 1250 : 300);
+    if (trayScenario === "falha-app" && part === 4) {
+      throw new Error("a atualização do app falhou: a assinatura do pacote não confere com a chave do app. Nada foi trocado");
+    }
+    onEvent?.({ kind: "downloading", downloaded: (total / 4) * part, total });
+  }
+  onEvent?.({ kind: "installing" });
+  trayUpdated = true;
+  return "0.20.0";
 }
 
 const commands = {
@@ -663,6 +685,7 @@ const commands = {
   history,
   tray,
   update_cli: updateCli,
+  update_app: updateApp,
   show_backup: async ({ name }) => {
     console.info(`mock: mostraria o backup ${name} na pasta`);
     return `~/.local/share/agsync/backups/${name}`;

@@ -7,6 +7,7 @@ use agsync_core::paths::Dirs;
 use agsync_core::pending::{Found, Pending};
 use agsync_core::update::{self, Version};
 use serde::Serialize;
+use tauri::utils::config::BundleType;
 
 /// The four icons of the tray.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -53,6 +54,8 @@ pub struct TrayView {
     pub scoop: bool,
     /// The app's installer shipped the CLI: the update is the app's new installer.
     pub installer: bool,
+    /// The app updates itself, with the CLI inside: "Atualizar" downloads, installs and reopens it.
+    pub app_update: bool,
 }
 
 impl Action {
@@ -103,6 +106,19 @@ pub struct Cli {
     /// The app's installer shipped it next to the app: the update is the app's new installer,
     /// which keeps the app and the CLI on the same version.
     pub installer: bool,
+    /// The app updates itself from the release's `latest.json`, see [`updates_itself`].
+    pub app_update: bool,
+}
+
+/// Whether the app can update itself, and the CLI with it, by the bundle that installed it (the
+/// one the updater itself goes by): the Windows installers (NSIS and MSI) and the AppImage. The
+/// deb is left out, as the release has no update for it: its update is the new package, by the
+/// user. An app built by hand has no bundle.
+pub fn updates_itself(bundle: Option<BundleType>) -> bool {
+    matches!(
+        bundle,
+        Some(BundleType::Nsis | BundleType::Msi | BundleType::AppImage)
+    )
 }
 
 /// The state of this machine for the tray.
@@ -133,6 +149,7 @@ pub fn load(dirs: &Dirs, cli: &Cli) -> TrayView {
         newer: newer.map(|v| v.to_string()),
         scoop: cli.scoop,
         installer: cli.installer,
+        app_update: cli.app_update,
     }
 }
 

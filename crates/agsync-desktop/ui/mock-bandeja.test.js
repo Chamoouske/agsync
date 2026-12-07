@@ -28,3 +28,18 @@ test("update_cli succeeds and the tray then has no newer version", async () => {
   assert.equal(view.current, "0.20.0");
   assert.equal(view.items.some((i) => i.id === "update"), false);
 });
+
+test("update_app reports the download and the install, then the tray has no newer version", async () => {
+  const steps = [];
+  const version = await mock("update_app", {}, (step) => steps.push(step));
+  assert.equal(version, "0.20.0");
+  assert.equal(steps[0].kind, "downloading");
+  assert.ok(steps.some((s) => s.kind === "downloading" && s.downloaded === s.total));
+  assert.equal(steps.at(-1).kind, "installing");
+  assert.equal((await mock("tray")).newer, null);
+});
+
+test("the default tray scenario is a CLI on its own: it does not update the app", async () => {
+  const view = await mock("tray");
+  assert.equal(view.app_update, false);
+});
