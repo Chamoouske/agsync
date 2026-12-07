@@ -110,3 +110,29 @@ test("the app's update says how much was downloaded, then that it reopens", () =
   assert.equal(updateProgress({ kind: "downloading", downloaded: 3_000_000, total: null }), "Baixando o app novo: 3,0 MB");
   assert.equal(updateProgress({ kind: "installing" }), "Instalando: o app fecha e reabre na versão nova");
 });
+
+test("the CLI on its own runs update_cli and shows agsync update", () => {
+  const dialog = updateDialog(view({ installer: false, app_update: false }));
+  assert.equal(dialog.invoke, "update_cli");
+  assert.equal(dialog.command, "agsync update");
+});
+
+test("only the app's own update runs update_app", () => {
+  for (const over of [{ installer: true }, { installer: false }, { scoop: true }]) {
+    assert.notEqual(updateDialog(view({ ...over, app_update: false }))?.invoke, "update_app");
+  }
+  assert.equal(updateDialog(view({ app_update: true, newer: null })), null);
+});
+
+test("the deb dialog runs nothing and has no command to invoke", () => {
+  const dialog = updateDialog(view({ installer: true, app_update: false }));
+  assert.equal(dialog.run, false);
+  assert.equal(dialog.invoke, undefined);
+});
+
+test("updateProgress shows 0% at the start, 100% at the end and floors the percentage", () => {
+  assert.equal(updateProgress({ kind: "downloading", downloaded: 0, total: 8_400_000 }), "Baixando o app novo: 0,0 de 8,4 MB (0%)");
+  assert.equal(updateProgress({ kind: "downloading", downloaded: 8_400_000, total: 8_400_000 }), "Baixando o app novo: 8,4 de 8,4 MB (100%)");
+  assert.equal(updateProgress({ kind: "downloading", downloaded: 2_999_999, total: 3_000_000 }), "Baixando o app novo: 3,0 de 3,0 MB (99%)");
+  assert.equal(updateProgress({ kind: "downloading", downloaded: 1_000_000, total: 0 }), "Baixando o app novo: 1,0 MB");
+});

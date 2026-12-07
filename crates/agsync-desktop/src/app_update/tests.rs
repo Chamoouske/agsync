@@ -127,3 +127,92 @@ fn a_latest_json_with_no_newer_version_says_so() {
     assert!(error.contains("mais nova"), "{error}");
     assert!(steps.is_empty());
 }
+
+#[test]
+fn a_missing_app_file_fails_the_download_and_says_nothing_was_replaced() {
+    let files = serve(vec![]);
+    let base = serve(vec![("/latest.json", latest(&files, "999.0.0"))]);
+    let (got, _) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("a missing app file must fail"));
+    assert!(error.contains("download"), "{error}");
+    assert!(error.contains("Nada foi trocado"), "{error}");
+}
+
+#[test]
+fn a_latest_json_that_is_not_json_is_refused_without_downloading() {
+    let base = serve(vec![("/latest.json", b"<html>nope</html>".to_vec())]);
+    let (got, steps) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("garbage must fail"));
+    assert!(error.contains("latest.json"), "{error}");
+    assert!(error.contains("Nada foi trocado"), "{error}");
+    assert!(steps.is_empty());
+}
+
+#[test]
+fn a_latest_json_without_this_platform_is_refused() {
+    let body = serde_json::json!({ "version": "999.0.0", "platforms": {} })
+        .to_string()
+        .into_bytes();
+    let base = serve(vec![("/latest.json", body)]);
+    let (got, steps) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("no platform must fail"));
+    assert!(error.contains("Nada foi trocado"), "{error}");
+    assert!(steps.is_empty());
+}
+
+#[test]
+fn a_signature_that_is_not_a_signature_is_refused() {
+    let files = serve(vec![("/app", PAYLOAD.to_vec())]);
+    let entry = serde_json::json!({ "signature": "bm90IGEgc2lnbmF0dXJl", "url": format!("{files}/app") });
+    let body = serde_json::json!({
+        "version": "999.0.0",
+        "platforms": {
+            "windows-x86_64": entry,
+            "linux-x86_64": entry,
+            "darwin-x86_64": entry,
+            "darwin-aarch64": entry,
+        }
+    })
+    .to_string()
+    .into_bytes();
+    let base = serve(vec![("/latest.json", body)]);
+    let (got, _) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("a bogus signature must fail"));
+    assert!(error.contains("Nada foi trocado"), "{error}");
+}
+
+#[test]
+fn a_version_older_than_this_app_is_not_offered() {
+    let files = serve(vec![("/app", PAYLOAD.to_vec())]);
+    let base = serve(vec![("/latest.json", latest(&files, "0.0.9"))]);
+    let (got, steps) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("an older version must fail"));
+    assert!(error.contains("mais nova"), "{error}");
+    assert!(steps.is_empty());
+}
+
+#[test]
+fn a_refused_app_reports_no_installing_step() {
+    let files = serve(vec![("/app", b"o app trocado no caminho".to_vec())]);
+    let base = serve(vec![("/latest.json", latest(&files, "999.0.0"))]);
+    let (got, steps) = fetch(&format!("{base}/latest.json"));
+    assert!(got.is_err());
+    assert!(!steps.contains(&UpdateStep::Installing));
+}
+
+#[test]
+fn the_steps_serialize_as_the_window_reads_them() {
+    let downloading = serde_json::to_value(UpdateStep::Downloading {
+        downloaded: 10,
+        total: None,
+    })
+    .unwrap();
+    assert_eq!(
+        downloading,
+        serde_json::json!({ "kind": "downloading", "downloaded": 10, "total": null })
+    );
+    assert_eq!(
+        serde_json::to_value(UpdateStep::Installing).unwrap(),
+        serde_json::json!({ "kind": "installing" })
+    );
+}

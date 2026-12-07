@@ -38,3 +38,8 @@ test("update_app reports the download and the install, then the tray has no newe
   assert.equal(steps.at(-1).kind, "installing");
   assert.equal((await mock("tray")).newer, null);
 });
+
+test("the default tray scenario is a CLI on its own: it does not update the app", async () => {
+  const view = await mock("tray");
+  assert.equal(view.app_update, false);
+});

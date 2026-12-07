@@ -521,3 +521,33 @@ fn news_from_a_commit_never_recorded_has_no_empty_parentheses() {
     .unwrap();
     assert_eq!(load(&dirs, &cli(false)).title, "Pendências para revisar");
 }
+
+#[test]
+fn the_app_update_decision_covers_every_combination() {
+    for windows in [false, true] {
+        for installer in [false, true] {
+            for appimage in [false, true] {
+                let want = (windows && installer) || appimage;
+                assert_eq!(
+                    updates_itself(windows, installer, appimage),
+                    want,
+                    "windows={windows} installer={installer} appimage={appimage}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_deb_install_never_updates_itself_and_keeps_the_installer_flag() {
+    assert!(!updates_itself(false, true, false));
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    let deb = Cli {
+        installer: true,
+        app_update: updates_itself(false, true, false),
+        ..cli(false)
+    };
+    let view = load(&dirs, &deb);
+    assert!(view.installer);
+    assert!(!view.app_update);
+}
