@@ -37,7 +37,7 @@ jobs:
             echo "stage has no changes for master"
             exit 0
           fi
-          if git log --no-merges --format=%s origin/master..origin/stage | scripts/only-deps.sh; then
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && git log --no-merges --format=%s origin/master..origin/stage | scripts/only-deps.sh; then
             echo "stage only has dependency updates for master; skipping the promotion"
             echo "Skipped: stage only has \`chore(deps)\`/\`ci(deps)\` commits for master. They go out with the next promotion that has another change." >> "$GITHUB_STEP_SUMMARY"
             exit 0
