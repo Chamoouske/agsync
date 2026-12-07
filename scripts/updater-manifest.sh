@@ -41,8 +41,6 @@ jq -n \
     platforms: {
       "windows-x86_64-nsis": entry($nsis; $nsis_sig),
       "windows-x86_64-msi": entry($msi; $msi_sig),
-      "windows-x86_64": entry($nsis; $nsis_sig),
-      "linux-x86_64-appimage": entry($appimage; $appimage_sig),
-      "linux-x86_64": entry($appimage; $appimage_sig)
+      "linux-x86_64-appimage": entry($appimage; $appimage_sig)
     }
   }'

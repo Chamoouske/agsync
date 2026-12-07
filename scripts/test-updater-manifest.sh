@@ -43,8 +43,7 @@ expect "MSI points to the msi of the release" '.platforms["windows-x86_64-msi"].
 expect "MSI signature without the trailing newline" '.platforms["windows-x86_64-msi"].signature' c2lnLW1zaQ==
 expect "AppImage points to the AppImage of the release" '.platforms["linux-x86_64-appimage"].url' "$base/agsync-desktop-x86_64.AppImage"
 expect "AppImage carries its signature" '.platforms["linux-x86_64-appimage"].signature' c2lnLWFwcGltYWdl
-expect "plain windows falls back to NSIS" '.platforms["windows-x86_64"].url' "$base/agsync-desktop-x86_64-setup.exe"
-expect "plain linux falls back to the AppImage" '.platforms["linux-x86_64"].url' "$base/agsync-desktop-x86_64.AppImage"
+expect "only the typed platforms, so a deb finds no update" '.platforms | keys | join(",")' "linux-x86_64-appimage,windows-x86_64-msi,windows-x86_64-nsis"
 expect "no deb platform" '.platforms | keys | map(select(test("deb"))) | length' 0
 date=$(field .pub_date)
 [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] && rfc=0 || rfc=1
@@ -67,7 +66,6 @@ check "refuses an empty signature" "$failed" "exit $code [$out]"
 out=$("$script" v1.2.3 "$base" "$dist" 2> /dev/null) && code=0 || code=$?
 [ "$code" != 0 ] && failed=0 || failed=1
 check "refuses a version with the v" "$failed" "exit $code"
-
 
 printf 'c2lnLW1zaQ==' > "$dist/agsync-desktop-x86_64.msi.sig"
 
@@ -94,7 +92,5 @@ out=$("$script" 1.2.3 "$base" "$dist" 2> /dev/null) && code=0 || code=$?
 [ "$code" != 0 ] && [ -z "$out" ] && failed=0 || failed=1
 check "refuses an empty NSIS signature" "$failed" "exit $code [$out]"
 printf 'c2lnLW5zaXM=' > "$dist/agsync-desktop-x86_64-setup.exe.sig"
-
-
 
 exit "$failures"

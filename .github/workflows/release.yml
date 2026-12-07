@@ -162,9 +162,7 @@ jobs:
       - name: Build the installers
         env:
           PATCHELF: ${{ github.workspace }}/scripts/patchelf-keep-sidecar.sh
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} -- --locked
 
       - name: Check that the sidecar in the build is the CLI artifact
         working-directory: .
@@ -185,14 +183,27 @@ jobs:
           bundle=target/release/bundle
           if [ "$RUNNER_OS" = Windows ]; then
             cp "$bundle"/nsis/*-setup.exe dist/agsync-desktop-x86_64-setup.exe
-            cp "$bundle"/nsis/*-setup.exe.sig dist/agsync-desktop-x86_64-setup.exe.sig
             cp "$bundle"/msi/*.msi dist/agsync-desktop-x86_64.msi
-            cp "$bundle"/msi/*.msi.sig dist/agsync-desktop-x86_64.msi.sig
           else
             cp "$bundle"/appimage/*.AppImage dist/agsync-desktop-x86_64.AppImage
-            cp "$bundle"/appimage/*.AppImage.sig dist/agsync-desktop-x86_64.AppImage.sig
             cp "$bundle"/deb/*.deb dist/agsync-desktop-amd64.deb
           fi
+
+      - name: Sign the installers the app updates itself from
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            signed="dist/agsync-desktop-x86_64-setup.exe dist/agsync-desktop-x86_64.msi"
+          else
+            signed="dist/agsync-desktop-x86_64.AppImage"
+          fi
+          for file in $signed; do
+            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "$VERSION" "$file"
+            test -s "$file.sig"
+          done
 
       - name: Upload the installers for the publish job
         uses: actions/upload-artifact@v7.0.2
@@ -239,6 +250,15 @@ jobs:
         run: |
           scripts/updater-manifest.sh "$VERSION" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" dist > "$RUNNER_TEMP/latest.json"
           mv "$RUNNER_TEMP/latest.json" dist/latest.json
+
+      - name: Keep the previous latest.json when the desktop build failed
+        if: ${{ needs.desktop.result != 'success' }}
+        run: |
+          if gh release download --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir dist; then
+            echo "::warning::desktop build failed: this release carries the previous latest.json"
+          else
+            echo "::warning::desktop build failed and no previous latest.json: the app finds no update"
+          fi
 
       - name: Tag the commit and publish the GitHub release as latest
         uses: softprops/action-gh-release@v3.0.5
