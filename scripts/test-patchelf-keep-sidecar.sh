@@ -45,6 +45,57 @@ check "reading the sidecar rpath goes to patchelf" 0 "$(printf '%s\n' --print-rp
 FAKE_EXIT=3 check "a patchelf failure is the wrapper failure" 3 "$(printf '%s\n' --set-rpath x "$work/AppDir/usr/lib/libfoo.so.1")" \
   --set-rpath x "$work/AppDir/usr/lib/libfoo.so.1"
 
+mkdir -p "$work/with space/AppDir/usr/bin"
+check "the sidecar under a path with spaces keeps its bytes" 0 "" \
+  --set-rpath '$ORIGIN/../lib' "$work/with space/AppDir/usr/bin/agsync"
+check "the app under a path with spaces still gets its rpath" 0 "$(printf '%s\n' --set-rpath '$ORIGIN/../lib' "$work/with space/AppDir/usr/bin/agsync-desktop")" \
+  --set-rpath '$ORIGIN/../lib' "$work/with space/AppDir/usr/bin/agsync-desktop"
+check "a longer command line on the sidecar keeps its bytes" 0 "" \
+  --force-rpath --set-rpath x "$work/AppDir/usr/bin/agsync"
+check "a relative usr/bin/agsync keeps its bytes" 0 "" \
+  --set-rpath x usr/bin/agsync
+check "a sidecar rpath with no path goes to patchelf" 0 "$(printf '%s\n' --set-rpath x)" \
+  --set-rpath x
+check "a file inside an agsync directory in usr/bin still gets its rpath" 0 "$(printf '%s\n' --set-rpath x "$work/AppDir/usr/bin/agsync/helper")" \
+  --set-rpath x "$work/AppDir/usr/bin/agsync/helper"
+
+if [ "$(uname -s)" = Linux ] && [ -x /bin/bash ]; then
+  unset REAL_PATCHELF
+  mkdir -p "$work/parent" "$work/bare" "$work/pathbin"
+  cp /bin/bash "$work/parent/bash"
+  cp /bin/bash "$work/bare/bash"
+  cp "$work/patchelf" "$work/parent/patchelf"
+  cat > "$work/pathbin/patchelf" << 'PATCHELF'
+#!/usr/bin/env bash
+printf '%s\n' path "$@" > "$CALLS"
+PATCHELF
+  chmod +x "$work/pathbin/patchelf"
+
+  via_parent() {
+    local name=$1 parent=$2 want_exit=$3 want=$4 got="" got_exit=0
+    shift 4
+    rm -f "$CALLS"
+    "$parent" -c '"$0" "$@"; exit $?' "$script" "$@" > /dev/null 2>&1 || got_exit=$?
+    if [ -f "$CALLS" ]; then
+      got=$(cat "$CALLS")
+    fi
+    if [ "$got_exit" = "$want_exit" ] && [ "$got" = "$want" ]; then
+      echo "ok   $name"
+    else
+      echo "FAIL $name: want exit $want_exit [$want] got exit $got_exit [$got]"
+      failures=$((failures + 1))
+    fi
+  }
+
+  via_parent "without REAL_PATCHELF the patchelf next to the parent is used" "$work/parent/bash" 0 \
+    "$(printf '%s\n' --set-rpath x "$work/AppDir/usr/lib/libfoo.so.1")" \
+    --set-rpath x "$work/AppDir/usr/lib/libfoo.so.1"
+  PATH="$work/pathbin:$PATH" via_parent "without REAL_PATCHELF or a sibling patchelf it fails instead of using another patchelf" "$work/bare/bash" 1 "" \
+    --set-rpath x "$work/AppDir/usr/lib/libfoo.so.1"
+  via_parent "without REAL_PATCHELF the sidecar still keeps its bytes" "$work/parent/bash" 0 "" \
+    --set-rpath '$ORIGIN/../lib' "$work/AppDir/usr/bin/agsync"
+fi
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)"
   exit 1
