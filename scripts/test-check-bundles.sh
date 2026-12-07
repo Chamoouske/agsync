@@ -70,5 +70,28 @@ rm "$work/no-image/appimage/"*.AppImage
 expect "missing AppImage" fail "$work/cli" "$work/sidecar" "$work/no-image" "$work/out7"
 
 expect "wrong argument count" 2 "$work/cli" "$work/sidecar" "$work/good"
+expect "too many arguments" 2 "$work/cli" "$work/sidecar" "$work/good" "$work/out8" "$work/extra"
+expect "no arguments" 2
+
+mkdir -p "$work/out9"
+expect "output folder that already exists and is empty" 0 "$work/cli" "$work/sidecar" "$work/good" "$work/out9"
+expect "same output folder reused by a second run" 0 "$work/cli" "$work/sidecar" "$work/good" "$work/out9"
+
+mkdir -p "$work/out10/deb/usr/bin"
+printf stale > "$work/out10/deb/usr/bin/leftover"
+expect "output folder with leftovers from an earlier run" 0 "$work/cli" "$work/sidecar" "$work/good" "$work/out10"
+
+expect "missing CLI artifact" fail "$work/missing" "$work/sidecar" "$work/good" "$work/out11"
+expect "missing app sidecar" fail "$work/cli" "$work/missing" "$work/good" "$work/out12"
+
+make_bundles "$work/no-deb" "$work/cli" "$work/cli" "echo run agsync uninstall"
+rm "$work/no-deb/deb/"*.deb
+expect "missing deb" fail "$work/cli" "$work/sidecar" "$work/no-deb" "$work/out13"
+
+expect "bundle folder that does not exist" fail "$work/cli" "$work/sidecar" "$work/nowhere" "$work/out14"
+
+mkdir -p "$work/relative"
+make_bundles "$work/relative/bundles" "$work/cli" "$work/cli" "echo run agsync uninstall"
+(cd "$work/relative" && "$script" "$work/cli" "$work/sidecar" bundles out) > /dev/null 2>&1 && echo "ok   relative bundle and output folders" || { echo "FAIL relative bundle and output folders"; failures=$((failures + 1)); }
 
 exit "$failures"
