@@ -67,6 +67,25 @@ mod tests {
         assert!(xml.contains("<text>1 &lt; 2 &amp; `apply`</text>"), "{xml}");
     }
 
+    #[test]
+    fn xml_escapes_title_and_quotes_and_is_well_formed() {
+        let xml = toast_xml("<a & \"b\">", "x > y");
+        assert!(
+            xml.contains("<text>&lt;a &amp; &quot;b&quot;&gt;</text>"),
+            "{xml}"
+        );
+        assert!(xml.contains("<text>x &gt; y</text>"), "{xml}");
+        assert!(
+            xml.starts_with("<toast>") && xml.ends_with("</toast>"),
+            "{xml}"
+        );
+    }
+
+    #[test]
+    fn hstring_tag_roundtrips_through_to_string_lossy() {
+        assert_eq!(HSTRING::from(TAG).to_string_lossy(), TAG);
+    }
+
     /// Shows a real toast. Run by hand: `cargo test real_toast -- --ignored --nocapture`.
     #[test]
     #[ignore]
