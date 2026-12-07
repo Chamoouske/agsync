@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 anyhow = "1.0.104"
-getrandom = "0.3.4"
+getrandom = "0.4.3"
 jsonc-parser = { version = "0.34.0", default-features = false, features = ["cst", "serde_json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
@@ -18,5 +18,5 @@ toml_edit = "0.25.19"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56.0"
-windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }
+windows = { version = "0.101.0", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }

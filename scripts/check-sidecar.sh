@@ -13,7 +13,7 @@ if [ ! -f "$cli" ]; then
   echo "::error::CLI artifact $cli not found"
   exit 1
 fi
-want=$(sha256sum "$cli" | cut -d ' ' -f 1)
+want=$(sha256sum < "$cli" | cut -d ' ' -f 1)
 echo "$want  $cli"
 
 status=0
@@ -23,7 +23,7 @@ for sidecar in "$@"; do
     status=1
     continue
   fi
-  got=$(sha256sum "$sidecar" | cut -d ' ' -f 1)
+  got=$(sha256sum < "$sidecar" | cut -d ' ' -f 1)
   echo "$got  $sidecar"
   if [ "$got" != "$want" ]; then
     echo "::error::sidecar $sidecar is not the CLI artifact $cli"
