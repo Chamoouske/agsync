@@ -637,7 +637,7 @@ async function updateCli() {
     throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
   }
   if (trayScenario === "instalador") {
-    throw new Error("a CLI agsync veio com o app: baixe e rode o instalador novo do app");
+    throw new Error("a CLI agsync veio com o app: atualize pelo app (no deb, pelo pacote novo da página de releases)");
   }
   if (trayScenario === "falha-update") {
     throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");

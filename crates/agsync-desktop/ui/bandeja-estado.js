@@ -51,7 +51,7 @@ export function updateDialog(view) {
       run: true,
       invoke: "update_app",
       command: null,
-      text: "Baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova. A CLI vem junto, na mesma versão.",
+      text: "Baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova. A CLI vem junto, na mesma versão. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo.",
     };
   }
   if (view.installer) {
@@ -92,6 +92,6 @@ export function updateProgress(step) {
   if (!step.total) {
     return `Baixando o app novo: ${megabytes(step.downloaded)} MB`;
   }
-  const percent = Math.floor((step.downloaded / step.total) * 100);
+  const percent = Math.min(100, Math.floor((step.downloaded / step.total) * 100));
   return `Baixando o app novo: ${megabytes(step.downloaded)} de ${megabytes(step.total)} MB (${percent}%)`;
 }

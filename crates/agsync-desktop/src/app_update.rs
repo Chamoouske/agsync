@@ -2,7 +2,7 @@
 //! key whose public half is in `tauri.conf.json`, with the CLI inside it.
 
 use serde::Serialize;
-use tauri_plugin_updater::{Update, Updater};
+use tauri_plugin_updater::{Error, Update, Updater};
 
 /// A step of the app's update, sent to the window as it happens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,11 +40,14 @@ pub async fn download(
         downloaded += chunk as u64;
         on_step(UpdateStep::Downloading { downloaded, total });
     };
-    let bytes = update.download(on_chunk, || {}).await.map_err(|e| match e {
-        tauri_plugin_updater::Error::Minisign(_) | tauri_plugin_updater::Error::Base64(_) | tauri_plugin_updater::Error::SignatureUtf8(_) => {
-            anyhow::anyhow!("o app baixado não confere com a assinatura da chave do app ({e}). Nada foi trocado")
+    let bytes = update.download(on_chunk, || {}).await.map_err(|e| {
+        if signature_refused(&e) {
+            anyhow::anyhow!(
+                "o app baixado não confere com a assinatura da chave do app ({e}). Nada foi trocado"
+            )
+        } else {
+            anyhow::anyhow!("o download do app novo falhou ({e}). Nada foi trocado")
         }
-        _ => anyhow::anyhow!("o download do app novo falhou ({e}). Nada foi trocado"),
     })?;
     let version = update.version.clone();
     Ok(Downloaded {
@@ -52,6 +55,19 @@ pub async fn download(
         version,
         bytes,
     })
+}
+
+/// The updater refused the app for its signature: not this key's, unreadable, or signed for
+/// another version than `latest.json` announces.
+fn signature_refused(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Minisign(_)
+            | Error::Base64(_)
+            | Error::SignatureUtf8(_)
+            | Error::SignedVersionMismatch { .. }
+            | Error::MissingSignedVersion
+    )
 }
 
 #[cfg(test)]

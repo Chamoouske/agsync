@@ -441,17 +441,12 @@ fn the_app_update_flag_is_passed_through() {
 
 #[test]
 fn the_app_updates_itself_on_the_windows_installers_and_the_appimage_only() {
-    assert!(
-        updates_itself(true, true, false),
-        "NSIS or MSI with the CLI"
-    );
-    assert!(updates_itself(false, false, true), "AppImage");
-    assert!(!updates_itself(false, true, false), "deb");
-    assert!(
-        !updates_itself(true, false, false),
-        "Windows without the app's CLI"
-    );
-    assert!(!updates_itself(false, false, false), "Linux built by hand");
+    assert!(updates_itself(Some(BundleType::Nsis)));
+    assert!(updates_itself(Some(BundleType::Msi)));
+    assert!(updates_itself(Some(BundleType::AppImage)));
+    assert!(!updates_itself(Some(BundleType::Deb)));
+    assert!(!updates_itself(Some(BundleType::Rpm)));
+    assert!(!updates_itself(None), "built by hand, outside an installer");
 }
 
 #[test]
@@ -523,28 +518,11 @@ fn news_from_a_commit_never_recorded_has_no_empty_parentheses() {
 }
 
 #[test]
-fn the_app_update_decision_covers_every_combination() {
-    for windows in [false, true] {
-        for installer in [false, true] {
-            for appimage in [false, true] {
-                let want = (windows && installer) || appimage;
-                assert_eq!(
-                    updates_itself(windows, installer, appimage),
-                    want,
-                    "windows={windows} installer={installer} appimage={appimage}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn a_deb_install_never_updates_itself_and_keeps_the_installer_flag() {
-    assert!(!updates_itself(false, true, false));
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     let deb = Cli {
         installer: true,
-        app_update: updates_itself(false, true, false),
+        app_update: updates_itself(Some(BundleType::Deb)),
         ..cli(false)
     };
     let view = load(&dirs, &deb);

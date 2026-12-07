@@ -49,7 +49,7 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     }
     if installed_with_app(&exe) {
         println!(
-            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja) ou pelo instalador novo do app, para a CLI e o app ficarem na mesma versao"
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release), para a CLI e o app ficarem na mesma versao"
         );
         return Ok(true);
     }

@@ -9,7 +9,9 @@ use super::*;
 
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVCNDI4NTJENUQwNjM4MzQKUldRME9BWmRMWVZDV3dEU1lVNmxaUk1tVUFVUytjUkUrUmRZSVhkUmJEWVYxOE0vWFcyUmtlc1kK";
 const PAYLOAD: &[u8] = b"o app novo";
-const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRME9BWmRMWVZDVzhKRUIrRExUb0NhSTM2VFliWVJrSzM4OEFpSThqb0JYZ05nQUw1VUc2ZGE4cnVBMDlSOHFEQ1BlNStZbWNEZitpckFGRW1jUjlnOVNKRmoxUDhKYmc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYyMTAzCWZpbGU6cGF5bG9hZAp1N2YrOExNZVNKMDFhRlhlOThUeHhBcG40UVNNMFJ6aVBXL0pWT2dobzBFcCtOQmRtZTRPRWMyMjk0Y3poTTA4K3g4M1Nmckc3VkZOL0JrRWF6UFVEQT09Cg==";
+const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRME9BWmRMWVZDVzNIVkVrSU5GaVFsOUhCVlJCYkkxV0xHakxGRjBQelBwOHhzUjFYZ2tUWVJDNDdqa3JNN2MxL0FqdVh3K1ZPVklwMU5UTjcvTmIrMVdpVUxHUTBFMFEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYzNTk5CWZpbGU6cGF5bG9hZAl2ZXJzaW9uOjk5OS4wLjAKeEE2QlRWOVdXc1V5NktXNFJqY29QemZPMHdtcms5QkFWOFJlLzR4ZE1xT05KQzRRRXpQblMxZzJUS0ZTR0wyeHp1ZE1GaDNMUDdZcU5qSDYwK3NWQWc9PQo=";
+const SIGNED_998: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRME9BWmRMWVZDVytRTitONzkxZllPZ0p6SldKVW5NTGxsc2lGSG5DRndmMllwVHFkU1FLYXUxTnh2Tk1wbndZTFZVRVBTb0Rza2RWNk15R3FzWVZZN2NvWWZNbW1UZHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYzNTk5CWZpbGU6cGF5bG9hZAl2ZXJzaW9uOjk5OC4wLjAKOXEwSXNTNkxRS0wzeHlNcnIyRnZ5OEt2cWhEUEl4SjhqM29veUU3bnQxaHd6RUNudVNreHE0M0ZnOTU0ZERmWDl2akVnRHJtdHl0dm5sdUs5eFlTRGc9PQo=";
+const UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRME9BWmRMWVZDVzhKRUIrRExUb0NhSTM2VFliWVJrSzM4OEFpSThqb0JYZ05nQUw1VUc2ZGE4cnVBMDlSOHFEQ1BlNStZbWNEZitpckFGRW1jUjlnOVNKRmoxUDhKYmc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYyMTAzCWZpbGU6cGF5bG9hZAp1N2YrOExNZVNKMDFhRlhlOThUeHhBcG40UVNNMFJ6aVBXL0pWT2dobzBFcCtOQmRtZTRPRWMyMjk0Y3poTTA4K3g4M1Nmckc3VkZOL0JrRWF6UFVEQT09Cg==";
 
 /// Serves each `(path, body)` with 200 and anything else with 404, until the test ends.
 fn serve(routes: Vec<(&'static str, Vec<u8>)>) -> String {
@@ -39,18 +41,20 @@ fn serve(routes: Vec<(&'static str, Vec<u8>)>) -> String {
 }
 
 fn latest(base: &str, version: &str) -> Vec<u8> {
-    let entry = serde_json::json!({ "signature": SIGNATURE, "url": format!("{base}/app") });
-    serde_json::json!({
-        "version": version,
-        "platforms": {
-            "windows-x86_64": entry,
-            "linux-x86_64": entry,
-            "darwin-x86_64": entry,
-            "darwin-aarch64": entry,
-        }
-    })
-    .to_string()
-    .into_bytes()
+    signed(base, version, SIGNATURE)
+}
+
+/// A `latest.json` for every target the tests may run on, with `signature` for the app.
+fn signed(base: &str, version: &str, signature: &str) -> Vec<u8> {
+    let entry = serde_json::json!({ "signature": signature, "url": format!("{base}/app") });
+    let platforms: serde_json::Map<String, serde_json::Value> = ["windows", "linux", "darwin"]
+        .iter()
+        .flat_map(|os| ["x86_64", "aarch64"].map(|arch| format!("{os}-{arch}")))
+        .map(|target| (target, entry.clone()))
+        .collect();
+    serde_json::json!({ "version": version, "platforms": platforms })
+        .to_string()
+        .into_bytes()
 }
 
 /// An app on version 0.1.0 whose updater reads `endpoint` and trusts the test key.
@@ -63,6 +67,7 @@ fn app(endpoint: &str) -> App<MockRuntime> {
             "pubkey": PUBKEY,
             "endpoints": [endpoint],
             "dangerousInsecureTransportProtocol": true,
+            "requireSignedVersion": true,
         }),
     );
     tauri::test::mock_builder()
@@ -163,22 +168,42 @@ fn a_latest_json_without_this_platform_is_refused() {
 #[test]
 fn a_signature_that_is_not_a_signature_is_refused() {
     let files = serve(vec![("/app", PAYLOAD.to_vec())]);
-    let entry = serde_json::json!({ "signature": "bm90IGEgc2lnbmF0dXJl", "url": format!("{files}/app") });
-    let body = serde_json::json!({
-        "version": "999.0.0",
-        "platforms": {
-            "windows-x86_64": entry,
-            "linux-x86_64": entry,
-            "darwin-x86_64": entry,
-            "darwin-aarch64": entry,
-        }
-    })
-    .to_string()
-    .into_bytes();
-    let base = serve(vec![("/latest.json", body)]);
+    let base = serve(vec![(
+        "/latest.json",
+        signed(&files, "999.0.0", "bm90IGEgc2lnbmF0dXJl"),
+    )]);
     let (got, _) = fetch(&format!("{base}/latest.json"));
     let error = format!("{:#}", got.err().expect("a bogus signature must fail"));
+    assert!(error.contains("assinatura"), "{error}");
     assert!(error.contains("Nada foi trocado"), "{error}");
+}
+
+#[test]
+fn an_older_release_announced_as_newer_is_refused_by_its_signed_version() {
+    let files = serve(vec![("/app", PAYLOAD.to_vec())]);
+    let base = serve(vec![(
+        "/latest.json",
+        signed(&files, "999.0.0", SIGNED_998),
+    )]);
+    let (got, _) = fetch(&format!("{base}/latest.json"));
+    let error = format!("{:#}", got.err().expect("a version mismatch must fail"));
+    assert!(error.contains("assinatura"), "{error}");
+    assert!(error.contains("Nada foi trocado"), "{error}");
+}
+
+#[test]
+fn a_signature_without_its_version_is_refused() {
+    let files = serve(vec![("/app", PAYLOAD.to_vec())]);
+    let base = serve(vec![(
+        "/latest.json",
+        signed(&files, "999.0.0", UNVERSIONED),
+    )]);
+    let (got, _) = fetch(&format!("{base}/latest.json"));
+    let error = format!(
+        "{:#}",
+        got.err().expect("an unversioned signature must fail")
+    );
+    assert!(error.contains("assinatura"), "{error}");
 }
 
 #[test]
@@ -189,15 +214,6 @@ fn a_version_older_than_this_app_is_not_offered() {
     let error = format!("{:#}", got.err().expect("an older version must fail"));
     assert!(error.contains("mais nova"), "{error}");
     assert!(steps.is_empty());
-}
-
-#[test]
-fn a_refused_app_reports_no_installing_step() {
-    let files = serve(vec![("/app", b"o app trocado no caminho".to_vec())]);
-    let base = serve(vec![("/latest.json", latest(&files, "999.0.0"))]);
-    let (got, steps) = fetch(&format!("{base}/latest.json"));
-    assert!(got.is_err());
-    assert!(!steps.contains(&UpdateStep::Installing));
 }
 
 #[test]

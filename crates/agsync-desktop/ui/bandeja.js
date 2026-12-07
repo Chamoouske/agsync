@@ -223,7 +223,7 @@ async function runUpdate(command, result, go, close) {
   } catch (error) {
     const logNote = el("p", { className: "muted", attrs: { role: "status" } });
     const next = app
-      ? el("p", { className: "muted" }, "Nada foi trocado. Próximo passo: tente de novo mais tarde ou baixe o instalador novo na página de releases.")
+      ? el("p", { className: "muted" }, "Nada foi trocado. Próximo passo: tente de novo mais tarde ou baixe a versão nova (instalador ou AppImage) em https://github.com/Chamoouske/agsync/releases.")
       : el("p", { className: "muted" }, "Próximo passo: tente de novo mais tarde ou rode ", el("code", {}, "agsync update"), " no terminal.");
     result.replaceChildren(banner("bad", "A atualização não terminou", message(error), logButton(logNote)), logNote, next);
     go.disabled = false;

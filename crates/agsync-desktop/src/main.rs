@@ -225,12 +225,11 @@ fn ask_cli() -> tray::Cli {
         .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
     let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
-    let in_appimage = std::env::var_os("APPIMAGE").is_some();
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
         installer,
-        app_update: tray::updates_itself(cfg!(windows), installer, in_appimage),
+        app_update: tray::updates_itself(tauri::utils::platform::bundle_type()),
     }
 }
 
@@ -484,7 +483,7 @@ async fn tray() -> Result<tray::TrayView, String> {
 #[tauri::command]
 async fn update_cli(app: AppHandle) -> Result<String, String> {
     if UPDATING.swap(true, Ordering::SeqCst) {
-        return Err("o agsync update já está rodando; espere ele terminar".to_string());
+        return Err("uma atualização já está rodando; espere ela terminar".to_string());
     }
     applog::info("atualizar agsync: iniciado pelo usuário");
     let done = tauri::async_runtime::spawn_blocking(run_update).await;
@@ -559,7 +558,7 @@ fn run_update() -> anyhow::Result<String> {
     }
     if agsync_core::self_update::installed_with_app(&exe) {
         anyhow::bail!(
-            "a CLI agsync veio com o app: baixe e rode o instalador novo do app, que atualiza os dois juntos"
+            "a CLI agsync veio com o app: atualize pelo app, que atualiza os dois juntos (no deb, pelo pacote novo da página de releases)"
         );
     }
     let mut command = agsync_core::process::command(&exe);

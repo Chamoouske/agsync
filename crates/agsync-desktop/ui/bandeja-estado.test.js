@@ -136,3 +136,11 @@ test("updateProgress shows 0% at the start, 100% at the end and floors the perce
   assert.equal(updateProgress({ kind: "downloading", downloaded: 2_999_999, total: 3_000_000 }), "Baixando o app novo: 3,0 de 3,0 MB (99%)");
   assert.equal(updateProgress({ kind: "downloading", downloaded: 1_000_000, total: 0 }), "Baixando o app novo: 1,0 MB");
 });
+
+test("the download never reads over 100% when the server miscounts", () => {
+  assert.equal(updateProgress({ kind: "downloading", downloaded: 9_000_000, total: 8_400_000 }), "Baixando o app novo: 9,0 de 8,4 MB (100%)");
+});
+
+test("the app's update warns that the MSI asks for administrator rights", () => {
+  assert.match(updateDialog(view({ installer: true, app_update: true })).text, /MSI.*administrador/);
+});

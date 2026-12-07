@@ -7,6 +7,7 @@ use agsync_core::paths::Dirs;
 use agsync_core::pending::{Found, Pending};
 use agsync_core::update::{self, Version};
 use serde::Serialize;
+use tauri::utils::config::BundleType;
 
 /// The four icons of the tray.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -109,12 +110,15 @@ pub struct Cli {
     pub app_update: bool,
 }
 
-/// Whether the app can update itself, and the CLI with it: the Windows installers (NSIS and
-/// MSI) that shipped the CLI next to the app, and the AppImage. The deb is left out, as the
-/// updater does not install a deb: its update is the new package, by the user.
-pub fn updates_itself(windows: bool, installer: bool, in_appimage: bool) -> bool {
-    let windows_installer = windows && installer;
-    windows_installer || in_appimage
+/// Whether the app can update itself, and the CLI with it, by the bundle that installed it (the
+/// one the updater itself goes by): the Windows installers (NSIS and MSI) and the AppImage. The
+/// deb is left out, as the release has no update for it: its update is the new package, by the
+/// user. An app built by hand has no bundle.
+pub fn updates_itself(bundle: Option<BundleType>) -> bool {
+    matches!(
+        bundle,
+        Some(BundleType::Nsis | BundleType::Msi | BundleType::AppImage)
+    )
 }
 
 /// The state of this machine for the tray.
