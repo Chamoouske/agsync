@@ -162,7 +162,9 @@ jobs:
       - name: Build the installers
         env:
           PATCHELF: ${{ github.workspace }}/scripts/patchelf-keep-sidecar.sh
-        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} -- --locked
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
 
       - name: Check that the sidecar in the build is the CLI artifact
         working-directory: .
@@ -183,9 +185,12 @@ jobs:
           bundle=target/release/bundle
           if [ "$RUNNER_OS" = Windows ]; then
             cp "$bundle"/nsis/*-setup.exe dist/agsync-desktop-x86_64-setup.exe
+            cp "$bundle"/nsis/*-setup.exe.sig dist/agsync-desktop-x86_64-setup.exe.sig
             cp "$bundle"/msi/*.msi dist/agsync-desktop-x86_64.msi
+            cp "$bundle"/msi/*.msi.sig dist/agsync-desktop-x86_64.msi.sig
           else
             cp "$bundle"/appimage/*.AppImage dist/agsync-desktop-x86_64.AppImage
+            cp "$bundle"/appimage/*.AppImage.sig dist/agsync-desktop-x86_64.AppImage.sig
             cp "$bundle"/deb/*.deb dist/agsync-desktop-amd64.deb
           fi
 
@@ -229,6 +234,12 @@ jobs:
         working-directory: dist
         run: sha256sum agsync-* > SHA256SUMS
 
+      - name: Write latest.json for the desktop updater
+        if: ${{ needs.desktop.result == 'success' }}
+        run: |
+          scripts/updater-manifest.sh "$VERSION" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" dist > "$RUNNER_TEMP/latest.json"
+          mv "$RUNNER_TEMP/latest.json" dist/latest.json
+
       - name: Tag the commit and publish the GitHub release as latest
         uses: softprops/action-gh-release@v3.0.5
         with:
@@ -243,6 +254,10 @@ jobs:
             dist/agsync-desktop-x86_64.msi
             dist/agsync-desktop-x86_64.AppImage
             dist/agsync-desktop-amd64.deb
+            dist/agsync-desktop-x86_64-setup.exe.sig
+            dist/agsync-desktop-x86_64.msi.sig
+            dist/agsync-desktop-x86_64.AppImage.sig
+            dist/latest.json
             dist/SHA256SUMS
           body_path: RELEASE_NOTES.md
 
