@@ -4,6 +4,81 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.20.0] - 2026-12-07
+
+### Adicionado
+
+- Reapply only the MCPs whose secret value changed (PER-95)
+- Secret set lists and reapplies the MCPs that use it (PER-95)
+- Tell whether Scoop installed a given agsync binary (PER-51)
+- Tray icon with four states and its menu, closing the window keeps the app (PER-51)
+- Bandeja screen with the tray state and the agsync update question (PER-51)
+- Judge a recorded release against a given version (PER-51)
+- Ship the release CLI as the app's sidecar in every installer (PER-97)
+- Script that adds or removes the install folder in the user Path (PER-98)
+- Windows installers put agsync on the PATH outside the data folder (PER-98)
+- Leave the CLI installed with the desktop app to the app's installer (PER-99)
+- Warn when more than one agsync is in PATH, naming the active one and how to remove the other (PER-99)
+- The tray points the CLI shipped with the app to the app's new installer instead of running agsync update (PER-99)
+- Browser mode scenarios for the app's installer update and two agsync in PATH (PER-99)
+- Tell where machine.toml and the backups were kept (PER-76)
+- NSIS uninstall runs agsync uninstall and goes on if it fails (PER-76)
+- MSI entry tells to run agsync uninstall before removing (PER-76)
+- Deb prerm warns that each user runs agsync uninstall first (PER-76)
+
+### Corrigido
+
+- Tray review findings: CLI version, one update at a time, single instance, no crash without appindicator (PER-51)
+- Open one update question at a time (PER-51)
+- Mask secrets.env values in what agsync update printed (PER-51)
+- Spawn every child with CREATE_NO_WINDOW on Windows (PER-87)
+- Hide child consoles only when agsync has no console window (PER-87)
+- Ask for TARGET_TRIPLE when place-sidecar.sh finds no rustc (PER-97)
+- Never register the CLI from inside an AppImage mount (PER-97)
+- MSI installs under Program Files even when HKCU has the NSIS folder (PER-98)
+- NSIS also moves folders inside the data folder out of it (PER-98)
+- Uninstall restores a user Path that ended with a separator (PER-98)
+- NSIS upgrade cleans the old folder from the Path and the data folder, and warns when the Path edit fails (PER-98)
+- Count one agsync once however PATH reaches it, and ignore a wrapper next to it (PER-99)
+- Name Scoop and WinGet only on Windows when two agsync are in PATH (PER-99)
+- Judge the installer flag on the CLI next to the app, not on the app (PER-99)
+- Point the installer update to the releases list, which also has releases without installers (PER-99)
+- Installer test lets the scheduled check read a valid state before writing the data marker (PER-100)
+- Installed CLI test removes env vars instead of emptying them, so pwsh 7 uses the real scheduler (PER-100)
+- Two copies with the same label in the same millisecond keep both (PER-76)
+- NSIS uninstall closes the app first and keeps a schedule another agsync owns (PER-76)
+
+### Documentação
+
+- Document the reapply after secret set (PER-95)
+- Document the tray and its update item (PER-51)
+- Tray without a tray host, single instance and the CLI version (PER-51)
+- CLI sidecar, deb commands and the AppImage limitation (PER-97)
+- Windows install folders, PATH and the installer tests (PER-98)
+- The MSI agsync comes before user-level installs on the PATH (PER-98)
+- Update and doctor with the CLI shipped by the desktop app (PER-99)
+- Install, update and remove the app with its CLI (PER-100)
+- What the window probe counts and how it fails on CI (PER-100)
+- Clean uninstall per installer (PER-76)
+
+### CI
+
+- Install libayatana-appindicator for the tray on Linux (PER-51)
+- Scripts to place the CLI sidecar and check its SHA256 (PER-97)
+- Check the CLI inside the NSIS and MSI installers too (PER-97)
+- Drop the checkout token before the desktop job runs third-party code (PER-97)
+- Install and uninstall the Windows installers on the runner (PER-98)
+- Installer test runs only on Actions and covers the HKCU leftover (PER-98)
+- Installer test covers an upgrade over an old install (PER-98)
+- Installer test installs the real CLI as the sidecar (PER-100)
+- Pass -RunCli so the installer test runs the installed CLI checks (PER-100)
+
+### Manutenção
+
+- Configure graphify integrations and ignore graphify-out (#154)
+
+[0.20.0]: https://github.com/Chamoouske/agsync/compare/v0.19.1...v0.20.0
+
 ## [0.19.1] - 2026-12-05
 
 ### Corrigido
