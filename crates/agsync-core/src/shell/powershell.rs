@@ -2,7 +2,7 @@
 //! separate profiles. agsync writes `$PROFILE.CurrentUserAllHosts` of each.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use super::Shell;
 
@@ -36,7 +36,7 @@ impl PowerShell {
     /// Asks the shell itself, so a Documents folder moved to OneDrive is honored.
     fn asked_profile(&self) -> Option<PathBuf> {
         let exe = crate::which::find(self.exe)?;
-        let out = Command::new(exe)
+        let out = crate::process::command(exe)
             .args([
                 "-NoProfile",
                 "-NonInteractive",

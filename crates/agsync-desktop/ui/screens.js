@@ -38,12 +38,13 @@ export function visibleScreens(list, context) {
 }
 
 /**
- * Screen for a location hash, falling back to the first one when unknown.
+ * Screen for a location hash, falling back to the panel when unknown. What follows a `/` is a
+ * step inside the screen (`#bandeja/atualizar`), read by the screen itself.
  * @param {string} hash
  * @param {Screen[]} list
  * @returns {Screen}
  */
 export function screenFor(hash, list) {
-  const id = hash.replace(/^#/, "");
+  const id = hash.replace(/^#/, "").split("/")[0];
   return list.find((s) => s.id === id) ?? list.find((s) => s.id === "painel");
 }

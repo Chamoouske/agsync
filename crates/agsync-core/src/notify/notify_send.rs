@@ -1,6 +1,6 @@
 //! Linux desktop notification through `notify-send`, only inside a graphical session.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -14,7 +14,7 @@ impl Notifier for NotifySend {
             anyhow::bail!("sem sessao grafica (DISPLAY/WAYLAND_DISPLAY ausentes)");
         }
         let exe = crate::which::find("notify-send").context("notify-send nao esta no PATH")?;
-        let status = Command::new(exe)
+        let status = crate::process::command(exe)
             .args(["--app-name=agsync", title, text])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

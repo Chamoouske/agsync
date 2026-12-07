@@ -32,6 +32,14 @@ printf '%s' "$TOKEN" | agsync secret set CONTEXT7_API_KEY
 - O arquivo fica na pasta de config (veja [Arquivos e pastas](../referencia/arquivos.md)) e é acessível só pelo usuário: permissão `0600` no Linux e uma ACL protegida com uma única entrada para o usuário no Windows.
 - `agsync secret list` mostra os nomes, nunca os valores.
 
+### Levar o valor novo aos agentes
+
+Depois de gravar, `secret set` lista os agentes e MCPs já aplicados que usam o segredo e pergunta se reaplica (padrão: sim). Só esses itens são regravados, com a definição do commit já aplicado; os demais e um commit novo do repo ficam para o `apply`. No fim, reinicie ou reconecte o MCP nos agentes já abertos.
+
+- `--yes` reaplica sem perguntar.
+- Sem TTY (valor vindo da stdin) e sem `--yes`, nada é reaplicado: o segredo fica como pendência `secret alterado` no hook, com o comando para aplicar.
+- Se nenhum item aplicado usa o segredo, ele só é gravado.
+
 ## O que o agente recebe
 
 - Valor vindo do ambiente: o agente que expande variáveis recebe a referência `${VAR}`, não o valor.

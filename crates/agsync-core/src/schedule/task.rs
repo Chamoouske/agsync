@@ -6,7 +6,7 @@
 //! nothing flashes on screen every interval.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -181,7 +181,7 @@ fn tag(xml: &str, name: &str) -> Option<String> {
 }
 
 fn schtasks(args: &[&str]) -> anyhow::Result<String> {
-    let out = Command::new(system32().join("schtasks.exe"))
+    let out = crate::process::command(system32().join("schtasks.exe"))
         .args(args)
         .stdin(Stdio::null())
         .output()

@@ -1,10 +1,11 @@
 //! `agsync update`: replaces this binary with the latest release after checking its
 //! SHA256, or tells to run `scoop update agsync` when Scoop installed it: Scoop does not
-//! update an app that is running, and this process is.
+//! update an app that is running, and this process is. Installed with the desktop app, it
+//! tells to update through the app's installer, which ships both.
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -40,9 +41,15 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         return Ok(true);
     }
     let exe = crate::paths::current_exe()?;
-    if from_scoop(&exe, &scoop_roots()) {
+    if installed_by_scoop(&exe) {
         println!(
             "agsync {current} -> {latest}: instalado pelo Scoop, que nao atualiza um agsync em execucao; rode `scoop update agsync`"
+        );
+        return Ok(true);
+    }
+    if installed_with_app(&exe) {
+        println!(
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo instalador do app, para a CLI e o app ficarem na mesma versao"
         );
         return Ok(true);
     }
@@ -69,6 +76,19 @@ fn scoop_roots() -> Vec<String> {
         .filter_map(|var| std::env::var(var).ok())
         .filter(|root| !root.trim().is_empty())
         .collect()
+}
+
+/// True when Scoop installed `exe`: `agsync update` then only tells to run
+/// `scoop update agsync`, and so does the desktop app for the CLI next to it.
+pub fn installed_by_scoop(exe: &Path) -> bool {
+    from_scoop(exe, &scoop_roots())
+}
+
+/// True when the desktop app installed `exe`: `agsync-desktop` sits next to it. The app's
+/// installer updates both, so `agsync update` leaves this binary alone.
+pub fn installed_with_app(exe: &Path) -> bool {
+    let app = format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX);
+    exe.with_file_name(app).is_file()
 }
 
 /// True for a binary under one of `roots` or under a `scoop\apps` or `scoop\shims`
@@ -167,7 +187,7 @@ fn protocol(base: &str) -> anyhow::Result<&'static str> {
 /// first so no `.curlrc` changes the options.
 fn curl(url: &str, proto: &str) -> anyhow::Result<Option<Vec<u8>>> {
     let exe = crate::which::require("curl").map_err(anyhow::Error::msg)?;
-    let out = Command::new(exe)
+    let out = crate::process::command(exe)
         .args(["-q", "--proto", proto, "--proto-redir", proto, "-fsSL"])
         .arg(url)
         .stdin(Stdio::null())
@@ -234,7 +254,7 @@ fn swap(exe: &Path, new: &Path, old: &Path) -> anyhow::Result<()> {
 }
 
 fn runs(exe: &Path) -> bool {
-    Command::new(exe)
+    crate::process::command(exe)
         .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -345,6 +365,30 @@ mod tests {
         assert!(!found(r"C:\Users\x\scoop-tools\apps\agsync.exe"));
         assert!(!found(r"C:\Users\x\scoop\agsync.exe"));
         assert!(!found("/home/x/.local/bin/agsync"));
+    }
+
+    #[test]
+    fn a_binary_under_scoop_apps_was_installed_by_scoop() {
+        assert!(installed_by_scoop(Path::new(
+            r"C:\Users\x\scoop\apps\agsync\current\agsync.exe"
+        )));
+        assert!(!installed_by_scoop(Path::new(
+            r"C:\Users\x\AppData\Local\agsync\bin\agsync.exe"
+        )));
+    }
+
+    #[test]
+    fn installed_by_scoop_sees_shims_and_ignores_case_and_slash_direction() {
+        assert!(installed_by_scoop(Path::new(
+            r"C:\Users\x\scoop\shims\agsync.exe"
+        )));
+        assert!(installed_by_scoop(Path::new(
+            "c:/USERS/x/Scoop/Apps/agsync/current/agsync.exe"
+        )));
+        assert!(!installed_by_scoop(Path::new("/usr/local/bin/agsync")));
+        assert!(!installed_by_scoop(Path::new(
+            r"C:\Users\x\scooper\apps2\agsync.exe"
+        )));
     }
 
     #[test]

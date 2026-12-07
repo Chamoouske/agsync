@@ -28,3 +28,17 @@ test("Primeiro uso stays in the menu while the assistant runs, after it saved th
   assert.ok(!ids({ configured: true, wizard: false }).includes("init"));
   assert.equal(screenFor("#init", visibleScreens(screens, { configured: true, wizard: true })).id, "init");
 });
+
+test("a hash with a step after the screen opens that screen", () => {
+  assert.equal(screenFor("#bandeja/atualizar", screens).id, "bandeja");
+  assert.equal(screenFor("#revisao", screens).id, "revisao");
+});
+
+test("an unknown hash falls back to the panel, also with a step", () => {
+  assert.equal(screenFor("#nao-existe/atualizar", screens).id, "painel");
+  assert.equal(screenFor("", screens).id, "painel");
+});
+
+test("a bare bandeja hash opens the Bandeja screen", () => {
+  assert.equal(screenFor("#bandeja", screens).id, "bandeja");
+});

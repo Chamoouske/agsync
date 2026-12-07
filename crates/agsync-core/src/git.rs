@@ -1,7 +1,7 @@
 //! Remote repo access through the system `git` binary.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::Context;
 
@@ -299,7 +299,7 @@ pub fn git(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
 
 fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<String> {
     let exe = crate::which::require("git").map_err(anyhow::Error::msg)?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::process::command(exe);
     cmd.args(args)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")

@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
+import { mountTray } from "./bandeja.js";
 import { banner, button, el, pill } from "./dom.js";
 import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { mountHistory } from "./historico.js";
@@ -138,7 +139,8 @@ function renderScreen(entering) {
         : screen.id === "init" ? [mountFirstUse()]
           : screen.id === "saude" ? [mountHealth()]
             : screen.id === "historico" ? [mountHistory(entering)]
-              : [...statusBanner(), placeholder()];
+              : screen.id === "bandeja" ? [mountTray(entering)]
+                : [...statusBanner(), placeholder()];
   main.replaceChildren(head(screen), ...body);
   renderTitle();
 }

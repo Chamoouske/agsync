@@ -1,0 +1,203 @@
+<#
+.SYNOPSIS
+Installs and uninstalls the desktop NSIS and MSI installers and checks the Path and the data folder.
+
+.DESCRIPTION
+Changes the real user and machine Path and %LOCALAPPDATA%: run it only on a throwaway CI runner.
+
+.PARAMETER Setup
+The NSIS *-setup.exe.
+
+.PARAMETER Msi
+The MSI.
+
+.PARAMETER RunCli
+Also run agsync --version from the new Path, and the schedule and the shell hook with the
+installed agsync (scripts/test-installed-cli.ps1), then the NSIS uninstall in that sandbox, which
+must remove them. Needs the real CLI as the sidecar.
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Setup,
+    [Parameter(Mandatory = $true)][string]$Msi,
+    [switch]$RunCli
+)
+
+$ErrorActionPreference = 'Stop'
+$script:failures = 0
+
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    Write-Error 'test-windows-installer.ps1 changes the real Path and %LOCALAPPDATA%\agsync: it runs only on a GitHub Actions runner.'
+    exit 2
+}
+
+$dataDir = Join-Path $env:LOCALAPPDATA 'agsync'
+$userDir = Join-Path $env:LOCALAPPDATA 'Programs\agsync'
+$machineDir = Join-Path $env:ProgramFiles 'agsync'
+$machineKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+
+function Check($name, [bool]$ok, $detail = '') {
+    if ($ok) {
+        Write-Output "ok   $name"
+    } else {
+        Write-Output "FAIL $name $detail"
+        $script:failures++
+    }
+}
+
+function Get-RawPath($hive, $key) {
+    $k = $hive.OpenSubKey($key)
+    $value = $k.GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+    $k.Close()
+    $value
+}
+
+function Get-UserPath { Get-RawPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment' }
+function Get-MachinePath { Get-RawPath ([Microsoft.Win32.Registry]::LocalMachine) $machineKey }
+
+function Test-HasEntry($path, $dir) {
+    $entries = @("$path" -split ';' | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') })
+    $entries -contains $dir.TrimEnd('\')
+}
+
+function Write-Data {
+    New-Item -ItemType Directory -Force (Join-Path $dataDir 'logs'), (Join-Path $dataDir 'backups') | Out-Null
+    Set-Content -Path (Join-Path $dataDir 'backups\marker') -Value 'marker'
+    Set-Content -Path (Join-Path $dataDir 'logs\check.log') -Value 'marker'
+}
+
+function Test-Data($when) {
+    Check "data survives $when" ((Test-Path (Join-Path $dataDir 'backups\marker')) -and (Test-Path (Join-Path $dataDir 'logs\check.log')))
+    Check "data content is intact after $when" (((Get-Content (Join-Path $dataDir 'backups\marker') -ErrorAction SilentlyContinue) -eq 'marker') -and ((Get-Content (Join-Path $dataDir 'logs\check.log') -ErrorAction SilentlyContinue) -eq 'marker'))
+}
+
+function Set-NewPath {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Test-AgsyncOnPath($dir) {
+    Set-NewPath
+    $found = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$dir\*" }
+    Check "agsync resolves from $dir on the new Path" ($null -ne $found)
+    if ($RunCli -and $found) {
+        $out = powershell.exe -NoProfile -NonInteractive -Command '(Get-Command agsync).Source; agsync --version; exit $LASTEXITCODE'
+        $exit = $LASTEXITCODE
+        Check "a new shell runs agsync --version from $dir by name" (($exit -eq 0) -and ("$($out[0])" -like "$dir\*") -and ("$($out[1])" -like 'agsync *')) "exit $exit [$($out -join ' | ')]"
+    }
+}
+
+function Test-InstalledCli([switch]$OtherOwner) {
+    Remove-Item -Force (Join-Path $dataDir 'state.json') -ErrorAction SilentlyContinue
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $exe = Join-Path $userDir 'agsync.exe'
+    Check 'the installer put agsync.exe where the schedule and hook test expects it' (Test-Path $exe)
+    if (-not (Test-Path $exe)) { return }
+    Set-NewPath
+    if ($OtherOwner) {
+        & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -Uninstaller (Join-Path $userDir 'uninstall.exe') -OtherOwner
+        Check 'the uninstall keeps the task and the hook when another agsync owns the task' ($LASTEXITCODE -eq 0)
+    } else {
+        & (Join-Path $PSScriptRoot 'test-installed-cli.ps1') -Exe $exe -RealScheduler -Uninstaller (Join-Path $userDir 'uninstall.exe')
+        Check 'the schedule and the hook run the installed agsync without a window, and the uninstall removes them' ($LASTEXITCODE -eq 0)
+    }
+
+    Set-NewPath
+    $left = Get-Command agsync -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like "$userDir\*" }
+    Check 'after the uninstall a new Path finds no agsync in the install folder' ($null -eq $left)
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+function Test-Nsis($installArgs, $label) {
+    $before = Get-UserPath
+    $machineBefore = Get-MachinePath
+    Write-Data
+    Start-Process -FilePath $Setup -ArgumentList $installArgs -Wait
+    Check "$label installs the app in $userDir" (Test-Path (Join-Path $userDir 'agsync-desktop.exe'))
+    Check "$label installs the CLI in $userDir" (Test-Path (Join-Path $userDir 'agsync.exe'))
+    Check "$label leaves no binary in the data folder" (-not (Test-Path (Join-Path $dataDir 'agsync.exe')) -and -not (Test-Path (Join-Path $dataDir 'agsync-desktop.exe')))
+    $after = Get-UserPath
+    Check "$label adds the install folder to the user Path" (Test-HasEntry $after $userDir) "[$after]"
+    Check "$label does not put the data folder on the user Path" (-not (Test-HasEntry $after $dataDir)) "[$after]"
+    Check "$label adds the install folder only once" ((@("$after" -split ';' | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') } | Where-Object { $_ -ieq $userDir }).Count) -eq 1) "[$after]"
+    Check "$label leaves the machine Path alone" ("$(Get-MachinePath)" -ceq "$machineBefore")
+    Check "$label keeps the other user Path entries in front" ("$after".StartsWith("$before".TrimEnd(';'))) "[$before] -> [$after]"
+    Test-AgsyncOnPath $userDir
+
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    Check "$label uninstall removes the CLI" (-not (Test-Path (Join-Path $userDir 'agsync.exe')))
+    Check "$label uninstall removes the app" (-not (Test-Path (Join-Path $userDir 'agsync-desktop.exe')))
+    Check "$label uninstall leaves the machine Path alone" ("$(Get-MachinePath)" -ceq "$machineBefore")
+    $restored = Get-UserPath
+    Check "$label uninstall restores the user Path" ("$restored" -ceq "$before") "[$before] -> [$restored]"
+    Test-Data "the $label uninstall"
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+function Test-Msi {
+    $before = Get-MachinePath
+    $userBefore = Get-UserPath
+    Write-Data
+    Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
+    Check 'msi installs the CLI' (Test-Path (Join-Path $machineDir 'agsync.exe'))
+    $after = Get-MachinePath
+    Check 'msi adds the install folder to the machine Path' (Test-HasEntry $after $machineDir) "[$after]"
+    Check 'msi does not install into the data folder' (-not (Test-Path (Join-Path $dataDir 'agsync.exe')))
+    Check 'msi does not put the data folder on the machine Path' (-not (Test-HasEntry $after $dataDir)) "[$after]"
+    Check 'msi leaves the user Path alone' ("$(Get-UserPath)" -ceq "$userBefore")
+    Test-AgsyncOnPath $machineDir
+    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'agsync' -and $_.WindowsInstaller -eq 1 }
+    Check 'msi tells in Apps to run agsync uninstall before removing it' ("$($entry.Comments)".Contains('agsync uninstall')) "[$($entry.Comments)]"
+
+    Start-Process -FilePath msiexec.exe -ArgumentList '/x', "`"$Msi`"", '/qn', '/norestart' -Wait
+    Check 'msi uninstall removes the CLI' (-not (Test-Path (Join-Path $machineDir 'agsync.exe')))
+    $restored = Get-MachinePath
+    Check 'msi uninstall takes the folder out of the machine Path' (-not (Test-HasEntry $restored $machineDir)) "[$restored]"
+    Check 'msi uninstall restores the machine Path' ("$restored" -ceq "$before") "[$before] -> [$restored]"
+    Check 'msi uninstall leaves the user Path alone' ("$(Get-UserPath)" -ceq "$userBefore")
+    Test-Data 'the msi uninstall'
+}
+
+function Test-NsisOverOldInstall {
+    $oldDir = Join-Path $env:TEMP 'agsync-old-install'
+    $before = Get-UserPath
+    Write-Data
+    foreach ($name in 'agsync.exe', 'agsync-desktop.exe', 'uninstall.exe') { Set-Content -Path (Join-Path $dataDir $name) -Value 'old' }
+    $product = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsync\agsync')
+    $product.SetValue('', $oldDir)
+    $product.Close()
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $environment.SetValue('Path', "$("$before".TrimEnd(';'));$oldDir", 'ExpandString')
+    $environment.Close()
+
+    Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$userDir" -Wait
+    $after = Get-UserPath
+    Check 'upgrade removes the old install folder from the user Path' (-not (Test-HasEntry $after $oldDir)) "[$after]"
+    Check 'upgrade adds the new install folder to the user Path' (Test-HasEntry $after $userDir) "[$after]"
+    Check 'upgrade deletes the old binaries from the data folder' (-not (Test-Path (Join-Path $dataDir 'agsync.exe')) -and -not (Test-Path (Join-Path $dataDir 'agsync-desktop.exe')) -and -not (Test-Path (Join-Path $dataDir 'uninstall.exe')))
+    Test-Data 'the upgrade'
+
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    $restored = Get-UserPath
+    Check 'uninstall after the upgrade restores the user Path' ("$restored".TrimEnd(';') -ceq "$before".TrimEnd(';')) "[$before] -> [$restored]"
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    $environment.SetValue('Path', $before, 'ExpandString')
+    $environment.Close()
+}
+
+Test-Nsis @('/S') 'nsis'
+Test-NsisOverOldInstall
+Test-Nsis @('/S', "/D=$dataDir") 'nsis asked for the data folder'
+Test-Nsis @('/S', "/D=$dataDir\bin") 'nsis asked for a folder inside the data folder'
+$leftover = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\agsync\agsync')
+$leftover.SetValue('', $userDir)
+$leftover.Close()
+Test-Msi
+if ($RunCli) {
+    Test-InstalledCli
+    Test-InstalledCli -OtherOwner
+}
+
+if ($script:failures -gt 0) {
+    Write-Output "$($script:failures) failure(s)"
+    exit 1
+}

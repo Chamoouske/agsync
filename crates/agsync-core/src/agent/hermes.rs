@@ -11,7 +11,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -65,7 +64,7 @@ impl Hermes {
     }
 
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = crate::process::command(&self.exe);
         cmd.env("HERMES_HOME", &self.home).args(args);
         let what = format!("hermes {}", args[..2].join(" "));
         cli::run(cmd, &what, show_output)

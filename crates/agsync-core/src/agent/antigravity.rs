@@ -65,7 +65,7 @@ impl Antigravity {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(&self.agy);
+        let mut cmd = crate::process::command(&self.agy);
         cmd.args(args);
         cmd
     }

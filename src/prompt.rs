@@ -15,6 +15,25 @@ impl Confirm for Terminal {
     fn ask(&self, question: &str) -> anyhow::Result<bool> {
         yes_no(
             question,
+            false,
+            &mut std::io::stdin().lock(),
+            &mut std::io::stdout(),
+        )
+    }
+}
+
+/// [`Terminal`] where an empty answer is yes.
+pub struct TerminalYesByDefault;
+
+impl Confirm for TerminalYesByDefault {
+    fn can_answer(&self) -> bool {
+        Terminal.can_answer()
+    }
+
+    fn ask(&self, question: &str) -> anyhow::Result<bool> {
+        yes_no(
+            question,
+            true,
             &mut std::io::stdin().lock(),
             &mut std::io::stdout(),
         )
@@ -26,16 +45,24 @@ pub fn from_flag(yes: bool) -> &'static dyn Confirm {
     yes_or(yes, &Terminal)
 }
 
-/// Writes `question [s/N] ` and reads one line; only s/sim/y/yes count as yes.
-fn yes_no(question: &str, input: &mut impl BufRead, out: &mut impl Write) -> anyhow::Result<bool> {
-    write!(out, "{question} [s/N] ")?;
+/// Writes `question [s/N] ` (`[S/n] ` when `default` is yes) and reads one line; s/sim/y/yes
+/// count as yes, an empty line as `default`, anything else as no.
+fn yes_no(
+    question: &str,
+    default: bool,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> anyhow::Result<bool> {
+    let choices = if default { "[S/n]" } else { "[s/N]" };
+    write!(out, "{question} {choices} ")?;
     out.flush()?;
     let mut answer = String::new();
     input.read_line(&mut answer)?;
-    Ok(matches!(
-        answer.trim().to_lowercase().as_str(),
-        "s" | "sim" | "y" | "yes"
-    ))
+    let answer = answer.trim().to_lowercase();
+    if answer.is_empty() {
+        return Ok(default);
+    }
+    Ok(matches!(answer.as_str(), "s" | "sim" | "y" | "yes"))
 }
 
 /// Prints `question: ` and reads lines until one is not blank; errors when stdin ends.
@@ -77,12 +104,46 @@ mod tests {
             ("", false),
         ] {
             let mut out = Vec::new();
-            let answer = yes_no("Aplicar estas mudancas?", &mut line.as_bytes(), &mut out).unwrap();
+            let answer = yes_no(
+                "Aplicar estas mudancas?",
+                false,
+                &mut line.as_bytes(),
+                &mut out,
+            )
+            .unwrap();
             assert_eq!(answer, expected, "{line:?}");
             assert_eq!(
                 String::from_utf8(out).unwrap(),
                 "Aplicar estas mudancas? [s/N] "
             );
+        }
+    }
+
+    #[test]
+    fn an_empty_answer_is_yes_when_yes_is_the_default() {
+        for (line, expected) in [
+            (
+                "
+", true,
+            ),
+            ("", true),
+            (
+                "s
+", true,
+            ),
+            (
+                "n
+", false,
+            ),
+            (
+                "nao
+", false,
+            ),
+        ] {
+            let mut out = Vec::new();
+            let answer = yes_no("Reaplicar agora?", true, &mut line.as_bytes(), &mut out).unwrap();
+            assert_eq!(answer, expected, "{line:?}");
+            assert_eq!(String::from_utf8(out).unwrap(), "Reaplicar agora? [S/n] ");
         }
     }
 }

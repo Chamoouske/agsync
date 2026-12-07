@@ -2,6 +2,56 @@
 
 App Tauri v2 sobre o `agsync-core`, com o frontend Vite em `ui/`. Requisitos e build do app completo: [docs/src/contribuicao/desenvolvimento.md](../../docs/src/contribuicao/desenvolvimento.md#app-desktop).
 
+## Instalar, atualizar e remover
+
+O instalador do app traz a CLI: põe o `agsync` (o mesmo binário da CLI avulsa da release) ao lado do `agsync-desktop` e a pasta no PATH. Os instaladores, as pastas e a ordem no PATH estão no [README da raiz](../../README.md#instalação).
+
+| | Windows NSIS (`-setup.exe`) | Windows MSI | Linux deb | Linux AppImage |
+|---|---|---|---|---|
+| Pasta | `%LOCALAPPDATA%\Programs\agsync` | `C:\Program Files\agsync` | `/usr/bin` | dentro do AppImage |
+| PATH | do usuário, no fim | da máquina | já está | não entra |
+| `agsync` no terminal | sim, num terminal novo | sim, num terminal novo | sim | não |
+
+**Instalar.** Rode o instalador e abra um terminal novo (o terminal aberto antes não vê o PATH novo). Depois registre o agendamento e o hook de shell com o `agsync` instalado:
+
+```sh
+agsync schedule install
+agsync hook install
+agsync doctor
+```
+
+Os dois gravam o caminho do `agsync` que os rodou, por isso rode de novo sempre que esse caminho mudar: ao trocar a CLI do Scoop, do WinGet ou do `install.sh`/`install.ps1` pela do app, ao trocar o NSIS pelo MSI ou o contrário. O assistente de Primeiro uso e o botão **Reinstalar agendamento** da tela Saúde fazem o mesmo com o `agsync` ao lado do app. O `doctor` acusa "agendamento aponta para outro binario" quando falta rodar.
+
+O agendamento roda `conhost.exe --headless "<pasta>\agsync.exe" check` e o hook roda o `agsync` dentro do próprio shell, e o `check` que o hook dispara sobe sem janela (`CREATE_NO_WINDOW`): nenhum dos dois abre janela nem pisca console.
+
+**Atualizar.** Baixe o instalador novo da [página de releases](https://github.com/Chamoouske/agsync/releases) e rode por cima, do mesmo tipo (NSIS sobre NSIS, MSI sobre MSI); no Linux, `sudo apt install ./agsync-desktop-amd64.deb`. A pasta não muda, então o agendamento e o hook continuam valendo. O `agsync update` não troca a CLI que veio com o app (o app e a CLI andam na mesma versão) e manda usar o instalador; a bandeja faz o mesmo. Ver [Atualizar](../../docs/src/guias/atualizar.md).
+
+### Remover
+
+O agendamento e o hook são do usuário (Agendador de Tarefas ou cron/systemd do usuário, e o perfil do shell). Só o NSIS desinstala como o próprio usuário, por isso só ele os remove sozinho; o MSI e o deb rodam como administrador/root e não sabem de qual usuário remover.
+
+- **NSIS:** desinstale em Configurações > Aplicativos ou pelo `uninstall.exe` da pasta. Antes de apagar os arquivos, o desinstalador fecha o app aberto e roda `agsync uninstall --yes` com o `agsync.exe` da pasta: tira dos agentes os mcps, skills e plugins que o agsync pôs, remove o agendamento do `check` e o bloco do hook de todos os perfis de shell (com backup de cada perfil antes), e apaga `state.json` e `pending.json`. Se o `agsync uninstall` falha (ou passa de 5 minutos), o desinstalador avisa e segue; rode `agsync schedule remove` e `agsync hook remove` com outro `agsync`, ou tire à mão. Na atualização (instalador novo por cima, inclusive com a opção de desinstalar antes) ele não roda. Também não roda quando o agendamento aponta para outro `agsync` (do Scoop, do WinGet ou do script): o agendamento, o hook e as entradas ficam com ele.
+- **MSI:** rode `agsync uninstall` antes, como cada usuário que registrou o agendamento ou o hook. O MSI não mexe em agendamento, hook nem dados; o aviso fica nos comentários da entrada em Programas e Recursos, porque o Windows Installer não mostra mensagem no `msiexec /x` sem uma ação customizada. Depois desinstale em Configurações > Aplicativos ou com `msiexec /x <arquivo.msi>`.
+- **deb:** rode `agsync uninstall` antes, como cada usuário. Depois `sudo apt remove` do pacote que `dpkg -S /usr/bin/agsync-desktop` mostrar; o `prerm` só avisa que agendamento e hook ficam.
+- **AppImage:** não tem desinstalador. Rode `agsync uninstall` com a CLI que registrou o agendamento e o hook (a avulsa ou a extraída) e apague o arquivo `.AppImage` (e a pasta `squashfs-root`, se extraiu).
+
+Em todos, ficam a config com o `machine.toml` (`%APPDATA%\agsync` no Windows, `~/.config/agsync` no Linux) e os dados com os backups (`%LOCALAPPDATA%\agsync\backups` no Windows, `~/.local/share/agsync/backups` no Linux); o `agsync uninstall` imprime onde ficaram. Para apagá-los, `agsync uninstall --purge` antes de desinstalar. O NSIS e o MSI tiram a pasta do PATH. O app não registra entrada de inicialização. Ver [Desinstalar](../../docs/src/guias/desinstalar.md).
+
+### Convivência com Scoop e WinGet
+
+O instalador do app não mexe numa CLI instalada pelo Scoop ou pelo WinGet. Com as duas, o PATH tem dois `agsync`: no NSIS o do Scoop/WinGet fica na frente (a pasta do app vai no fim do PATH do usuário); no MSI o do app fica na frente (o PATH da máquina vem antes). O `agsync doctor` e a tela Saúde avisam, com o ativo, os outros e o comando para remover o que sobra (`scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync`); o app nunca remove a outra CLI, e o desinstalador do NSIS não roda o `agsync uninstall` quando o agendamento é dela. Fique com uma só: removida a do Scoop/WinGet, rode `agsync schedule install` e `agsync hook install` de novo num terminal novo, para que apontem para o `agsync` do app.
+
+### AppImage
+
+O AppImage leva a CLI dentro, mas ela não entra no PATH e o app não a usa para o agendamento nem para o hook, porque o caminho dela some quando o app fecha. Com o AppImage, instale a CLI à parte (o deb ou o `install.sh`) e rode `agsync schedule install` e `agsync hook install` com ela; ou extraia com `./agsync-desktop-x86_64.AppImage --appimage-extract` e use `squashfs-root/usr/bin/agsync`, sabendo que uma versão nova pede extrair e registrar de novo.
+
+### Testes da instalação
+
+- `scripts/test-windows-installer.ps1 -RunCli`: instala e desinstala o NSIS e o MSI de verdade e confere a pasta, o PATH (um shell novo acha o `agsync` pelo nome e roda `agsync --version`), o PATH limpo e os dados preservados depois de desinstalar, e o aviso do MSI nos comentários da entrada em Programas e Recursos. Com `-RunCli`, o desinstalador do NSIS roda dentro da pasta temporária do `test-installed-cli.ps1` e tem que remover a tarefa e o hook, fazer backup do perfil, manter `machine.toml` e os backups e não deixar processo da pasta rodando. Muda o PATH e o `%LOCALAPPDATA%` reais, por isso só roda no runner do CI (workflow `desktop` e release).
+- `scripts/test-installed-cli.ps1 -Exe <agsync.exe>`: com o `agsync` instalado, roda `hook install`, o perfil do PowerShell com o hook (que dispara um `check` em segundo plano), `schedule install` e a ação da tarefa (`conhost --headless ... check`), e confere que o `check` chega a um repo git local e que nenhuma janela abriu. Config, dados, perfil e repo ficam numa pasta temporária; só a tarefa `agsync-test-installer` vai para o Agendador e sai no fim. O teste do instalador o chama com `-RealScheduler`, que também dispara a tarefa pelo próprio Agendador, e com `-Uninstaller`, que desinstala o NSIS no fim; com `-OtherOwner`, uma cópia do `agsync` fora da pasta registra a tarefa antes, e a desinstalação tem que mantê-la junto com o hook.
+- `scripts/test-deb-prerm.sh`: o `prerm` do deb avisa no `remove`, fica quieto na atualização e sempre sai com 0 (workflow `ci`); a release confere que o deb leva o `prerm`.
+- `scripts/test-watch-windows.ps1`: prova que o observador de janelas (`scripts/watch-windows.ps1`) vê um console que abre e não vê o `conhost --headless`. Só contam janelas de console (pela classe ou pelo processo dono), então uma dica de ferramenta ou notificação na tela não reprova. Numa sessão sem janelas visíveis o observador não prova nada: na sua máquina os dois scripts dizem `skip` em vez de passar, e no CI reprovam.
+
 ## Modo navegador
 
 Para prototipar a interface sem Rust nem Tauri, só com Node.js:
@@ -42,11 +92,13 @@ No modo navegador, `?estado=vazio#init` abre o assistente. O texto da URL escolh
 
 A tela mostra o `agsync doctor`: uma linha por verificação, com o nível (ok, info, aviso, problema), o texto do CLI, o resumo no alto ("Nenhum problema.", "N problemas, M avisos.", com o zero omitido), "Rodado há N min" e o "há N min" de cada linha. Textos confirmados pelo UX (PER-50-03). O diagnóstico usa a rede (repo, git), por isso só roda no botão **Rodar diagnóstico**; antes disso a tela diz que ele ainda não rodou, e o resultado fica ao trocar de tela. Os textos passam pela redação central de segredos antes de chegar à janela.
 
-**Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Sem o `agsync` ao lado do app (os builds de hoje), o agendamento não é julgado: a linha vira info ("agendamento não verificado aqui") e sem botão, para não acusar de errada a tarefa do usuário, e o resumo diz "Nenhum problema. O agendamento não foi verificado aqui." em vez de ficar verde. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
+**Reinstalar agendamento** aparece na linha do agendamento quando o doctor acusa agendamento ausente (aviso) ou apontando para outro binário (problema). O app registra o `agsync` que fica ao lado dele (D-004), como o passo 3 do Primeiro uso, e roda o doctor de novo; o agendamento é julgado contra esse mesmo `agsync`, não contra o app. Sem o `agsync` ao lado do app (os instaladores trazem o sidecar, mas um app copiado sozinho não; no AppImage o app não usa o de dentro, que some quando ele fecha), o agendamento não é julgado: a linha vira info ("agendamento não verificado aqui") e sem botão, para não acusar de errada a tarefa do usuário, e o resumo diz "Nenhum problema. O agendamento não foi verificado aqui." em vez de ficar verde. Se falhar, a tela avisa e manda rodar `agsync schedule install` no terminal. O campo `fix` do JSON do doctor (`"schedule"`) é o que liga a linha ao botão; sem correção possível ele não aparece.
+
+Com mais de um `agsync` no PATH (o do app e um do Scoop ou do WinGet, por exemplo), o doctor dá um aviso com o ativo, os outros e o comando para remover o que sobra (`scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync`); a tela mostra esse aviso como qualquer outro, sem botão: o app nunca remove uma instalação. É também o que explica o agendamento apontando para outro binário de quem já tinha a CLI do Scoop ou do `install.sh`.
 
 Comandos IPC: `health` (roda o doctor e devolve o relatório com a hora) e `reinstall_schedule` (registra o check e devolve o resultado com um doctor novo). Os testes de agendamento rodam só em sandbox (agendador em arquivo, HOME temporário): ver `tests/doctor_saude.rs`.
 
-No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento ausente e um segredo ausente), `limpo`, `problema` (agendamento aponta para outro binário), `parou` (o doctor para antes do fim), `erro`, `lento` (20 s), `sem-cli` (sem o agsync ao lado do app: o agendamento não é julgado) e `sem-agendador` (reinstalar falha).
+No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento ausente e um segredo ausente), `limpo`, `problema` (agendamento aponta para outro binário), `parou` (o doctor para antes do fim), `erro`, `lento` (20 s), `sem-cli` (sem o agsync ao lado do app: o agendamento não é julgado), `sem-agendador` (reinstalar falha) e `dois-agsync` (um agsync do Scoop no PATH além do app).
 
 ### Segredos
 
@@ -124,3 +176,16 @@ Comandos IPC: `panel` lê só arquivos locais (`machine.toml`, `state.json`, `pe
 - **Com N = 0:** banner "Em dia. Nada a revisar." e o botão Revisar desabilitado, com o motivo visível ao lado ("Nada a revisar") e ligado ao botão por `aria-describedby`, não só por opacidade. Com o `agsync.yaml` inválido, o banner vermelho mostra a mensagem do check e o próximo passo; sem nenhum check ainda, "Nenhum check leu o repo ainda".
 - **Sem `machine.toml`:** "Esta máquina ainda não foi configurada." com o próximo passo em texto ("rode `agsync init` no terminal; o assistente de Primeiro uso ainda não chegou") e a barra de título em "sem repo". Os links para a tela Primeiro uso e para Saúde e segredos entram quando essas telas existirem (PER-46, PER-50).
 - No modo navegador, `?estado=` escolhe o que o painel mostra: `normal`, `vazio` (sem machine.toml), `em-dia`, `invalido`, `nunca`, `lento`, `erro`, `erro-uma-vez`, `ocupado` e `inacessivel` (para o Verificar agora). O que ele mostra segue o plano da revisão: depois de um apply lá, o painel fica em dia.
+
+## Bandeja
+
+O app põe um ícone na área de notificação do Windows e no tray do Linux. **Fechar a janela deixa o app na bandeja**; só **Sair**, no menu do ícone, fecha o app e a bandeja. Sem bandeja (um desktop Linux sem tray, ou o ícone que não pôde ser criado), fechar a janela fecha o app, e o motivo vai para o log. Num GNOME sem a extensão AppIndicator o ícone é criado mas não aparece: fechar a janela deixa o app oculto, e abrir o app de novo traz a mesma janela de volta (instância única), sem segundo processo.
+
+- **Ícone:** quatro estados, lidos só de `machine.toml`, `pending.json` e `update.json` (`src/tray.rs`), relidos a cada 15 s: em dia, pendência (mudanças, instalações manuais com o mesmo nome ou outra novidade do check; também a máquina sem `machine.toml`), versão nova do agsync e problema (`agsync.yaml` inválido ou `machine.toml` ilegível). A pendência e o problema vencem a versão nova no ícone; o item de atualizar continua no menu.
+- **Menu (clique direito):** cabeçalho com o estado e `repo · ref` (sem usuário nem senha na URL), depois **Revisar pendências…** (abre a Revisão; a bandeja nunca aplica direto), **Configurar esta máquina…** (sem `machine.toml`), **Abrir saúde…** (com problema), **Abrir painel**, **Atualizar agsync para X…** (com versão nova) e **Sair**. O clique simples abre o painel. No Linux o AppIndicator não entrega o clique simples; o menu tem **Abrir painel**.
+- **Sem rede, sem aviso:** a bandeja não roda `check` nem acessa a rede, e não notifica: só troca o ícone. Quem notifica é o `agsync check` agendado, uma vez por novidade.
+- **Atualizar agsync:** abre a tela Bandeja com a pergunta (`#bandeja/atualizar`). Confirmada, roda `agsync update --yes` da CLI ao lado do app e mostra a saída; um segundo pedido enquanto ele roda é recusado. A versão atual e a nova são as da CLI (`agsync --version`), que é o que o `update` troca, não as do app. Instalado pelo Scoop, não roda nada: mostra `scoop update agsync` para o usuário rodar, como o próprio `agsync update` diz. Com a CLI que veio no instalador do app (o `agsync-desktop` ao lado dela), também não roda nada: aponta para o instalador novo na página de releases, que atualiza o app e a CLI juntos; o `update_cli` recusa pelo mesmo motivo.
+
+A tela `Bandeja` mostra o mesmo que o ícone: os quatro estados com o atual marcado, o menu de agora com os itens clicáveis e a pergunta de atualizar. Comandos IPC: `tray` (o `TrayView` que desenha o ícone) e `update_cli`. A lógica pura da tela fica em `ui/bandeja-estado.js`.
+
+No modo navegador, `?bandeja=` escolhe o que a bandeja mostra: `normal` (pendência e versão nova), `em-dia`, `versao`, `problema`, `vazio` (sem machine.toml), `scoop` (a atualização só mostra o comando), `instalador` (a CLI veio com o app: a atualização aponta para o instalador novo), `erro`, `lento` (5 s para ler e para atualizar) e `falha-update`. Exemplo: http://localhost:5173/?bandeja=scoop#bandeja/atualizar.

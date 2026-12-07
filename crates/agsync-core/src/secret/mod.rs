@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 pub mod file;
 pub mod key;
+pub mod reapply;
 pub mod stale;
 pub mod view;
 
