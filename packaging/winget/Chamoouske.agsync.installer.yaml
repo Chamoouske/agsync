@@ -1,11 +1,11 @@
 PackageIdentifier: Chamoouske.agsync
-PackageVersion: 0.20.2
+PackageVersion: 0.20.3
 InstallerType: portable
 Commands:
 - agsync
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/Chamoouske/agsync/releases/download/v0.20.2/agsync-x86_64-pc-windows-msvc.exe
-  InstallerSha256: A2740E3A6EE2D627CAF501202F21D9DB51BE7A15088DBFF02AB9BEF19FDC667E
+  InstallerUrl: https://github.com/Chamoouske/agsync/releases/download/v0.20.3/agsync-x86_64-pc-windows-msvc.exe
+  InstallerSha256: 60A52CFB3CE9E5DB88121E03AAE059BFE846D19434E033CA47DA8E8EFA0B0C41
 ManifestType: installer
 ManifestVersion: 1.6.0
