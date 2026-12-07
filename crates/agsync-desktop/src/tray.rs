@@ -53,6 +53,8 @@ pub struct TrayView {
     pub scoop: bool,
     /// The app's installer shipped the CLI: the update is the app's new installer.
     pub installer: bool,
+    /// The app updates itself, with the CLI inside: "Atualizar" downloads, installs and reopens it.
+    pub app_update: bool,
 }
 
 impl Action {
@@ -103,6 +105,16 @@ pub struct Cli {
     /// The app's installer shipped it next to the app: the update is the app's new installer,
     /// which keeps the app and the CLI on the same version.
     pub installer: bool,
+    /// The app updates itself from the release's `latest.json`, see [`updates_itself`].
+    pub app_update: bool,
+}
+
+/// Whether the app can update itself, and the CLI with it: the Windows installers (NSIS and
+/// MSI) that shipped the CLI next to the app, and the AppImage. The deb is left out, as the
+/// updater does not install a deb: its update is the new package, by the user.
+pub fn updates_itself(windows: bool, installer: bool, in_appimage: bool) -> bool {
+    let windows_installer = windows && installer;
+    windows_installer || in_appimage
 }
 
 /// The state of this machine for the tray.
@@ -133,6 +145,7 @@ pub fn load(dirs: &Dirs, cli: &Cli) -> TrayView {
         newer: newer.map(|v| v.to_string()),
         scoop: cli.scoop,
         installer: cli.installer,
+        app_update: cli.app_update,
     }
 }
 

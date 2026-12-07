@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_update;
 mod applog;
 mod systray;
 mod tray;
@@ -23,6 +24,7 @@ use agsync_core::secret::{self, view::Table};
 use agsync_core::update::Version;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, WindowEvent};
+use tauri_plugin_updater::UpdaterExt;
 
 /// Logs a command that failed and hands the message to the window: the window shows the real
 /// output, with the secrets it may quote redacted by the core, as the log has them.
@@ -223,10 +225,12 @@ fn ask_cli() -> tray::Cli {
         .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
     let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
+    let in_appimage = std::env::var_os("APPIMAGE").is_some();
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
         installer,
+        app_update: tray::updates_itself(cfg!(windows), installer, in_appimage),
     }
 }
 
@@ -494,8 +498,55 @@ async fn update_cli(app: AppHandle) -> Result<String, String> {
     Ok(output)
 }
 
-/// An `agsync update` runs: a second one would swap the same binary at the same time.
+/// An `agsync update` or the app's update runs: a second one would swap the same binaries at
+/// the same time.
 static UPDATING: AtomicBool = AtomicBool::new(false);
+
+/// "Atualizar agsync" in an app that updates itself (Windows installers, AppImage): downloads
+/// the new app named by the release's `latest.json`, checks its signature, installs it and
+/// reopens the app, with the CLI inside on the same version. The steps go out on `on_event`.
+/// Any failure before the install leaves the app as it is. On Windows the installer quits the
+/// app and reopens it; elsewhere the app restarts itself once installed.
+#[tauri::command]
+async fn update_app(
+    app: AppHandle,
+    on_event: Channel<app_update::UpdateStep>,
+) -> Result<String, String> {
+    let info = tauri::async_runtime::spawn_blocking(cli_info)
+        .await
+        .map_err(|e| failed("update_app", e.to_string()))?;
+    if !info.app_update {
+        return Err(failed(
+            "update_app",
+            "este app não se atualiza sozinho; use o instalador ou o pacote novo da página de releases".to_string(),
+        ));
+    }
+    if UPDATING.swap(true, Ordering::SeqCst) {
+        return Err("uma atualização já está rodando; espere ela terminar".to_string());
+    }
+    applog::info("atualizar app: iniciado pelo usuário");
+    let installed = install_app(&app, &on_event).await;
+    UPDATING.store(false, Ordering::SeqCst);
+    let version = installed.map_err(|e| failed("update_app", format!("{e:#}")))?;
+    applog::info(&format!("atualizar app: {version} instalado, reabrindo"));
+    app.restart()
+}
+
+async fn install_app(
+    app: &AppHandle,
+    on_event: &Channel<app_update::UpdateStep>,
+) -> anyhow::Result<String> {
+    let updater = app.updater()?;
+    let new = app_update::download(&updater, |step| {
+        let _ = on_event.send(step);
+    })
+    .await?;
+    let _ = on_event.send(app_update::UpdateStep::Installing);
+    new.update
+        .install(&new.bytes)
+        .map_err(|e| anyhow::anyhow!("a instalação do app {} falhou: {e}", new.version))?;
+    Ok(new.version)
+}
 
 /// What the CLI printed goes out masked with the values of `secrets.env` too: the CLI resolved
 /// them in its own process, which this one never saw.
@@ -623,6 +674,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             systray::open(app, "painel");
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             let installed =
@@ -668,7 +720,8 @@ fn main() {
             open_logs,
             log_ui_error,
             tray,
-            update_cli
+            update_cli,
+            update_app
         ])
         .run(tauri::generate_context!())
         .expect("run the agsync desktop app");

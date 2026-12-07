@@ -429,6 +429,32 @@ fn the_installer_flag_is_passed_through() {
 }
 
 #[test]
+fn the_app_update_flag_is_passed_through() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    let updater = Cli {
+        app_update: true,
+        ..cli(false)
+    };
+    assert!(load(&dirs, &updater).app_update);
+    assert!(!load(&dirs, &cli(false)).app_update);
+}
+
+#[test]
+fn the_app_updates_itself_on_the_windows_installers_and_the_appimage_only() {
+    assert!(
+        updates_itself(true, true, false),
+        "NSIS or MSI with the CLI"
+    );
+    assert!(updates_itself(false, false, true), "AppImage");
+    assert!(!updates_itself(false, true, false), "deb");
+    assert!(
+        !updates_itself(true, false, false),
+        "Windows without the app's CLI"
+    );
+    assert!(!updates_itself(false, false, false), "Linux built by hand");
+}
+
+#[test]
 fn the_header_repo_without_credentials_keeps_host_path_and_ref() {
     let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
     let repo = load(&dirs, &cli(false)).repo.unwrap();
@@ -456,6 +482,7 @@ fn cli(scoop: bool) -> Cli {
         version: Version::current(),
         scoop,
         installer: false,
+        app_update: false,
     }
 }
 
@@ -467,6 +494,7 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
         version: Version(999, 0, 0),
         scoop: false,
         installer: false,
+        app_update: false,
     };
     let view = load(&dirs, &updated);
     assert_eq!(view.current, "999.0.0");
@@ -477,6 +505,7 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
         version: Version(998, 1, 0),
         scoop: false,
         installer: false,
+        app_update: false,
     };
     let view = load(&dirs, &older);
     assert_eq!(view.title, "agsync 999.0.0 disponível (atual 998.1.0)");
