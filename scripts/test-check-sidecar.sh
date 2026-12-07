@@ -64,6 +64,16 @@ expect "missing first sidecar still fails with a good second" 1 "$work/cli" "$wo
 expect "missing last sidecar after a good one" 1 "$work/cli" "$work/same" "$work/missing"
 expect "mismatch first, match last still fails" 1 "$work/cli" "$work/other" "$work/same"
 
+if command -v cygpath > /dev/null; then
+  backslash_cli=$(cygpath -w "$work/cli")
+else
+  backslash_cli="$work/back\\slash"
+  cp "$work/cli" "$backslash_cli"
+fi
+expect "cli path with a backslash matches" 0 "$backslash_cli" "$work/same"
+expect "sidecar path with a backslash matches" 0 "$work/cli" "$backslash_cli"
+expect "cli path with a backslash still catches a mismatch" 1 "$backslash_cli" "$work/other"
+
 message=$("$script" "$work/cli" "$work/missing" "$work/same" 2>&1 || true)
 if grep -q "$work/same" <<< "$message"; then
   echo "ok   keeps checking after a missing sidecar"
