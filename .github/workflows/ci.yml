@@ -63,6 +63,7 @@ jobs:
         run: |
           scripts/test-place-sidecar.sh
           scripts/test-check-sidecar.sh
+          scripts/test-check-bundles.sh
 
       - name: Test the desktop deb pre-removal script
         run: scripts/test-deb-prerm.sh
