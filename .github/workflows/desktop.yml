@@ -82,11 +82,11 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: npm test --prefix ui
 
-      - name: Put an empty placeholder where the CLI sidecar goes
+      - name: Put a placeholder where the CLI sidecar goes
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
         working-directory: .
         run: |
-          : > "$RUNNER_TEMP/agsync-placeholder"
+          echo "agsync sidecar placeholder" > "$RUNNER_TEMP/agsync-placeholder"
           scripts/place-sidecar.sh "$RUNNER_TEMP/agsync-placeholder"
 
       - name: Build the CLI and put it where the sidecar goes, so the installer test runs the real agsync
