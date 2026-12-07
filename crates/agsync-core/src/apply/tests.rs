@@ -785,3 +785,34 @@ fn another_key_never_matches_the_written_print() {
     let plan = plan_with(&world, &claude, secret_desired("v2"), Some(&other));
     assert_eq!(mcp_action(&plan), Action::Overwrite);
 }
+
+#[test]
+fn a_held_skill_is_not_removed_and_stays_tracked() {
+    let mut world = World::new();
+    let claude = world.agent("claude", &[]);
+    let first = world.plan("claude", &claude, world.desired("m", "s", "p"), false);
+    assert_eq!(world.apply(&first), 0);
+    assert!(world.saved().agent("claude").skills.contains_key("s"));
+
+    let unheld = world.plan("claude", &claude, world.desired("m", "t", "p"), false);
+    let removed = actions(&unheld)
+        .into_iter()
+        .any(|a| a == ("skill", "s".to_string(), Action::Remove));
+    assert!(removed, "{:?}", actions(&unheld));
+
+    let mut desired = world.desired("m", "t", "p");
+    desired.held_skills.insert("s".into());
+    let plan = world.plan("claude", &claude, desired, false);
+    let skills: Vec<(String, Action)> = plan
+        .skills
+        .iter()
+        .map(|c| (c.name.clone(), c.action))
+        .collect();
+    assert_eq!(skills, [("t".to_string(), Action::Add)]);
+    assert_eq!(world.apply(&plan), 0);
+
+    assert_eq!(skill_body(&claude, "s"), "repo skill");
+    let saved = world.saved().agent("claude");
+    assert!(saved.skills.contains_key("s"));
+    assert!(saved.skills.contains_key("t"));
+}

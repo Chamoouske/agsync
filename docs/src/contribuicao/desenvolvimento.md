@@ -77,6 +77,7 @@ scripts/test-next-version.sh
 scripts/test-check-conventional.sh
 scripts/test-place-sidecar.sh
 scripts/test-check-sidecar.sh
+scripts/test-patchelf-keep-sidecar.sh
 ```
 
 No Windows, `scripts/test-user-path.ps1` testa o `user-path.ps1` numa chave de registro descartável, sem tocar no PATH real:

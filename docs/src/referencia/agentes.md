@@ -53,3 +53,5 @@ MCPs só valem depois de reiniciar o agente.
 ## Skills em todos os agentes
 
 Skills são copiadas para o cache `<dados>/skills` e ligadas na pasta de skills do agente. A ordem de tentativa é symlink, depois junction (Windows), depois cópia. O modo usado fica no `state.json`.
+
+Uma skill cuja pasta, ou uma pasta do caminho até ela, contém ou é um symlink (ou junction) fica de fora e aparece nos pulados com o caminho do link; as demais seguem normalmente.
