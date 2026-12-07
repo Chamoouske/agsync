@@ -189,22 +189,6 @@ jobs:
             cp "$bundle"/deb/*.deb dist/agsync-desktop-amd64.deb
           fi
 
-      - name: Sign the installers the app updates itself from
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            signed="dist/agsync-desktop-x86_64-setup.exe dist/agsync-desktop-x86_64.msi"
-          else
-            signed="dist/agsync-desktop-x86_64.AppImage"
-          fi
-          for file in $signed; do
-            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "$VERSION" "$file"
-            test -s "$file.sig"
-          done
-
       - name: Upload the installers for the publish job
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -212,9 +196,42 @@ jobs:
           path: crates/agsync-desktop/dist/*
           if-no-files-found: error
 
+  sign:
+    name: sign the desktop updates
+    needs: [version, desktop]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Download the installers, without the repository
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Sign the installers the app updates itself from
+        working-directory: dist
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for file in agsync-desktop-x86_64-setup.exe agsync-desktop-x86_64.msi agsync-desktop-x86_64.AppImage; do
+            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "$VERSION" "$file"
+            test -s "$file.sig"
+          done
+
+      - name: Upload only the signatures for the publish job
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: updater-signatures
+          path: dist/*.sig
+          if-no-files-found: error
+
   publish:
     name: publish
-    needs: [version, build, desktop]
+    needs: [version, build, desktop, sign]
     if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -246,13 +263,13 @@ jobs:
         run: sha256sum agsync-* > SHA256SUMS
 
       - name: Write latest.json for the desktop updater
-        if: ${{ needs.desktop.result == 'success' }}
+        if: ${{ needs.sign.result == 'success' }}
         run: |
           scripts/updater-manifest.sh "$VERSION" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" dist > "$RUNNER_TEMP/latest.json"
           mv "$RUNNER_TEMP/latest.json" dist/latest.json
 
-      - name: Keep the previous latest.json when the desktop build failed
-        if: ${{ needs.desktop.result != 'success' }}
+      - name: Keep the previous latest.json when the desktop build or its signing failed
+        if: ${{ needs.sign.result != 'success' }}
         run: |
           if gh release download --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir dist; then
             echo "::warning::desktop build failed: this release carries the previous latest.json"
