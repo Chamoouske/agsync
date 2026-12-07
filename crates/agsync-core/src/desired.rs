@@ -1,7 +1,7 @@
 //! What each agent should have, from the manifest and this machine's profiles.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::Context as _;
 
@@ -101,7 +101,7 @@ impl Desired {
                 Some(src) if skill.git.is_some() => (src.dir.clone(), Some(src.sha.clone())),
                 _ => (ctx.root.join(skill.path.as_deref().unwrap_or("")), None),
             };
-            match skill_hash(&dir) {
+            match skill_hash(&dir, skill.path.as_deref().unwrap_or("")) {
                 Ok(hash) => {
                     desired.skills.insert(name, SkillSrc { dir, hash, sha });
                 }
@@ -159,15 +159,26 @@ impl Desired {
     }
 }
 
-/// Entry as written in the manifest, with `{dir}` pointing at the source checkout.
-fn skill_hash(dir: &Path) -> anyhow::Result<String> {
-    let meta = std::fs::symlink_metadata(dir).with_context(|| format!("ler {}", dir.display()))?;
-    if meta.is_symlink() {
-        anyhow::bail!("link simbolico recusado: {}", dir.display());
+/// Hash of the skill folder `dir`, reached through `rel` from the repo or checkout root.
+/// Fails when `dir` or any folder of `rel` leading to it is a symbolic link.
+fn skill_hash(dir: &Path, rel: &str) -> anyhow::Result<String> {
+    let depth = Path::new(rel)
+        .components()
+        .filter(|c| matches!(c, Component::Normal(_)))
+        .count();
+    let mut part = dir.to_path_buf();
+    for _ in 0..depth {
+        let meta =
+            std::fs::symlink_metadata(&part).with_context(|| format!("ler {}", part.display()))?;
+        if meta.is_symlink() {
+            anyhow::bail!("link simbolico recusado: {}", part.display());
+        }
+        part.pop();
     }
     hash_dir(dir)
 }
 
+/// Entry as written in the manifest, with `{dir}` pointing at the source checkout.
 fn mcp_spec(name: &str, mcp: &Mcp, sources: &Resolved) -> (McpSpec, Option<String>) {
     let spec = McpSpec::from_manifest(mcp);
     match sources.mcps.get(name) {
@@ -388,5 +399,29 @@ plugins:
         let d = desired(&tmp, &m, &src, &[], "claude");
         assert!(d.held_skills.contains("hello"));
         assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_under_a_linked_folder_is_held() {
+        let (tmp, m) = setup();
+        let real = tmp.path().join("elsewhere");
+        std::fs::rename(tmp.path().join("skills"), &real).unwrap();
+        std::os::unix::fs::symlink(&real, tmp.path().join("skills")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+    }
+
+    #[test]
+    fn remote_skill_with_missing_checkout_is_held_alone() {
+        let (tmp, m) = setup();
+        std::fs::remove_dir_all(tmp.path().join("checkout")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("remote-skill"));
+        assert!(d.skills.contains_key("hello"));
     }
 }

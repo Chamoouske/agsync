@@ -33,7 +33,9 @@ fn collect_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> anyhow::Res
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_string();
         let rel = format!("{prefix}{name}");
-        let kind = entry.file_type()?;
+        let kind = entry
+            .file_type()
+            .with_context(|| format!("ler {}", entry.path().display()))?;
         if kind.is_symlink() {
             anyhow::bail!("link simbolico recusado: {}", entry.path().display());
         }
@@ -86,7 +88,11 @@ mod tests {
         std::fs::write(d.join("SKILL.md"), "a").unwrap();
         std::os::unix::fs::symlink("..", d.join("x")).unwrap();
         let err = format!("{:#}", hash_dir(d).unwrap_err());
-        assert!(err.contains("link simbolico") && err.contains('x'), "{err}");
+        let link = d.join("x").display().to_string();
+        assert!(
+            err.contains("link simbolico") && err.contains(&link),
+            "{err}"
+        );
     }
 
     #[cfg(unix)]

@@ -102,7 +102,9 @@ pub fn copy_dir(src: &Path, dest: &Path) -> anyhow::Result<()> {
         let entry = entry?;
         let from = entry.path();
         let to = dest.join(entry.file_name());
-        let kind = entry.file_type()?;
+        let kind = entry
+            .file_type()
+            .with_context(|| format!("ler {}", from.display()))?;
         if kind.is_symlink() {
             anyhow::bail!("link simbolico recusado: {}", from.display());
         }
@@ -294,5 +296,22 @@ mod tests {
             copy_dir(&src, &tmp.path().join("copy")).unwrap_err()
         );
         assert!(err.contains("link simbolico"), "{err}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn junction_inside_skill_is_refused() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("id_rsa"), "secret").unwrap();
+        let src = skill(tmp.path(), "v1");
+        junction(&outside, &src.join("ssh")).unwrap();
+        let hash_err = format!("{:#}", hash_dir(&src).unwrap_err());
+        assert!(hash_err.contains("link simbolico"), "{hash_err}");
+        let dest = tmp.path().join("copy");
+        let copy_err = format!("{:#}", copy_dir(&src, &dest).unwrap_err());
+        assert!(copy_err.contains("link simbolico"), "{copy_err}");
+        assert!(!dest.join("ssh").join("id_rsa").exists());
     }
 }
