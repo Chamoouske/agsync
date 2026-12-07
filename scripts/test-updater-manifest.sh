@@ -68,4 +68,33 @@ out=$("$script" v1.2.3 "$base" "$dist" 2> /dev/null) && code=0 || code=$?
 [ "$code" != 0 ] && failed=0 || failed=1
 check "refuses a version with the v" "$failed" "exit $code"
 
+
+printf 'c2lnLW1zaQ==' > "$dist/agsync-desktop-x86_64.msi.sig"
+
+for asset in agsync-desktop-x86_64-setup.exe agsync-desktop-x86_64.AppImage; do
+  mv "$dist/$asset.sig" "$dist/$asset.sig.bak"
+  out=$("$script" 1.2.3 "$base" "$dist" 2> "$dist/err") && code=0 || code=$?
+  [ "$code" != 0 ] && [ -z "$out" ] && grep -q "$asset.sig" "$dist/err" && failed=0 || failed=1
+  check "refuses and names the missing $asset signature" "$failed" "exit $code [$out]"
+  mv "$dist/$asset.sig.bak" "$dist/$asset.sig"
+done
+
+for bad in 1.2 1.2.3-rc1 1.2.3.4 latest ""; do
+  out=$("$script" "$bad" "$base" "$dist" 2> /dev/null) && code=0 || code=$?
+  [ "$code" != 0 ] && [ -z "$out" ] && failed=0 || failed=1
+  check "refuses the version [$bad]" "$failed" "exit $code [$out]"
+done
+
+out=$("$script" 1.2.3 "$base" 2> /dev/null) && code=0 || code=$?
+[ "$code" = 2 ] && failed=0 || failed=1
+check "usage error without the dist dir" "$failed" "exit $code"
+
+: > "$dist/agsync-desktop-x86_64-setup.exe.sig"
+out=$("$script" 1.2.3 "$base" "$dist" 2> /dev/null) && code=0 || code=$?
+[ "$code" != 0 ] && [ -z "$out" ] && failed=0 || failed=1
+check "refuses an empty NSIS signature" "$failed" "exit $code [$out]"
+printf 'c2lnLW5zaXM=' > "$dist/agsync-desktop-x86_64-setup.exe.sig"
+
+
+
 exit "$failures"
