@@ -18,10 +18,11 @@ São os mesmos passos do CI. Para rodar sem mexer na sua máquina e para os test
 ## Branches e PR
 
 - Mudança normal: crie a branch a partir de `stage` e abra o PR para `stage`.
-- Hotfix: crie a branch a partir de `master` e abra o PR para `master`.
+- Hotfix: também vai por PR para `stage`; depois do merge, dispare o `promote` na mão (Actions > promote > Run workflow).
+- `master` só recebe o PR de promoção (`stage`) e o PR de manifests da release (`release/manifests-*`). PR de qualquer outra branch para `master` fica bloqueado pelo check `master pull request`.
 - `stage` é promovido para `master` uma vez por dia, e o merge em `master` gera a release.
 - Commits seguem [Conventional Commits](https://www.conventionalcommits.org/): o tipo decide a próxima versão.
-- O PR só entra com os checks `check (ubuntu-latest)`, `check (windows-latest)`, `desktop (ubuntu-latest)` e `desktop (windows-latest)` verdes.
+- O PR só entra com os checks `check (ubuntu-latest)`, `check (windows-latest)`, `desktop (ubuntu-latest)`, `desktop (windows-latest)` e `conventional commits` verdes; em `master`, também `master pull request`.
 - O título do PR e as mensagens dos commits seguem Conventional Commits; o [`CHANGELOG.md`](CHANGELOG.md) é gerado na release a partir dos commits, então não edite à mão.
 - Mudou a CLI ou o comportamento? Atualize a documentação em `docs/` (veja [Esta documentação](docs/src/contribuicao/documentacao.md)).
 

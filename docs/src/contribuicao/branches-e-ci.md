@@ -2,12 +2,12 @@
 
 ## Fluxo de branches
 
-O repo publica no máximo uma release por dia, fora hotfixes:
+O repo publica no máximo uma release por dia, fora hotfixes. `master` só recebe dois PRs: a promoção de `stage` e os manifests da release (`release/manifests-*`, aberto pelo workflow `release`).
 
 - **Mudança normal**: crie a branch a partir de `stage` e abra o PR para `stage` (a branch padrão do repo).
 - **Promoção diária**: o workflow `promote` roda todo dia às 00:00 UTC (21:00 em Brasília) e também pode ser disparado na mão (Actions > promote > Run workflow). Se `stage` tem mudanças que `master` não tem, ele abre o PR `stage` -> `master` e liga o auto-merge com merge commit. Se os checks obrigatórios do commit de `stage` já passaram, o PR nasce pronto para merge e o GitHub recusa o auto-merge ("clean status"); nesse caso o workflow faz o merge direto, preso ao commit que foi checado (`--match-head-commit`). Se nesse meio tempo o CI do PR entrou na fila, o ruleset bloqueia o merge direto, e o workflow espera alguns segundos e liga o auto-merge de novo, até 6 tentativas (`scripts/merge-pr.sh`). Qualquer outra falha faz o job falhar. O merge em `master` dispara a release. Sem mudanças, não faz nada. Se todos os commits novos de `stage` (fora merges e o `chore: sync stage with master`) forem `chore(deps)`, `chore(deps-dev)` ou `ci(deps)`, ele também não abre o PR e registra no resumo do job que pulou por só ter dependências (`scripts/only-deps.sh`); essas atualizações vão junto com a próxima promoção que tiver outro commit (`feat`, `fix`, `docs` etc.). O agendamento do GitHub pode atrasar alguns minutos.
-- **Hotfix**: crie a branch a partir de `master` e abra o PR direto para `master`. O merge dispara a release na hora.
-- **Volta para `stage`**: a cada push em `master` (promoção, hotfix ou PR de manifests), o workflow `sync-stage` abre o PR `master` -> `stage` com auto-merge, para `stage` sempre conter `master`. Como no `promote`, se o PR já nasce pronto para merge, o workflow faz o merge direto. Se esse PR tiver conflito, o job falha e o PR fica aberto: resolva numa branch a partir de `stage` e faça o merge na mão.
+- **Hotfix**: crie a branch a partir de `stage` e abra o PR para `stage`, como uma mudança normal. Depois do merge, dispare o `promote` na mão (Actions > promote > Run workflow) para a release sair na hora, sem esperar o horário diário.
+- **Volta para `stage`**: a cada push em `master` (promoção ou PR de manifests), o workflow `sync-stage` abre o PR `master` -> `stage` com auto-merge, para `stage` sempre conter `master`. Como no `promote`, se o PR já nasce pronto para merge, o workflow faz o merge direto. Se esse PR tiver conflito, o job falha e o PR fica aberto: resolva numa branch a partir de `stage` e faça o merge na mão.
 
 Os PRs `stage` -> `master` e `master` -> `stage` são sempre mergeados com merge commit, nunca squash ou rebase: o squash juntaria os commits num título só e o `scripts/next-version.sh` perderia os `feat`/`fix`, e os dois deixariam `stage` e `master` divergentes.
 
@@ -17,7 +17,10 @@ Toda mudança entra em `stage` ou `master` por PR. Os rulesets `stage` ([`.githu
 
 - os checks `check (ubuntu-latest)` e `check (windows-latest)` do workflow `ci` (`cargo fmt --check`, `cargo clippy -D warnings` e `cargo test`), vindos do GitHub Actions;
 - os checks `desktop (ubuntu-latest)` e `desktop (windows-latest)` do workflow `desktop` (build do frontend, `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` em `crates/agsync-desktop`); num PR que não mexe em `crates/agsync-desktop/`, `crates/agsync-core/` nem no workflow, os passos são pulados e o check passa;
+- o check `conventional commits` do workflow `conventional-commits`;
 - nenhum push direto, force push ou remoção da branch.
+
+O `master` exige também o check `master pull request` do workflow `master-pr`. Ele falha quando a branch do PR não é `stage` nem `release/manifests-*` deste repo, ou quando o título do PR não segue Conventional Commits (o squash usa o título). Um check obrigatório vale pelo commit, não pelo PR: dois PRs com o mesmo commit no topo dividem o resultado. Por isso o check também confere todo outro PR aberto para `master` com o mesmo commit no topo, e fica vermelho se algum deles estiver fora da regra. Depois de fechar o PR errado, rode o check de novo no PR certo (Re-run jobs). Os PRs para `stage` não rodam esse check, então não podem satisfazê-lo.
 
 Só o `master` exige também a branch do PR atualizada com `master` antes do merge. O `stage` não exige, senão o PR `master` -> `stage` nunca poderia ser mergeado.
 
@@ -37,6 +40,7 @@ gh api -X PUT repos/Chamoouske/agsync/rulesets/27474564 --input .github/rulesets
 | `ci` | push, PR e chamado pelo `release` | job `check` (fmt, clippy, testes) em Windows e Linux; job `manifests` (actionlint, testes dos scripts, manifests contra o binário publicado, schemas) |
 | `desktop` | push em `stage` ou `master` e PR | job `desktop` (build do frontend, fmt, clippy e testes do app desktop) em Windows e Linux; em PR, só roda os passos se o PR mexe no desktop ou no `agsync-core` |
 | `conventional-commits` | PR (aberto, editado, push ou reaberto) | check `conventional commits`: título do PR e commits (fora merges) em Conventional Commits |
+| `master-pr` | PR para `master` (aberto, editado, push ou reaberto) | check `master pull request`: branch do PR é `stage` ou `release/manifests-*` e título em Conventional Commits, neste PR e em todo PR aberto para `master` com o mesmo commit no topo (`scripts/check-master-pr.sh`) |
 | `docs` | PR e push em `stage` ou `master` que mexem em `docs/`, no `CHANGELOG.md` ou no próprio workflow | gera a ajuda da CLI e confere que está em dia, roda `mdbook build` e confere os links internos; em push em `master`, publica no GitHub Pages |
 | `promote` | todo dia às 00:00 UTC e manual | PR `stage` -> `master` |
 | `sync-stage` | push em `master` e manual | PR `master` -> `stage` |
