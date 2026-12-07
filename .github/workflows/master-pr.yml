@@ -5,6 +5,10 @@ on:
     branches: [master]
     types: [opened, edited, synchronize, reopened]
 
+concurrency:
+  group: master-pr-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   pull-requests: read
@@ -28,6 +32,7 @@ jobs:
           persist-credentials: false
 
       - name: Check every open pull request to master with this head commit
+        shell: bash
         run: |
           {
             printf '%s\t%s\t%s\t%s\n' "$HEAD_REPO" "$HEAD_REF" "$NUMBER" "$PR_TITLE"
