@@ -160,6 +160,8 @@ jobs:
         run: scripts/place-sidecar.sh "$RUNNER_TEMP/cli/${{ matrix.cli }}"
 
       - name: Build the installers
+        env:
+          PATCHELF: ${{ github.workspace }}/scripts/patchelf-keep-sidecar.sh
         run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --bundles ${{ matrix.bundles }} -- --locked
 
       - name: Check that the sidecar in the build is the CLI artifact

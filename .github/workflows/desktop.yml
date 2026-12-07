@@ -143,6 +143,7 @@ jobs:
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
         env:
           TAURI_CLI_VERSION: 2.12.6
+          PATCHELF: ${{ github.workspace }}/scripts/patchelf-keep-sidecar.sh
         run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles appimage,deb -- --locked
 
       - name: Check that the installers carry the sidecar, as the release does
