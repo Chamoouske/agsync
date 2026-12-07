@@ -33,7 +33,8 @@
           { "context": "check (windows-latest)", "integration_id": 15368 },
           { "context": "desktop (ubuntu-latest)", "integration_id": 15368 },
           { "context": "desktop (windows-latest)", "integration_id": 15368 },
-          { "context": "conventional commits", "integration_id": 15368 }
+          { "context": "conventional commits", "integration_id": 15368 },
+          { "context": "master pull request", "integration_id": 15368 }
         ]
       }
     }

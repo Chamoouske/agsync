@@ -1,0 +1,36 @@
+name: master-pr
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: master pull request
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - name: Check out the check scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every open pull request to master with this head commit
+        run: |
+          {
+            printf '%s\t%s\t%s\t%s\n' "$HEAD_REPO" "$HEAD_REF" "$NUMBER" "$PR_TITLE"
+            gh api --paginate "repos/$GH_REPO/pulls?state=open&base=master&per_page=100" \
+              --jq ".[] | select(.head.sha == \"$HEAD_SHA\" and .number != $NUMBER) | [(.head.repo.full_name // \"\"), .head.ref, (.number | tostring), .title] | @tsv"
+          } | scripts/check-master-pr.sh "$GH_REPO"
