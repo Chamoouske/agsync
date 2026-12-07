@@ -11,6 +11,7 @@ pub fn hash_bytes(bytes: &[u8]) -> String {
 }
 
 /// Hash of a folder: relative paths and contents of every file, in sorted order.
+/// Fails on a symbolic link inside the folder instead of following it.
 pub fn hash_dir(dir: &Path) -> anyhow::Result<String> {
     let mut files = Vec::new();
     collect_files(dir, "", &mut files)?;
@@ -32,7 +33,11 @@ fn collect_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> anyhow::Res
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_string();
         let rel = format!("{prefix}{name}");
-        if entry.path().is_dir() {
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            anyhow::bail!("link simbolico recusado: {}", entry.path().display());
+        }
+        if kind.is_dir() {
             collect_files(&entry.path(), &format!("{rel}/"), out)?;
         } else {
             out.push(rel);
@@ -71,5 +76,30 @@ mod tests {
         assert_ne!(changed, first);
         std::fs::rename(d.join("sub/x.txt"), d.join("sub/y.txt")).unwrap();
         assert_ne!(hash_dir(d).unwrap(), changed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dir_hash_refuses_link_loop() {
+        let dir = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let d = dir.path();
+        std::fs::write(d.join("SKILL.md"), "a").unwrap();
+        std::os::unix::fs::symlink("..", d.join("x")).unwrap();
+        let err = format!("{:#}", hash_dir(d).unwrap_err());
+        assert!(err.contains("link simbolico") && err.contains('x'), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dir_hash_refuses_link_outside() {
+        let outside = crate::tmp::TempDir::new("agsync-test").unwrap();
+        std::fs::write(outside.path().join("id_rsa"), "secret").unwrap();
+        let dir = crate::tmp::TempDir::new("agsync-test").unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("ssh")).unwrap();
+        let err = format!("{:#}", hash_dir(dir.path()).unwrap_err());
+        assert!(
+            err.contains("link simbolico") && err.contains("ssh"),
+            "{err}"
+        );
     }
 }

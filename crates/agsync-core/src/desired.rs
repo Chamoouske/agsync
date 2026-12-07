@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use anyhow::Context as _;
+
 use crate::deliver::{KeepsRef, McpWant, missing_hint};
 use crate::hash::hash_dir;
 use crate::manifest::{Manifest, Mcp, selected, targets};
@@ -99,8 +101,12 @@ impl Desired {
                 Some(src) if skill.git.is_some() => (src.dir.clone(), Some(src.sha.clone())),
                 _ => (ctx.root.join(skill.path.as_deref().unwrap_or("")), None),
             };
-            let hash = hash_dir(&dir)?;
-            desired.skills.insert(name, SkillSrc { dir, hash, sha });
+            match skill_hash(&dir) {
+                Ok(hash) => {
+                    desired.skills.insert(name, SkillSrc { dir, hash, sha });
+                }
+                Err(e) => desired.hold_skill(&name, agent, &e),
+            }
         }
         for plugin in &ctx.manifest.plugins {
             let plugin = &plugin.value;
@@ -126,6 +132,11 @@ impl Desired {
         }
     }
 
+    fn hold_skill(&mut self, name: &str, agent: &str, err: &anyhow::Error) {
+        self.held_skills.insert(name.to_string());
+        self.skipped.push(format!("{agent}: skill {name}: {err:#}"));
+    }
+
     pub fn mcp_wants(&self) -> BTreeMap<String, Want> {
         self.mcps
             .iter()
@@ -149,6 +160,14 @@ impl Desired {
 }
 
 /// Entry as written in the manifest, with `{dir}` pointing at the source checkout.
+fn skill_hash(dir: &Path) -> anyhow::Result<String> {
+    let meta = std::fs::symlink_metadata(dir).with_context(|| format!("ler {}", dir.display()))?;
+    if meta.is_symlink() {
+        anyhow::bail!("link simbolico recusado: {}", dir.display());
+    }
+    hash_dir(dir)
+}
+
 fn mcp_spec(name: &str, mcp: &Mcp, sources: &Resolved) -> (McpSpec, Option<String>) {
     let spec = McpSpec::from_manifest(mcp);
     match sources.mcps.get(name) {
@@ -321,5 +340,53 @@ plugins:
             "{:?}",
             d.skipped
         );
+    }
+
+    #[test]
+    fn unreadable_skill_is_held_alone() {
+        let (tmp, m) = setup();
+        std::fs::remove_dir_all(tmp.path().join("skills/hello")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(!d.skills.contains_key("hello"));
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        assert!(
+            d.skipped[0].contains("claude: skill hello:"),
+            "{:?}",
+            d.skipped
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_with_link_is_held_alone() {
+        let (tmp, m) = setup();
+        let link = tmp.path().join("skills/hello/x");
+        std::os::unix::fs::symlink("..", &link).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(!d.skills.contains_key("hello"));
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        let msg = &d.skipped[0];
+        assert!(
+            msg.contains("skill hello") && msg.contains("link simbolico"),
+            "{msg}"
+        );
+        assert!(msg.contains(&link.display().to_string()), "{msg}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_folder_that_is_a_link_is_held() {
+        let (tmp, m) = setup();
+        let real = tmp.path().join("elsewhere");
+        std::fs::rename(tmp.path().join("skills/hello"), &real).unwrap();
+        std::os::unix::fs::symlink(&real, tmp.path().join("skills/hello")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
     }
 }
