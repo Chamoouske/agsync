@@ -234,7 +234,7 @@ fn update_from_scoop_prints_the_scoop_command_and_keeps_the_notice() {
 }
 
 #[test]
-fn update_next_to_the_desktop_app_points_to_the_installer_and_changes_nothing() {
+fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     let mut env = setup();
     let exe = agsync_copy(&env);
     let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
@@ -252,7 +252,8 @@ fn update_next_to_the_desktop_app_points_to_the_installer_and_changes_nothing() 
     let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("instalado com o app agsync-desktop"), "{out}");
-    assert!(out.contains("instalador"), "{out}");
+    assert!(out.contains("Atualizar agsync na bandeja"), "{out}");
+    assert!(out.contains("deb novo da release"), "{out}");
     assert!(env.data.join("update.json").exists());
     assert_eq!(
         std::fs::read(&exe).unwrap(),
