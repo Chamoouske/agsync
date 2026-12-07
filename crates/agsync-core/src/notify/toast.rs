@@ -81,7 +81,7 @@ mod tests {
             .unwrap();
         let tags: Vec<String> = history
             .into_iter()
-            .map(|t| t.Tag().unwrap().to_string())
+            .map(|t| t.Tag().unwrap().to_string_lossy())
             .collect();
         println!("toast mostrado pelo AUMID {AUMID}; central de acoes tem tags {tags:?}");
         assert!(tags.iter().any(|t| t == TAG));
