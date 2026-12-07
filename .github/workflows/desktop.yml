@@ -14,8 +14,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: windows-latest
+            runner: windows-latest
+          - os: ubuntu-latest
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
@@ -35,7 +39,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ] \
             || git diff --name-only "origin/$BASE_REF...HEAD" \
-              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|src/|Cargo\.(toml|lock)$|build\.rs$|scripts/place-sidecar\.sh$|scripts/check-(sidecar|bundles)\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|scripts/test-installed-cli\.ps1$|scripts/(test-)?watch-windows\.ps1$|\.github/workflows/desktop\.yml$)'; then
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|src/|Cargo\.(toml|lock)$|build\.rs$|scripts/place-sidecar\.sh$|scripts/check-(sidecar|bundles)\.sh$|scripts/patchelf-keep-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|scripts/test-installed-cli\.ps1$|scripts/(test-)?watch-windows\.ps1$|\.github/workflows/(desktop|release)\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -46,7 +50,7 @@ jobs:
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf musl-tools
 
       - name: Install the stable Rust toolchain with rustfmt and clippy
         if: steps.changes.outputs.run == 'true'
@@ -82,12 +86,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: npm test --prefix ui
 
-      - name: Put a placeholder where the CLI sidecar goes
+      - name: Build the static CLI as the release does and put it where the sidecar goes
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
         working-directory: .
         run: |
-          echo "agsync sidecar placeholder" > "$RUNNER_TEMP/agsync-placeholder"
-          scripts/place-sidecar.sh "$RUNNER_TEMP/agsync-placeholder"
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          scripts/place-sidecar.sh target/x86_64-unknown-linux-musl/release/agsync
 
       - name: Build the CLI and put it where the sidecar goes, so the installer test runs the real agsync
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
@@ -144,7 +149,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         working-directory: .
         run: |
-          cli="$RUNNER_TEMP/agsync-placeholder"
+          cli=target/x86_64-unknown-linux-musl/release/agsync
           if [ "$RUNNER_OS" = Windows ]; then
             cli=target/debug/agsync.exe
           fi
