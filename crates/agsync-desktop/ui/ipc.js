@@ -217,6 +217,13 @@
  * @property {string | null} newer newer release recorded by check
  * @property {boolean} scoop Scoop installed the CLI: the update is `scoop update agsync`
  * @property {boolean} installer the app's installer shipped the CLI: the update is the app's new installer
+ * @property {boolean} app_update the app updates itself with `update_app` (Windows installers, AppImage)
+ */
+
+/**
+ * A step of `update_app`, sent as it happens: bytes of the new app downloaded (`total` is null
+ * when the server does not say), then the install, after which the app quits and reopens.
+ * @typedef {{ kind: "downloading", downloaded: number, total: number | null } | { kind: "installing" }} UpdateStep
  */
 
 /**
@@ -262,11 +269,11 @@ export async function invoke(command, args, onEvent, options = {}) {
 
 /**
  * Commands that are not given up on: an apply can take as long as its builds do, and
- * `update_cli` as long as the download. `secret_set`
+ * `update_cli` and `update_app` as long as the download. `secret_set`
  * is here for another reason: its arguments hold a secret, and a call that waits under a key made
  * of its arguments (below) would keep it in a map.
  */
-const NO_DEADLINE = new Set(["apply", "rollback", "secret_set", "update_cli"]);
+const NO_DEADLINE = new Set(["apply", "rollback", "secret_set", "update_cli", "update_app"]);
 
 /** What a command is called in a message to a person. */
 const LABELS = {

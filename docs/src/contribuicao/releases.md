@@ -1,6 +1,6 @@
 # Releases
 
-Cada push em `master` (fora `*.md`, `docs/`, `LICENSE*`, `packaging/` e o workflow `docs`) roda o workflow `release`. Esses pushes vêm da promoção diária de `stage` ou de um hotfix (veja [Branches e CI](branches-e-ci.md)).
+Cada push em `master` (fora `*.md`, `docs/`, `LICENSE*`, `packaging/` e o workflow `docs`) roda o workflow `release`. Esses pushes vêm da promoção de `stage`, diária ou disparada na mão para um hotfix (veja [Branches e CI](branches-e-ci.md)).
 
 ## Versão
 

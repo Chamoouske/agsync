@@ -56,6 +56,9 @@ jobs:
       - name: Test the Conventional Commits check
         run: scripts/test-check-conventional.sh
 
+      - name: Test the master pull request check
+        run: scripts/test-check-master-pr.sh
+
       - name: Test the dependency-only promotion check
         run: scripts/test-only-deps.sh
 
@@ -68,6 +71,9 @@ jobs:
 
       - name: Test the desktop deb pre-removal script
         run: scripts/test-deb-prerm.sh
+
+      - name: Test the desktop updater manifest
+        run: scripts/test-updater-manifest.sh
 
       - name: Check that the manifests match the published asset
         run: scripts/check-manifests.sh --remote
