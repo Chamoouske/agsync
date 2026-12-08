@@ -4,6 +4,19 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.21.0] - 2026-12-08
+
+### Adicionado
+
+- Atualizar o app em um clique pela bandeja com tauri-plugin-updater (#182)
+
+### CI
+
+- Assina as atualizações do desktop e publica latest.json (#181)
+- Only accept pull requests from stage and release/manifests (#183)
+
+[0.21.0]: https://github.com/Chamoouske/agsync/compare/v0.20.3...v0.21.0
+
 ## [0.20.3] - 2026-12-07
 
 [0.20.3]: https://github.com/Chamoouske/agsync/compare/v0.20.2...v0.20.3
