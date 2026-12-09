@@ -179,12 +179,13 @@ pub fn run(
 }
 
 /// A build as the plan showed it to the user: its name, the commit it resolved to and the
-/// commands it runs.
+/// digest of the commands it runs, as the status view gave it (the view masks secrets in
+/// the commands, so the digest of the raw ones stands for what the user agreed to run).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ReviewedBuild {
     pub name: String,
     pub sha: String,
-    pub commands: Vec<String>,
+    pub commands_digest: String,
 }
 
 impl ReviewedBuild {
@@ -193,7 +194,7 @@ impl ReviewedBuild {
         let job = |j: &crate::source::BuildJob| ReviewedBuild {
             name: j.name.clone(),
             sha: j.sha.clone(),
-            commands: j.commands.clone(),
+            commands_digest: crate::hash::hash_list(&j.commands),
         };
         report.builds.iter().map(job).collect()
     }
@@ -230,7 +231,7 @@ pub fn ensure_reviewed(
                 short(&seen.sha),
                 short(&build.sha)
             ),
-            Some(seen) if seen.commands != build.commands => anyhow::bail!(
+            Some(seen) if seen.commands_digest != build.commands_digest => anyhow::bail!(
                 "os comandos do build {} mudaram desde a revisao: nada foi aplicado; revise de novo",
                 build.name
             ),

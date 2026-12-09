@@ -10,6 +10,17 @@ pub fn hash_bytes(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
+/// Hex SHA-256 of a list of texts: each one's length and bytes in order, so neither the order
+/// nor where one text ends and the next begins can change without changing the hash.
+pub fn hash_list(items: &[String]) -> String {
+    let mut hasher = Sha256::new();
+    for item in items {
+        hasher.update((item.len() as u64).to_le_bytes());
+        hasher.update(item.as_bytes());
+    }
+    hex(&hasher.finalize())
+}
+
 /// Hash of a folder: relative paths and contents of every file, in sorted order.
 /// Fails on a symbolic link inside the folder instead of following it.
 pub fn hash_dir(dir: &Path) -> anyhow::Result<String> {
