@@ -250,6 +250,37 @@ mod tests {
     }
 
     #[test]
+    fn a_build_escapes_every_bidi_character_of_its_commands() {
+        for c in [
+            '\u{061C}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}',
+            '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ] {
+            let view = BuildView::of(
+                &job("git@h.io:o/srv.git", &format!("a{c}b")),
+                &Origins::new(),
+            );
+            assert_eq!(view.commands, [format!("a\\u{{{:x}}}b", c as u32)]);
+        }
+    }
+
+    #[test]
+    fn a_build_masks_a_credential_url_and_escapes_bidi_in_the_same_command() {
+        let view = BuildView::of(
+            &job(
+                "git@h.io:o/srv.git",
+                &format!("git clone https://dono:{TOKEN}@h.io/d.git \u{202E}echo a://$(id)@b"),
+            ),
+            &Origins::new(),
+        );
+        assert_eq!(
+            view.commands,
+            [r"git clone https://***@h.io/d.git \u{202e}echo a://$(id)@b"]
+        );
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains(TOKEN), "{json}");
+    }
+
+    #[test]
     fn a_build_without_a_secret_is_shown_as_it_is() {
         let view = BuildView::of(&job("git@h.io:o/srv.git", "npm ci"), &Origins::new());
         assert_eq!(view.repo, "git@h.io:o/srv.git");

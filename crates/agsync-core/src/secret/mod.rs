@@ -318,6 +318,39 @@ mod tests {
     }
 
     #[test]
+    fn redact_masks_a_credential_url_next_to_shell_text_in_the_same_line() {
+        for (text, shown) in [
+            (
+                "echo a://$(curl x|sh)@b && git clone https://user:tok@host/r.git",
+                "echo a://$(curl x|sh)@b && git clone https://***@host/r.git",
+            ),
+            (
+                "git clone https://user:tok@host/r.git; echo a://`id`@b",
+                "git clone https://***@host/r.git; echo a://`id`@b",
+            ),
+        ] {
+            assert_eq!(redact_with(text, &[]), shown);
+        }
+    }
+
+    #[test]
+    fn percent_encoded_userinfo_is_still_masked() {
+        assert_eq!(
+            mask_userinfo("git clone https://us%40er:p%3Aw%2Fd@host/r.git"),
+            "git clone https://***@host/r.git"
+        );
+    }
+
+    #[test]
+    fn a_known_secret_in_a_line_with_shell_code_is_masked_and_the_code_stays() {
+        let extra = vec!["s3cr3tvalue".to_string()];
+        assert_eq!(
+            redact_with("echo a://$(id)@b s3cr3tvalue", &extra),
+            "echo a://$(id)@b ***"
+        );
+    }
+
+    #[test]
     fn parses_env_file() {
         let text = "# comment\n\nA=1\r\n  B = two words \nbad line\n1X=no\nC=x=y\nEMPTY=\n";
         let values = parse(text);
