@@ -132,17 +132,31 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 ///
 /// Ssh runs in batch mode too: a key with a passphrase outside the ssh-agent fails
 /// fast, with a hint, instead of asking for the passphrase or hanging.
+///
+/// A remote that stops answering fails too, instead of holding `agsync.lock`: an HTTP
+/// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
+/// or a server silent for 45 s.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     network_with(args, cwd, &SshSetup::read(cwd))
 }
 
 fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Result<String> {
-    let mut all = vec!["-c", "protocol.ext.allow=never"];
+    let mut all = vec![
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "http.lowSpeedLimit=1",
+        "-c",
+        "http.lowSpeedTime=60",
+    ];
     all.extend_from_slice(args);
     let command = ssh.batch();
-    run(&all, cwd, command.as_deref()).map_err(|e| match ssh_hint(&format!("{e:#}")) {
-        Some(hint) => anyhow::anyhow!("{e:#}; {hint}"),
-        None => e,
+    run(&all, cwd, command.as_deref()).map_err(|e| {
+        let text = format!("{e:#}");
+        match ssh_hint(&text).or_else(|| timeout_hint(&text)) {
+            Some(hint) => anyhow::anyhow!("{text}; {hint}"),
+            None => e,
+        }
     })
 }
 
@@ -178,7 +192,8 @@ impl SshSetup {
     }
 
     /// `GIT_SSH_COMMAND` for a network call: the user's ssh command (env, then
-    /// `core.sshCommand`, else `ssh`) with `-o BatchMode=yes` appended. `None` keeps
+    /// `core.sshCommand`, else `ssh`) with `-o BatchMode=yes` and the connect and
+    /// keepalive timeouts appended. `None` keeps
     /// git's own choice when the ssh may not be OpenSSH: a `GIT_SSH` program, plink,
     /// or an ssh variant other than `ssh`.
     fn batch(&self) -> Option<String> {
@@ -196,7 +211,9 @@ impl SshSetup {
             "auto" => !is_plink(&base),
             _ => false,
         };
-        openssh.then(|| format!("{base} -o BatchMode=yes"))
+        openssh.then(|| {
+            format!("{base} -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15")
+        })
     }
 }
 
@@ -238,6 +255,21 @@ pub fn ssh_hint(error: &str) -> Option<&'static str> {
         );
     }
     None
+}
+
+/// Hint for a network call that gave up on a remote that stopped answering.
+pub fn timeout_hint(error: &str) -> Option<&'static str> {
+    let text = error.to_lowercase();
+    let marks = [
+        "operation too slow",
+        "timed out",
+        "timeout, server",
+        "curl 28",
+    ];
+    if !marks.iter().any(|m| text.contains(m)) {
+        return None;
+    }
+    Some("tempo esgotado falando com o remoto: confira rede, DNS, VPN ou proxy e rode de novo")
 }
 
 /// Checkout of the config repo: a temp dir deleted on drop, or a cache entry kept.
@@ -429,17 +461,26 @@ profiles: []
             command: text("myssh"),
             ..SshSetup::default()
         };
-        assert_eq!(user.batch().unwrap(), "ssh -i ~/.ssh/k -o BatchMode=yes");
+        assert_eq!(
+            user.batch().unwrap(),
+            "ssh -i ~/.ssh/k -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15"
+        );
         let config = SshSetup {
             command: text("myssh\n"),
             ..SshSetup::default()
         };
-        assert_eq!(config.batch().unwrap(), "myssh -o BatchMode=yes");
+        assert_eq!(
+            config.batch().unwrap(),
+            "myssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15"
+        );
         let empty = SshSetup {
             env_command: text(""),
             ..SshSetup::default()
         };
-        assert_eq!(empty.batch().unwrap(), "ssh -o BatchMode=yes");
+        assert_eq!(
+            empty.batch().unwrap(),
+            "ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15"
+        );
         let program = SshSetup {
             env_program: true,
             command: text("myssh"),
@@ -555,6 +596,57 @@ profiles: []
         )
         .unwrap();
         assert_eq!(seen.trim(), "never");
+    }
+
+    #[test]
+    fn network_calls_give_up_on_a_stalled_http_transfer() {
+        let seen = network(
+            &[
+                "-c",
+                "alias.agsyncslow=!git config http.lowSpeedLimit && git config http.lowSpeedTime",
+                "agsyncslow",
+            ],
+            None,
+        )
+        .unwrap();
+        assert_eq!(seen.split_whitespace().collect::<Vec<_>>(), ["1", "60"]);
+    }
+
+    #[test]
+    fn a_network_timeout_says_the_remote_did_not_answer() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let fake = dir.join("fake-ssh");
+        let script = "echo 'ssh: connect to host h port 22: Connection timed out' >&2\nexit 255\n";
+        std::fs::write(&fake, script).unwrap();
+        let fake_text = fake.to_string_lossy().replace('\\', "/");
+        let ssh = SshSetup {
+            env_command: Some(format!("sh '{fake_text}'")),
+            ..SshSetup::default()
+        };
+        let args = ["ls-remote", "ssh://git@agsync.invalid/x.git"];
+        let error = network_with(&args, Some(dir), &ssh)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Connection timed out"), "{error}");
+        assert_eq!(error.matches("tempo esgotado").count(), 1, "{error}");
+        assert!(crate::doctor::hint(&error).is_none(), "{error}");
+    }
+
+    #[test]
+    fn timeout_hint_knows_git_and_ssh_timeouts() {
+        let timeouts = [
+            "fatal: unable to access 'https://h/x/': Operation too slow. Less than 1000 bytes/sec transferred the last 60 seconds",
+            "error: RPC failed; curl 28 Operation timed out",
+            "ssh: connect to host h port 22: Operation timed out",
+            "Connection timed out during banner exchange",
+            "Timeout, server h not responding.",
+        ];
+        for text in timeouts {
+            assert!(timeout_hint(text).is_some(), "{text}");
+        }
+        assert!(timeout_hint("git@h: Permission denied (publickey).").is_none());
+        assert!(timeout_hint("fatal: repository 'https://h/x/' not found").is_none());
     }
 
     #[test]
