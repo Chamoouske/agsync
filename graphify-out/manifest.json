@@ -544,9 +544,9 @@
     "semantic_hash": "f97aee74505bf793b716d9b78690ef9d"
   },
   "crates/agsync-core/src/secret/mod.rs": {
-    "mtime": 1796842933.0869815,
-    "seen": 1796843025.9404387,
-    "ast_hash": "1455287c03bb638cfc57b2c15c3b6c0c",
+    "mtime": 1796843100.8935966,
+    "seen": 1796843174.149856,
+    "ast_hash": "966b4108cb618095b360129138e0021c",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/secret/reapply.rs": {
