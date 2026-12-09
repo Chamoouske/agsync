@@ -209,22 +209,30 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Download the installers, without the repository
+      - name: Download the Windows installers, without the repository
         uses: actions/download-artifact@v8.0.2
         with:
-          pattern: desktop-*
+          name: desktop-Windows
           path: dist
-          merge-multiple: true
 
-      - name: Sign the installers the app updates itself from
-        working-directory: dist
+      - name: Download the Linux installers, without the repository
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: desktop-Linux
+          path: dist
+
+      - name: Sign the installers the app updates itself from, running the signer from an empty folder
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          dist="$GITHUB_WORKSPACE/dist"
+          signer="$RUNNER_TEMP/signer"
+          mkdir "$signer"
+          cd "$signer"
           for file in agsync-desktop-x86_64-setup.exe agsync-desktop-x86_64.msi agsync-desktop-x86_64.AppImage; do
-            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "$VERSION" "$file"
-            test -s "$file.sig"
+            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "$VERSION" "$dist/$file"
+            test -s "$dist/$file.sig"
           done
 
       - name: Upload only the signatures for the publish job
