@@ -6,7 +6,8 @@
  * five seconds), `erro` (every read fails), `erro-uma-vez` (the first read fails) and
  * `falha` (the first apply fails on one item, and the plan then shows it pending at the commit
  * already applied, as after a real partial apply; the next apply works) and `build-mudou`
- * (the apply refuses: a build moved since the review), `travado` (a read never answers: with
+ * (the apply refuses: a build moved since the review), `comandos-mudaram` (the apply refuses:
+ * a build's commands changed since the review), `travado` (a read never answers: with
  * `&timeout=2000` the screen gives up after 2 s) and `excecao` (the apply answers something the
  * screen cannot draw: an exception outside the screens' own error handling).
  *
@@ -56,6 +57,7 @@ const status = {
       git_ref: "v1.2.0",
       sha: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
       commands: ["npm ci", "npm run build"],
+      commands_digest: "5d1c0a7e",
       origin: "imports.mcps git@github.com:exemplo/time.git@main",
     },
   ],
@@ -124,6 +126,9 @@ async function apply(args, onEvent) {
     }
     if (!seen) {
       throw new Error(`o build ${build.name} nao estava na revisao: nada foi aplicado; revise de novo`);
+    }
+    if (scenario === "comandos-mudaram" || seen.commands_digest !== build.commands_digest) {
+      throw new Error(`os comandos do build ${build.name} mudaram desde a revisao: nada foi aplicado; revise de novo`);
     }
   }
   if (plan.builds.length > 0 && !args.thirdParty) {

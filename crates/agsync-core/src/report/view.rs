@@ -56,6 +56,9 @@ pub struct BuildView {
     pub git_ref: String,
     pub sha: String,
     pub commands: Vec<String>,
+    /// Digest of the commands as they run, secrets included: the review sends it back so
+    /// apply runs only the commands the user saw, masked as they are in `commands`.
+    pub commands_digest: String,
     pub origin: Option<String>,
 }
 
@@ -120,6 +123,7 @@ impl BuildView {
             git_ref: job.git_ref.clone(),
             sha: job.sha.clone(),
             commands: job.commands.iter().map(|command| redact(command)).collect(),
+            commands_digest: crate::hash::hash_list(&job.commands),
             origin: origin(origins, "mcp", &job.name).map(|text| redact(&text)),
         }
     }
@@ -187,6 +191,17 @@ mod tests {
         );
         let json = serde_json::to_string(&view).unwrap();
         assert!(!json.contains(TOKEN), "{json}");
+    }
+
+    #[test]
+    fn a_build_with_masked_commands_gives_the_digest_of_the_commands_it_runs() {
+        let raw = job(
+            "git@h.io:o/srv.git",
+            &format!("git clone https://{TOKEN}@h.io/dep.git"),
+        );
+        let view = BuildView::of(&raw, &Origins::new());
+        assert_eq!(view.commands_digest, crate::hash::hash_list(&raw.commands));
+        assert_ne!(view.commands_digest, crate::hash::hash_list(&view.commands));
     }
 
     #[test]
