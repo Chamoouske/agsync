@@ -125,6 +125,9 @@ async function apply(args, onEvent) {
     if (!seen) {
       throw new Error(`o build ${build.name} nao estava na revisao: nada foi aplicado; revise de novo`);
     }
+    if (JSON.stringify(seen.commands) !== JSON.stringify(build.commands)) {
+      throw new Error(`os comandos do build ${build.name} mudaram desde a revisao: nada foi aplicado; revise de novo`);
+    }
   }
   if (plan.builds.length > 0 && !args.thirdParty) {
     throw new Error("1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado");
