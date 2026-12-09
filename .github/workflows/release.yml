@@ -324,6 +324,7 @@ jobs:
     needs: [version, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: release-pr
     permissions:
       contents: write
       pull-requests: write
@@ -409,9 +410,9 @@ jobs:
     needs: [version, manifests]
     if: ${{ !cancelled() && needs.manifests.result == 'success' && vars.WINGET_SUBMIT == 'true' }}
     runs-on: windows-latest
+    environment: winget
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download the WinGet manifests
@@ -422,6 +423,8 @@ jobs:
 
       - name: Submit the manifests to microsoft/winget-pkgs
         shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
           if (-not $env:WINGET_TOKEN) {
             echo "::warning::WINGET_TOKEN is not set; v$env:VERSION was not submitted to microsoft/winget-pkgs. Submit packaging/winget by hand with wingetcreate submit."
