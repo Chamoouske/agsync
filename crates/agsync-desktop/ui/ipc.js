@@ -34,6 +34,7 @@
  * @property {string} git_ref
  * @property {string} sha
  * @property {string[]} commands
+ * @property {string} commands_digest
  * @property {string | null} origin
  */
 

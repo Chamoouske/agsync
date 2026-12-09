@@ -105,18 +105,11 @@ test("the closing line agrees in number", () => {
   assert.equal(closing({ applied: 1, skipped: 0, failed: 1 }), "1 aplicado · 0 pulados · 1 falha");
 });
 
-test("the review sends each build shown with its name, sha and commands", () => {
-  const build = { name: "linear", repo: "r", git_ref: "v1", sha: "a1b2c3d4", commands: ["npm ci", "npm run build"] };
-  assert.deepEqual(reviewed(plan([], [build])), [{ name: "linear", sha: "a1b2c3d4", commands: ["npm ci", "npm run build"] }]);
+test("the review sends each build shown with its name, sha and the digest of its commands", () => {
+  const build = { name: "linear", repo: "r", git_ref: "v1", sha: "a1b2c3d4", commands: ["git clone https://***@h.io/dep.git"], commands_digest: "9f2c", origin: null };
+  assert.deepEqual(reviewed(plan([], [build])), [{ name: "linear", sha: "a1b2c3d4", commands_digest: "9f2c" }]);
 });
 
 test("the review of a plan without builds sends none", () => {
   assert.deepEqual(reviewed(plan([])), []);
-});
-
-test("the review keeps the order of the commands and sends only name, sha and commands", () => {
-  const build = { name: "linear", repo: "r", git_ref: "v1", sha: "a1b2c3d4", commands: ["npm run build", "npm ci"] };
-  const [sent] = reviewed(plan([], [build]));
-  assert.deepEqual(Object.keys(sent).sort(), ["commands", "name", "sha"]);
-  assert.deepEqual(sent.commands, ["npm run build", "npm ci"]);
 });

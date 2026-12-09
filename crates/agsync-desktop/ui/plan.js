@@ -102,11 +102,12 @@ export function changes(n) {
 }
 
 /**
- * The builds the review showed, as apply and rollback check them: name, sha and commands.
+ * The builds the review showed, as apply and rollback check them: name, sha and the digest
+ * of the commands, since the commands on screen have their secrets masked.
  * @param {StatusView} plan
  */
 export function reviewed(plan) {
-  return plan.builds.map((b) => ({ name: b.name, sha: b.sha, commands: b.commands }));
+  return plan.builds.map((b) => ({ name: b.name, sha: b.sha, commands_digest: b.commands_digest }));
 }
 
 /**
