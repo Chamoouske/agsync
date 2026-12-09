@@ -273,9 +273,9 @@ jobs:
         if: ${{ needs.sign.result != 'success' }}
         run: |
           if gh release download --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir dist; then
-            echo "::warning::desktop build failed: this release carries the previous latest.json"
+            echo "::warning::desktop build or signing failed: this release carries the previous latest.json"
           else
-            echo "::warning::desktop build failed and no previous latest.json: the app finds no update"
+            echo "::warning::desktop build or signing failed and no previous latest.json: the app finds no update"
           fi
 
       - name: Tag the commit and publish the GitHub release as latest
