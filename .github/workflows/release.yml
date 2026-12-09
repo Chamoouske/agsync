@@ -25,6 +25,7 @@ env:
 jobs:
   ci:
     name: ci
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   version:
@@ -38,6 +39,9 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Refuse to release from any branch but master
+        run: scripts/check-release-ref.sh "$GITHUB_REF"
 
       - name: Compute the next version from Conventional Commits
         id: next
