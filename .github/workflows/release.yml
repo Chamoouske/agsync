@@ -316,6 +316,7 @@ jobs:
     needs: [version, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: release-pr
     permissions:
       contents: write
       pull-requests: write
@@ -401,6 +402,7 @@ jobs:
     needs: [version, manifests]
     if: ${{ !cancelled() && needs.manifests.result == 'success' && vars.WINGET_SUBMIT == 'true' }}
     runs-on: windows-latest
+    environment: release
     env:
       VERSION: ${{ needs.version.outputs.version }}
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}

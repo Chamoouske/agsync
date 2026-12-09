@@ -16,6 +16,7 @@ jobs:
   promote:
     name: promote stage to master
     runs-on: ubuntu-latest
+    environment: release-pr
     env:
       GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
       GH_REPO: ${{ github.repository }}

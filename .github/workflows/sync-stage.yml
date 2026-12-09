@@ -17,6 +17,7 @@ jobs:
   sync:
     name: sync stage with master
     runs-on: ubuntu-latest
+    environment: release-pr
     env:
       GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
       GH_REPO: ${{ github.repository }}
