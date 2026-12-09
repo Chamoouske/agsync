@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: release-pr
     env:
-      GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Check out the merge script
@@ -28,6 +27,8 @@ jobs:
           persist-credentials: false
 
       - name: Open the master to stage pull request and turn on auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
         run: |
           missing=$(gh api "repos/$GH_REPO/compare/stage...master" --jq '.ahead_by')
           if [ "$missing" -eq 0 ]; then
