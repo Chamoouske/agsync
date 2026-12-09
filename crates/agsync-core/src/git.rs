@@ -134,8 +134,8 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 /// fast, with a hint, instead of asking for the passphrase or hanging.
 ///
 /// A remote that stops answering fails too, instead of holding `agsync.lock`: an HTTP
-/// transfer slower than 1000 bytes/s for 60 s, an ssh connection not made in 30 s, or
-/// an ssh server silent for 45 s.
+/// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
+/// or a server silent for 45 s.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     network_with(args, cwd, &SshSetup::read(cwd))
 }
@@ -145,7 +145,7 @@ fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Re
         "-c",
         "protocol.ext.allow=never",
         "-c",
-        "http.lowSpeedLimit=1000",
+        "http.lowSpeedLimit=1",
         "-c",
         "http.lowSpeedTime=60",
     ];
@@ -258,7 +258,7 @@ pub fn ssh_hint(error: &str) -> Option<&'static str> {
 }
 
 /// Hint for a network call that gave up on a remote that stopped answering.
-fn timeout_hint(error: &str) -> Option<&'static str> {
+pub fn timeout_hint(error: &str) -> Option<&'static str> {
     let text = error.to_lowercase();
     let marks = [
         "operation too slow",
@@ -269,11 +269,7 @@ fn timeout_hint(error: &str) -> Option<&'static str> {
     if !marks.iter().any(|m| text.contains(m)) {
         return None;
     }
-    Some(
-        "tempo esgotado: o remoto parou de responder (o agsync desiste de HTTP abaixo de \
-         1000 bytes/s por 60 s e de ssh sem resposta em 30 s); confira rede, VPN ou proxy \
-         e rode de novo",
-    )
+    Some("tempo esgotado falando com o remoto: confira rede, DNS, VPN ou proxy e rode de novo")
 }
 
 /// Checkout of the config repo: a temp dir deleted on drop, or a cache entry kept.
@@ -613,7 +609,7 @@ profiles: []
             None,
         )
         .unwrap();
-        assert_eq!(seen.split_whitespace().collect::<Vec<_>>(), ["1000", "60"]);
+        assert_eq!(seen.split_whitespace().collect::<Vec<_>>(), ["1", "60"]);
     }
 
     #[test]
