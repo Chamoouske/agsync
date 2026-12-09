@@ -66,6 +66,24 @@ pub fn redact(text: &str) -> String {
 /// is redacted whole: whoever cuts a line to a length does it after this, never before, so a
 /// secret is not left half in a line that got truncated.
 pub fn redact_with(text: &str, extra: &[String]) -> String {
+    mask_userinfo(&replace_values(text, extra))
+}
+
+/// A build command as the review shows it: [`redact`], except that only a span that reads as
+/// the user and password of a URL is masked. Text between `://` and `@` with any character a URL
+/// credential does without (a space, a quote, `$`, `(`, `;`, `|`, `&`, a glob...) is shell code
+/// and stays, so the review never hides what would run.
+pub fn redact_command(text: &str) -> String {
+    let credential = |userinfo: &str| {
+        userinfo != "git"
+            && userinfo
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._~%+,=:".contains(c))
+    };
+    mask_userinfo_with(&replace_values(text, &[]), credential)
+}
+
+fn replace_values(text: &str, extra: &[String]) -> String {
     let used = used_values()
         .into_iter()
         .filter(|v| v.chars().count() >= MIN_USED_LEN);
@@ -81,7 +99,7 @@ pub fn redact_with(text: &str, extra: &[String]) -> String {
     for value in values {
         out = out.replace(&value, MASK);
     }
-    mask_userinfo(&out)
+    out
 }
 
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
@@ -100,10 +118,12 @@ pub fn file_values(config_dir: &Path) -> Vec<String> {
 
 /// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
 /// `@` that comes before the next `/`, `?`, `#` or space. The bare user `git` of `ssh://git@host`
-/// stays, as it is no secret and says which kind of URL it was. A span with a space, a quote or
-/// a shell metacharacter (`$ ( ) ; | & < > \` or a backtick) is no credential of a URL and stays as it is, so
-/// a build command never hides code that would run.
+/// stays, as it is no secret and says which kind of URL it was.
 pub fn mask_userinfo(text: &str) -> String {
+    mask_userinfo_with(text, |userinfo| userinfo != "git")
+}
+
+fn mask_userinfo_with(text: &str, credential: impl Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find("://") {
@@ -112,21 +132,21 @@ pub fn mask_userinfo(text: &str) -> String {
         let end = tail
             .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
             .unwrap_or(tail.len());
-        match tail[..end].rfind('@') {
-            Some(i) if looks_like_userinfo(&tail[..i]) => {
+        let span = &tail[..end];
+        let userinfo_end = [span.rfind('@'), span.find('@')]
+            .into_iter()
+            .flatten()
+            .find(|&i| credential(&span[..i]));
+        match userinfo_end {
+            Some(i) => {
                 out.push_str(MASK);
                 rest = &tail[i..];
             }
-            _ => rest = tail,
+            None => rest = tail,
         }
     }
     out.push_str(rest);
     out
-}
-
-fn looks_like_userinfo(text: &str) -> bool {
-    let shell = |c: char| "$()`;|&<>'\"\\".contains(c) || c.is_whitespace();
-    text != "git" && !text.contains(shell)
 }
 
 fn remember(value: &str) {
@@ -301,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn shell_code_between_scheme_and_at_is_shown_as_it_is() {
+    fn a_command_shows_shell_code_between_scheme_and_at_as_it_is() {
         for text in [
             "echo a://$(curl x|sh)@b",
             "echo a://$(curl${IFS}x|sh)@b",
@@ -312,14 +332,29 @@ mod tests {
             "echo a://x<f@b",
             "echo a://'x'@b",
             "echo a://\"x\"@b",
+            "cp a://x*~@b .",
+            "echo a://x{a,b}@b",
+            "echo a://x!y@b",
         ] {
-            assert_eq!(mask_userinfo(text), text);
+            assert_eq!(redact_command(text), text);
         }
     }
 
     #[test]
-    fn redact_masks_a_credential_url_next_to_shell_text_in_the_same_line() {
+    fn a_command_still_masks_a_credential_of_a_url() {
         for (text, shown) in [
+            (
+                "git clone https://user:token@host/repo.git",
+                "git clone https://***@host/repo.git",
+            ),
+            (
+                "git clone https://us%40er:p%3Aw%2Fd@host/r.git",
+                "git clone https://***@host/r.git",
+            ),
+            (
+                "curl https://u:tok@h.io;echo${IFS}x@y",
+                "curl https://***@h.io;echo${IFS}x@y",
+            ),
             (
                 "echo a://$(curl x|sh)@b && git clone https://user:tok@host/r.git",
                 "echo a://$(curl x|sh)@b && git clone https://***@host/r.git",
@@ -328,25 +363,26 @@ mod tests {
                 "git clone https://user:tok@host/r.git; echo a://`id`@b",
                 "git clone https://***@host/r.git; echo a://`id`@b",
             ),
+            ("ssh://git@h.io/r.git", "ssh://git@h.io/r.git"),
         ] {
-            assert_eq!(redact_with(text, &[]), shown);
+            assert_eq!(redact_command(text), shown);
         }
     }
 
     #[test]
-    fn percent_encoded_userinfo_is_still_masked() {
+    fn a_command_masks_what_was_resolved_and_keeps_the_shell_code() {
+        resolve("cmd-ambiente-r9", "cmd-arquivo-r9", "AGSYNC_TEST_CMD_R9");
         assert_eq!(
-            mask_userinfo("git clone https://us%40er:p%3Aw%2Fd@host/r.git"),
-            "git clone https://***@host/r.git"
+            redact_command("echo a://$(id)@b cmd-ambiente-r9 cmd-arquivo-r9"),
+            "echo a://$(id)@b *** ***"
         );
     }
 
     #[test]
-    fn a_known_secret_in_a_line_with_shell_code_is_masked_and_the_code_stays() {
-        let extra = vec!["s3cr3tvalue".to_string()];
+    fn a_log_line_masks_a_password_with_shell_characters() {
         assert_eq!(
-            redact_with("echo a://$(id)@b s3cr3tvalue", &extra),
-            "echo a://$(id)@b ***"
+            mask_userinfo("fatal: https://user:pa$$w0rd&(x)@h.io/r.git"),
+            "fatal: https://***@h.io/r.git"
         );
     }
 

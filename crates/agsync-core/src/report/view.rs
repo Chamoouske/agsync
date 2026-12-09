@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::{AgentPlan, Report};
 use crate::compose::Origins;
 use crate::plan::{Action, Change};
-use crate::secret::redact;
+use crate::secret::{redact, redact_command};
 use crate::source::BuildJob;
 
 /// `agsync status`: where the config comes from, which commits, and the plan.
@@ -119,27 +119,23 @@ impl BuildView {
     fn of(job: &BuildJob, origins: &Origins) -> BuildView {
         BuildView {
             name: job.name.clone(),
-            repo: redact(&job.repo),
-            git_ref: job.git_ref.clone(),
+            repo: escape_hidden(&redact(&job.repo)),
+            git_ref: escape_hidden(&job.git_ref),
             sha: job.sha.clone(),
             commands: job
                 .commands
                 .iter()
-                .map(|command| escape_hidden(&redact(command)))
+                .map(|command| escape_hidden(&redact_command(command)))
                 .collect(),
             commands_digest: crate::hash::hash_list(&job.commands),
-            origin: origin(origins, "mcp", &job.name).map(|text| redact(&text)),
+            origin: origin(origins, "mcp", &job.name).map(|text| escape_hidden(&redact(&text))),
         }
     }
 }
 
-/// `text` with every control and bidi character written as `\u{hex}`, so a command reads on
-/// screen as it runs: no character reorders, erases or hides the ones around it.
+/// `text` with every character that hides, reorders or breaks the text around it written as
+/// `\u{hex}`, so a build reads on the review screen as it runs.
 fn escape_hidden(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-    };
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if hidden(c) {
@@ -149,6 +145,29 @@ fn escape_hidden(text: &str) -> String {
         }
     }
     out
+}
+
+/// Control characters, line and paragraph separators, and the format characters (Unicode Cf)
+/// that are invisible or change the direction of the text.
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{061C}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{E0001}'
+                | '\u{E0020}'..='\u{E007F}'
+        )
 }
 
 /// Source of a desired MCP or plugin, left out for a conflict: apply keeps the manual one.
@@ -278,6 +297,44 @@ mod tests {
         );
         let json = serde_json::to_string(&view).unwrap();
         assert!(!json.contains(TOKEN), "{json}");
+    }
+
+    #[test]
+    fn a_build_escapes_invisible_and_line_breaking_characters_of_its_commands() {
+        for (hidden, escaped) in [
+            ('\u{200B}', r"\u{200b}"),
+            ('\u{200D}', r"\u{200d}"),
+            ('\u{2028}', r"\u{2028}"),
+            ('\u{2029}', r"\u{2029}"),
+            ('\u{2060}', r"\u{2060}"),
+            ('\u{FEFF}', r"\u{feff}"),
+            ('\u{00AD}', r"\u{ad}"),
+            ('\u{E0041}', r"\u{e0041}"),
+        ] {
+            let view = BuildView::of(
+                &job("git@h.io:o/srv.git", &format!("rm{hidden} -rf x")),
+                &Origins::new(),
+            );
+            assert_eq!(view.commands, [format!("rm{escaped} -rf x")]);
+        }
+    }
+
+    #[test]
+    fn a_build_escapes_bidi_in_its_repo_ref_and_origin() {
+        let mut origins = Origins::new();
+        origins.insert(
+            ("mcp", "srv".to_string()),
+            "imports.mcps git@h.io:o/\u{202E}t.git@main".into(),
+        );
+        let mut raw = job("git@h.io:o/\u{202E}srv.git", "npm ci");
+        raw.git_ref = "ma\u{2066}in".into();
+        let view = BuildView::of(&raw, &origins);
+        assert_eq!(view.repo, r"git@h.io:o/\u{202e}srv.git");
+        assert_eq!(view.git_ref, r"ma\u{2066}in");
+        assert_eq!(
+            view.origin.as_deref(),
+            Some(r"imports.mcps git@h.io:o/\u{202e}t.git@main")
+        );
     }
 
     #[test]
