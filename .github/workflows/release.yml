@@ -200,6 +200,7 @@ jobs:
     name: sign the desktop updates
     needs: [version, desktop]
     runs-on: ubuntu-latest
+    environment: release
     permissions: {}
     env:
       VERSION: ${{ needs.version.outputs.version }}
