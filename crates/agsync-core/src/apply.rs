@@ -178,11 +178,14 @@ pub fn run(
     Ok(applied)
 }
 
-/// A build as the plan showed it to the user: its name and the commit it resolved to.
+/// A build as the plan showed it to the user: its name, the commit it resolved to and the
+/// digest of the commands it runs, as the status view gave it (the view masks secrets in
+/// the commands, so the digest of the raw ones stands for what the user agreed to run).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ReviewedBuild {
     pub name: String,
     pub sha: String,
+    pub commands_digest: String,
 }
 
 impl ReviewedBuild {
@@ -191,6 +194,7 @@ impl ReviewedBuild {
         let job = |j: &crate::source::BuildJob| ReviewedBuild {
             name: j.name.clone(),
             sha: j.sha.clone(),
+            commands_digest: crate::hash::hash_list(&j.commands),
         };
         report.builds.iter().map(job).collect()
     }
@@ -199,7 +203,7 @@ impl ReviewedBuild {
 /// What a front end that reviewed the plan before applying checks under the lock, before
 /// anything is built or written: the plan it showed is still the remote head, every build
 /// is the one it showed (a branch or tag source, or an import, may have moved since: the
-/// user agreed to run one commit, not another), and the user agreed to run the builds
+/// user agreed to run one commit and its commands, not others), and the user agreed to run the builds
 /// (third-party code), if there are any. `builds` are the ones apply would run now.
 pub fn ensure_reviewed(
     remote: &str,
@@ -226,6 +230,10 @@ pub fn ensure_reviewed(
                 build.name,
                 short(&seen.sha),
                 short(&build.sha)
+            ),
+            Some(seen) if seen.commands_digest != build.commands_digest => anyhow::bail!(
+                "os comandos do build {} mudaram desde a revisao: nada foi aplicado; revise de novo",
+                build.name
             ),
             Some(_) => {}
         }

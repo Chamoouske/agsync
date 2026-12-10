@@ -59,6 +59,9 @@ jobs:
       - name: Test the master pull request check
         run: scripts/test-check-master-pr.sh
 
+      - name: Test the release branch check
+        run: scripts/test-check-release-ref.sh
+
       - name: Test the dependency-only promotion check
         run: scripts/test-only-deps.sh
 

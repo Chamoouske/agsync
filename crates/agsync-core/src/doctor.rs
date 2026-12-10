@@ -243,7 +243,7 @@ pub fn hint(error: &str) -> Option<&'static str> {
         "401",
         "403",
     ];
-    if git::ssh_hint(&text).is_some() {
+    if git::ssh_hint(&text).is_some() || git::timeout_hint(&text).is_some() {
         return None;
     }
     if tls.iter().any(|w| text.contains(w)) {
@@ -510,5 +510,14 @@ mod tests {
         assert!(ssh.contains("ssh-add"));
         assert!(ssh.contains("cadastrada no servidor"));
         assert!(hint(text).is_none());
+    }
+
+    #[test]
+    fn a_timeout_gets_no_tls_or_auth_hint() {
+        let ssl =
+            "git fetch falhou: error: RPC failed; curl 56 OpenSSL SSL_read: Connection timed out";
+        assert!(hint(ssl).is_none());
+        let slow = "git ls-remote falhou: fatal: unable to access 'https://h/x/': Failed to connect to h port 443 after 21401 ms: Timed out";
+        assert!(hint(slow).is_none());
     }
 }

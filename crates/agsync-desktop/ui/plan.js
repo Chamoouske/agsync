@@ -102,6 +102,15 @@ export function changes(n) {
 }
 
 /**
+ * The builds the review showed, as apply and rollback check them: name, sha and the digest
+ * of the commands, since the commands on screen have their secrets masked.
+ * @param {StatusView} plan
+ */
+export function reviewed(plan) {
+  return plan.builds.map((b) => ({ name: b.name, sha: b.sha, commands_digest: b.commands_digest }));
+}
+
+/**
  * The commit of the plan is the one already applied, yet something is still pending: an
  * apply ended with failures (the core records the commit anyway) or a tracked item was
  * changed by hand. The arrow "x → x" would only confuse.
