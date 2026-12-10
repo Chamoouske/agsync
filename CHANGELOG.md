@@ -4,6 +4,23 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.21.1] - 2026-12-10
+
+### Corrigido
+
+- Timeout nas chamadas de rede do git (#189)
+- Trava de revisão também fixa os comandos do build (#193)
+- Revisão não esconde shell na máscara de credencial e escapa caracteres ocultos (#194)
+
+### CI
+
+- Sign job reads the updater key from the release environment (#188)
+- Refuse workflow_dispatch from any branch but master (#190)
+- Sign job downloads installers by name and runs the signer from an empty folder (#191)
+- Read WINGET_TOKEN and RELEASE_PR_TOKEN only from branch-restricted environments (#192)
+
+[0.21.1]: https://github.com/Chamoouske/agsync/compare/v0.21.0...v0.21.1
+
 ## [0.21.0] - 2026-12-08
 
 ### Adicionado
