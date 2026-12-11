@@ -51,20 +51,23 @@ export function leaveHealth() {
   leaveSecrets();
 }
 
-/** Runs the doctor. */
+/**
+ * Runs the doctor. Its button is disabled meanwhile, so the keyboard waits on the screen; then it
+ * goes back to the button, or to the error when the doctor could not run.
+ */
 async function run() {
   view.state = "loading";
   view.slow = false;
   view.note = null;
   draw("rodar");
   try {
-    view.health = await invoke("health", undefined, undefined, { onSlow: () => { view.slow = true; draw("rodar"); } });
+    view.health = await invoke("health", undefined, undefined, { onSlow: () => { view.slow = true; draw(); } });
     view.state = "ready";
   } catch (error) {
     view.error = message(error);
     view.state = "error";
   }
-  draw("rodar");
+  draw(view.state === "error" ? "erro-diagnostico" : "rodar");
 }
 
 /** Registers the schedule again, then shows what the doctor says now. */
@@ -84,7 +87,11 @@ async function reinstall(row) {
   draw(`corrigir-${row}`);
 }
 
-/** Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone). */
+/**
+ * Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone).
+ * A disabled control cannot hold it: with `fallback` and nothing usable, it goes to the screen
+ * (`<main>`, named by its title) instead of being lost on the body.
+ */
 function draw(fallback = "") {
   const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
   try {
@@ -93,8 +100,16 @@ function draw(fallback = "") {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
   }
-  const target = [focused, fallback, fallback.replace("corrigir-", "linha-")].find((id) => id && root.querySelector(`#${id}`));
-  root.querySelector(`#${target}`)?.focus({ preventScroll: true });
+  const usable = (id) => {
+    const node = id ? root.querySelector(`#${id}`) : null;
+    return node && !node.disabled ? node : null;
+  };
+  const target = [focused, fallback, fallback.replace("corrigir-", "linha-")].map(usable).find(Boolean);
+  if (target) {
+    target.focus({ preventScroll: true });
+  } else if (fallback) {
+    root.closest("main")?.focus({ preventScroll: true });
+  }
 }
 
 /** The relative time moves with the clock; only it is rewritten. */
@@ -137,6 +152,8 @@ function loadingView() {
 function errorView() {
   const logNote = el("p", { className: "muted", attrs: { role: "status" } });
   const box = banner("bad", "Não consegui rodar o diagnóstico", view.error, el("div", { className: "actions" }, logButton(logNote)));
+  box.id = "erro-diagnostico";
+  box.tabIndex = -1;
   box.setAttribute("role", "alert");
   return el("div", { className: "stack" }, box, logNote,
     el("p", { className: "muted" }, "Próximo passo: use Rodar diagnóstico de novo."));
