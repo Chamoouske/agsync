@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod applog;
+mod login;
 mod startup;
 mod systray;
 mod tray;
@@ -24,7 +25,6 @@ use agsync_core::secret::{self, view::Table};
 use agsync_core::update::Version;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, WindowEvent};
-use tauri_plugin_autostart::ManagerExt;
 
 /// Logs a command that failed and hands the message to the window: the window shows the real
 /// output, with the secrets it may quote redacted by the core, as the log has them.
@@ -610,27 +610,40 @@ fn reveal_command(path: &std::path::Path) -> std::process::Command {
 /// the Task Manager.
 #[tauri::command]
 fn autostart(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch()
-        .is_enabled()
-        .map_err(|e| failed("autostart", e.to_string()))
+    app_exe(&app)
+        .and_then(|exe| login::is_on(&exe))
+        .map_err(|e| failed("autostart", format!("{e:#}")))
 }
 
 /// Turns "Iniciar com o sistema" on or off and returns how it ended up. Off removes the login
 /// entry, so nothing is left to start the app.
 #[tauri::command]
 fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    let manager = app.autolaunch();
-    let changed = if enabled {
-        manager.enable()
-    } else {
-        manager.disable()
-    };
-    changed.map_err(|e| failed("autostart_set", e.to_string()))?;
-    let state = if enabled { "ligado" } else { "desligado" };
+    let on = app_exe(&app)
+        .and_then(|exe| login::set(&exe, enabled))
+        .map_err(|e| failed("autostart_set", format!("{e:#}")))?;
+    let state = if on { "ligado" } else { "desligado" };
     applog::info(&format!("iniciar com o sistema: {state}"));
-    manager
-        .is_enabled()
-        .map_err(|e| failed("autostart_set", e.to_string()))
+    Ok(on)
+}
+
+/// What the login entry starts: the `.AppImage` itself when the app runs from one (its
+/// `current_exe` is a temporary mount), else this executable.
+fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Some(image) = app.env().appimage {
+        return Ok(image.into());
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+    Ok(std::env::current_exe()?)
+}
+
+/// An entry that is on follows the app when it was installed again in another folder.
+fn follow_login_entry(app: &AppHandle) {
+    if let Err(e) = app_exe(app).and_then(|exe| login::follow(&exe)) {
+        applog::error(&format!("iniciar com o sistema: {e:#}"));
+    }
 }
 
 /// The window starts hidden (`tauri.conf.json`) and shows here, unless the login started the app
@@ -673,12 +686,6 @@ fn main() {
             }
             systray::open(app, "painel");
         }))
-        .plugin(
-            tauri_plugin_autostart::Builder::new()
-                .app_name("agsync")
-                .arg(startup::MINIMIZED)
-                .build(),
-        )
         .setup(|app| {
             let handle = app.handle().clone();
             let installed =
@@ -693,6 +700,7 @@ fn main() {
                 ),
             }
             show_at_start(&handle);
+            follow_login_entry(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {

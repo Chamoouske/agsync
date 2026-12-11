@@ -16,5 +16,5 @@ agsync-core = { path = "../agsync-core" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 tauri-plugin-single-instance = "2.4.3"
-tauri-plugin-autostart = "2.7"
+auto-launch = "0.6"
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
