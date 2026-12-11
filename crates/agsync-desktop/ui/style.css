@@ -479,7 +479,7 @@ main > .banner.fatal {
 
 /* The gap of the stack spaces the lines of the review; a paragraph adds no margin of its own. */
 .review > p,
-.plan p {
+.review .stack > p {
   margin: 0;
 }
 

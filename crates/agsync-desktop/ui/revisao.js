@@ -247,7 +247,7 @@ function errorView() {
   }
   if (view.stop === "refused" && !view.timedOut) {
     return el("div", { className: "stack" }, box, logNote,
-      el("p", { className: "muted" }, "Nada foi escrito: os agentes estão como antes. Tentar de novo lê o plano outra vez para você revisar e confirmar."));
+      el("p", { className: "muted" }, "Nada foi escrito: os agentes estão como antes. Tentar de novo lê o plano outra vez para você revisar e confirmar. Se a recusa se repetir, abra o log ou rode ", el("code", {}, "agsync diff"), " no terminal."));
   }
   return el("div", { className: "stack" }, box, logNote,
     view.timedOut

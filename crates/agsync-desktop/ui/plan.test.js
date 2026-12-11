@@ -161,3 +161,7 @@ test("the match is on the whole phrase, not on a word of it", () => {
   assert.equal(nothingApplied("foi aplicado"), false);
   assert.equal(nothingApplied("algo foi aplicado; nada mais"), false);
 });
+
+test("the phrase in the middle of a later failure is not a refusal", () => {
+  assert.equal(nothingApplied("build linear: npm ci: arquivo 'nada foi aplicado.txt' nao encontrado (exit 1)"), false);
+});

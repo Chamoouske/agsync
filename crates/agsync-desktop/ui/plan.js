@@ -182,10 +182,11 @@ export function closing(sum) {
 }
 
 /**
- * True when the apply was refused before writing anything: the repo or a build changed since
- * the review, or a build ran without consent. The core ends those messages the same way.
- * @param {string} text the error of the apply, as it came
+ * True when the apply or the rollback was refused before writing anything: the repo, the
+ * history or a build changed since the review, or a build ran without consent. The core ends
+ * those messages, and only those, with "nada foi aplicado".
+ * @param {string} text the error, as it came
  */
 export function nothingApplied(text) {
-  return text.includes("nada foi aplicado");
+  return /nada foi aplicado(; revise de novo)?$/.test(text.trim());
 }
