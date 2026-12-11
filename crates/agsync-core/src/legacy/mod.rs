@@ -86,7 +86,7 @@ pub fn migrate_legacy(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bo
     let commands = manual_commands(system.as_ref());
 
     if found.is_empty() {
-        println!("nada do sistema antigo para remover");
+        crate::say::out!("nada do sistema antigo para remover");
         print_commands(&commands);
         return Ok(true);
     }
@@ -101,17 +101,17 @@ pub fn migrate_legacy(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bo
     let mut failures = 0;
     for item in &found {
         match item.remove(&backup) {
-            Ok(()) => println!("removido: {}", item.describe()),
+            Ok(()) => crate::say::out!("removido: {}", item.describe()),
             Err(e) => {
                 failures += 1;
-                eprintln!("falhou: {}: {e:#}", item.describe());
+                crate::say::err!("falhou: {}: {e:#}", item.describe());
             }
         }
     }
-    println!("backup em {}", backup.display());
+    crate::say::out!("backup em {}", backup.display());
     print_commands(&commands);
     if failures > 0 {
-        eprintln!("{failures} item(ns) falharam; os demais foram removidos");
+        crate::say::err!("{failures} item(ns) falharam; os demais foram removidos");
     }
     Ok(failures == 0)
 }
@@ -121,9 +121,9 @@ fn print_found(found: &[Box<dyn Leftover>]) {
     for item in found {
         if item.category() != category {
             category = item.category();
-            println!("{category}:");
+            crate::say::out!("{category}:");
         }
-        println!("  {}", item.describe());
+        crate::say::out!("  {}", item.describe());
     }
 }
 
@@ -141,8 +141,8 @@ fn print_commands(commands: &[String]) {
     if commands.is_empty() {
         return;
     }
-    println!("o agsync nao desinstala programas; rode voce mesmo:");
+    crate::say::out!("o agsync nao desinstala programas; rode voce mesmo:");
     for command in commands {
-        println!("  {command}");
+        crate::say::out!("  {command}");
     }
 }

@@ -1,0 +1,4 @@
+allow-print-in-tests = true
+disallowed-methods = [
+    { path = "std::io::stdin", reason = "the core never reads the terminal; take answers through prompt::Confirm" },
+]

@@ -37,18 +37,18 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     let latest = update::latest()?;
     if latest <= current {
         update::clear(&dirs)?;
-        println!("agsync {current} ja e a ultima versao");
+        crate::say::out!("agsync {current} ja e a ultima versao");
         return Ok(true);
     }
     let exe = crate::paths::current_exe()?;
     if installed_by_scoop(&exe) {
-        println!(
+        crate::say::out!(
             "agsync {current} -> {latest}: instalado pelo Scoop, que nao atualiza um agsync em execucao; rode `scoop update agsync`"
         );
         return Ok(true);
     }
     if installed_with_app(&exe) {
-        println!(
+        crate::say::out!(
             "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release), para a CLI e o app ficarem na mesma versao"
         );
         return Ok(true);
@@ -65,7 +65,7 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     }
     install(&exe, latest, asset)?;
     update::clear(&dirs)?;
-    println!("agsync atualizado para {latest}");
+    crate::say::out!("agsync atualizado para {latest}");
     Ok(true)
 }
 

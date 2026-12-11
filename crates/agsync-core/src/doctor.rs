@@ -148,7 +148,7 @@ pub fn report_for(exe: Option<&std::path::Path>) -> Report {
 
 fn print(report: &Report) {
     for check in &report.checks {
-        println!(
+        crate::say::out!(
             "{}{}",
             check.level.label(),
             crate::secret::redact(&check.text)
@@ -158,8 +158,8 @@ fn print(report: &Report) {
         return;
     }
     match report.problems() {
-        0 => println!("tudo certo"),
-        problems => println!("{problems} problema(s)"),
+        0 => crate::say::out!("tudo certo"),
+        problems => crate::say::out!("{problems} problema(s)"),
     }
 }
 

@@ -17,7 +17,7 @@ use crate::pending::Notices;
 pub fn hook() -> anyhow::Result<()> {
     let dirs = Dirs::from_env()?;
     for line in Notices::load(&dirs).lines() {
-        println!("{line}");
+        crate::say::out!("{line}");
     }
     if check_overdue(&dirs) {
         start_check(&dirs)?;
@@ -32,7 +32,7 @@ pub fn warn_pending() {
         return;
     };
     for line in Notices::load(&dirs).lines() {
-        eprintln!("{line}");
+        crate::say::err!("{line}");
     }
 }
 
