@@ -125,7 +125,7 @@ button {
   font-weight: 600;
 }
 
-.titlebar span {
+.titlebar > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
