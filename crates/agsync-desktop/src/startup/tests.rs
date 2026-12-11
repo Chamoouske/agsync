@@ -1,4 +1,4 @@
-use super::{MINIMIZED, minimized, show_window_at_start};
+use super::{LOGIN_ENTRY, MINIMIZED, minimized, show_window_at_start};
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|a| a.to_string()).collect()
@@ -84,13 +84,13 @@ fn the_main_window_is_declared_hidden_so_the_login_start_never_flashes_it() {
 #[test]
 fn the_windows_uninstaller_removes_the_login_value_the_plugin_writes() {
     let hooks = include_str!("../../windows/installer-hooks.nsh");
-    assert!(hooks.contains(
-        r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "agsync""#
-    ));
+    assert!(hooks.contains(&format!(
+        r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "{LOGIN_ENTRY}""#
+    )));
 }
 
 #[test]
 fn the_linux_package_tells_where_the_login_entry_stays() {
     let prerm = include_str!("../../linux/prerm.sh");
-    assert!(prerm.contains("~/.config/autostart/agsync.desktop"));
+    assert!(prerm.contains(&format!("~/.config/autostart/{LOGIN_ENTRY}.desktop")));
 }
