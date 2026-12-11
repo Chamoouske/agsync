@@ -177,6 +177,25 @@ fn the_pending_commit_is_the_remote_and_the_check_log_gives_the_time() {
 }
 
 #[test]
+fn a_check_that_failed_still_gives_the_time_of_the_last_check() {
+    let tmp = TempDir::new("agsync-panel").unwrap();
+    let dirs = dirs(&tmp);
+    configure(&dirs);
+    checklog::write(
+        &dirs,
+        "erro: git ls-remote falhou: fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights",
+    );
+    let repo = load_with(&dirs, all_here()).unwrap().repo.unwrap();
+    assert!(
+        repo.checked_at
+            .as_deref()
+            .is_some_and(|t| t.len() == 20 && t.ends_with('Z')),
+        "{:?}",
+        repo.checked_at
+    );
+}
+
+#[test]
 fn each_item_has_its_situation() {
     let tmp = TempDir::new("agsync-panel").unwrap();
     let dirs = dirs(&tmp);

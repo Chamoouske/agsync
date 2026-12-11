@@ -43,9 +43,10 @@ pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     file.write_all(line.as_bytes())
 }
 
-/// When the last event of `check.log` was written: the UTC time that leads its last line. It is
-/// the answer to "when did a check last run", whether it reached the remote or not. The
-/// rotated `check.log.1` answers when the current file has no line yet. `None` without a log.
+/// When the last event of `check.log` was written: the UTC time that leads its last event. It is
+/// the answer to "when did a check last run", whether it reached the remote or failed. An event
+/// can span lines (an error carries git's stderr), so the lines without a time are skipped. The
+/// rotated `check.log.1` answers when the current file has no event yet. `None` without a log.
 pub fn last_event(dirs: &Dirs) -> Option<String> {
     let current = path(dirs);
     let rotated = current.with_extension("log.1");
@@ -54,7 +55,10 @@ pub fn last_event(dirs: &Dirs) -> Option<String> {
 
 fn last_time(file: &Path) -> Option<String> {
     let text = std::fs::read_to_string(file).ok()?;
-    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    text.lines().rev().find_map(time_of)
+}
+
+fn time_of(line: &str) -> Option<String> {
     let time = line.split_whitespace().next()?;
     let b = time.as_bytes();
     let shaped = b.len() == 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[19] == b'Z';
@@ -170,6 +174,27 @@ mod tests {
         .unwrap();
         std::fs::write(&file, "isto nao e um log\n").unwrap();
         assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-28T09:00:00Z"));
+    }
+
+    #[test]
+    fn a_failed_check_with_a_multi_line_error_still_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        let file = path(&dirs);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            "2026-11-30T09:00:00Z sem novidade em 8d41e07\n\
+             2026-11-30T10:00:00Z erro: git ls-remote falhou: fatal: Could not read from remote repository.\n\
+             \n\
+             Please make sure you have the correct access rights\n\
+             and the repository exists.\n",
+        )
+        .unwrap();
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-30T10:00:00Z"));
     }
 
     #[test]
