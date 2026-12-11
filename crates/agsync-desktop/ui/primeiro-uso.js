@@ -1,7 +1,8 @@
 /**
  * "Primeiro uso": the assistant of `agsync init`. Steps 1 and 2 are here: the repository (url,
  * ref, profiles) and the test of the access. The test reads the repo and its `agsync.yaml` and
- * writes nothing of the machine; only "Salvar e continuar" writes `machine.toml`. Steps 3 to 5
+ * writes nothing of the machine; only the save button ("Salvar e continuar", or "Seguir mesmo
+ * assim" after a test that found a problem) writes `machine.toml`. Steps 3 to 5
  * (schedule, shell hook, first apply) are in `passos.js` and run after it. The menu entry stays
  * while the assistant runs and goes away when it ends. The agent never asks for a password: a
  * repo that git cannot reach shows git's own output and the hint for the credential.
@@ -113,9 +114,9 @@ function field(id, label, input, error, help) {
 function textInput(id, value, placeholder, onInput, errored) {
   const input = el("input", { id, type: "text", value, placeholder, autocomplete: "off", spellcheck: false, className: "mono",
     oninput: () => onInput(input.value) });
+  input.setAttribute("aria-describedby", errored ? `${id}-ajuda ${id}-erro` : `${id}-ajuda`);
   if (errored) {
     input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", `${id}-erro`);
   }
   return input;
 }
@@ -158,9 +159,9 @@ function profilesField() {
           form.profiles = form.profiles.filter((p) => p !== name);
           draw("campo-perfil");
         } }))));
+  input.setAttribute("aria-describedby", state.errors.profiles ? "campo-perfil-ajuda campo-perfil-erro" : "campo-perfil-ajuda");
   if (state.errors.profiles) {
     input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", "campo-perfil-erro");
   }
   input.setAttribute("aria-label", "Novo perfil");
   const row = el("div", { className: "row" }, input, button("Adicionar", "btn", false, add));
@@ -188,7 +189,7 @@ async function runTest() {
   draw("titulo-acesso");
   try {
     const probe = await invoke("init_test", { url: form.url.trim(), gitRef: wantedRef(form.ref), profiles: form.profiles }, undefined,
-      { onSlow: () => { if (mine === runs) { state.slow = true; draw(); } } });
+      { onSlow: () => { if (mine === runs) { saySlow(); } } });
     if (mine !== runs) {
       return;
     }
@@ -202,6 +203,14 @@ async function runTest() {
   draw("titulo-acesso");
 }
 
+const SLOW_TEXT = "Ainda lendo: um repo grande ou uma rede lenta leva mais tempo. Pode esperar.";
+
+/** The test is slow: the text goes into the live region already on screen, so it is said once. */
+function saySlow() {
+  state.slow = true;
+  root.querySelector("#aviso-lento")?.replaceChildren(SLOW_TEXT);
+}
+
 /** Step 2: what the test found. */
 function accessStep() {
   const body = [];
@@ -210,7 +219,7 @@ function accessStep() {
       el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
       el("div", { className: "grow" }, el("div", { className: "t" }, "Testando o acesso ao repo…"),
         el("p", { className: "muted" }, "Em curso: ", el("code", {}, "git ls-remote"), " e leitura do agsync.yaml."),
-        state.slow ? el("p", { className: "muted" }, "Ainda lendo: um repo grande ou uma rede lenta leva mais tempo. Pode esperar.") : "")));
+        el("p", { className: "muted", id: "aviso-lento", attrs: { role: "status", "aria-live": "polite" } }, state.slow ? SLOW_TEXT : ""))));
   } else if (state.test === "failed") {
     body.push(failureBanner());
   } else if (state.probe) {
@@ -218,7 +227,8 @@ function accessStep() {
   }
   const tested = state.test === "done";
   const sure = tested && probeSummary(state.probe, form.profiles).yaml === "valid";
-  const save = button(state.saving ? "Salvando…" : sure ? "Salvar e continuar" : "Seguir mesmo assim", sure ? "btn pri" : "btn", !tested || state.saving, saveAndGo);
+  const name = sure ? "Salvar e continuar" : "Seguir mesmo assim";
+  const save = button(state.saving ? "Salvando…" : name, sure ? "btn pri" : "btn", !tested || state.saving, saveAndGo);
   save.id = "btn-salvar";
   const again = button("Testar de novo", "btn", state.test === "testing", () => runTest());
   again.id = "btn-de-novo";
@@ -231,7 +241,7 @@ function accessStep() {
   return el("section", { className: "panel", attrs: { "aria-label": "Acesso ao repo" } },
     el("header", {}, el("h2", { id: "titulo-acesso", textContent: "Acesso ao repo", tabIndex: -1 })),
     el("div", { className: "body stack" }, el("p", { className: "step-lead", textContent: "Confere se esta máquina consegue ler o repo. O agsync nunca pede senha." }),
-      ...body, ...saveNote(tested), el("div", { className: "actions" }, back, again, save),
+      ...body, ...saveNote(tested ? name : ""), el("div", { className: "actions" }, back, again, save),
       tested && !sure ? el("p", { className: "muted", textContent: "O primeiro apply será pulado." }) : "",
       state.test === "failed" ? el("p", { className: "muted", textContent: "Seguir mesmo assim só vale depois de um teste que termine, mesmo com o repo inacessível: use Testar de novo." }) : ""));
 }
@@ -273,25 +283,34 @@ function result(sum) {
   return [box];
 }
 
-/** What "Salvar e continuar" does, said before it is pressed, and the failure of the last try. */
-function saveNote(tested) {
-  const note = tested ? "Salvar grava o machine.toml desta máquina; depois vêm o agendamento, o hook de shell e o primeiro apply." : "";
+/**
+ * What the save button does, said before it is pressed by the name it has now ("Salvar e
+ * continuar" or "Seguir mesmo assim"), and the failure of the last try. No name: not tested yet.
+ */
+function saveNote(name) {
+  const note = name ? `${name} grava o machine.toml desta máquina; depois vêm o agendamento, o hook de shell e o primeiro apply.` : "";
   return [note ? el("p", { className: "muted", textContent: note }) : "", state.saveError ? saveFailure() : ""];
 }
 
 function saveFailure() {
   const note = el("p", { className: "muted", attrs: { role: "status" } });
   const box = banner("bad", "Não consegui salvar a configuração", state.saveError, el("div", { className: "actions" }, logButton(note)));
+  box.id = "erro-salvar";
+  box.tabIndex = -1;
   box.setAttribute("role", "alert");
   box.querySelector(".grow").append(note);
   return box;
 }
 
-/** Writes machine.toml and goes on to the schedule; the menu keeps the screen until the end. */
+/**
+ * Writes machine.toml and goes on to the schedule; the menu keeps the screen until the end. The
+ * button is disabled while it saves, so the keyboard waits on the title, and goes to the error
+ * when the save fails.
+ */
 async function saveAndGo() {
   state.saving = true;
   state.saveError = "";
-  draw("btn-salvar");
+  draw("titulo-acesso");
   try {
     await invoke("init_save", { url: form.url.trim(), gitRef: wantedRef(form.ref), profiles: form.profiles });
     state.saving = false;
@@ -301,6 +320,6 @@ async function saveAndGo() {
   } catch (error) {
     state.saving = false;
     state.saveError = message(error);
-    draw("btn-salvar");
+    draw("erro-salvar");
   }
 }
