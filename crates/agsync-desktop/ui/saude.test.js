@@ -136,3 +136,13 @@ test("a reinstall that fixes the line leaves the keyboard on the line, not on th
   assert.notEqual(doc.activeElement.tagName, "BODY");
   assert.match(main.textContent, /Agendamento reinstalado/);
 });
+
+test("a doctor that ends while the user types a secret leaves the keyboard in the form", async () => {
+  let answer;
+  answers.health = () => new Promise((resolve) => { answer = resolve; });
+  press(runButton());
+  $("segredo-valor").focus();
+  answer(doctor);
+  await settle();
+  assert.equal(doc.activeElement.id, "segredo-valor");
+});

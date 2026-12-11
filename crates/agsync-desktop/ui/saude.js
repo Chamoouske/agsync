@@ -90,15 +90,22 @@ async function reinstall(row) {
 /**
  * Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone).
  * A disabled control cannot hold it: with `fallback` and nothing usable, it goes to the screen
- * (`<main>`, named by its title) instead of being lost on the body.
+ * (`<main>`, named by its title) instead of being lost on the body. Focus elsewhere, as in the
+ * secrets form, stays where it is.
  */
 function draw(fallback = "") {
-  const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
+  const active = document.activeElement;
+  const ours = root.contains(active);
+  const free = ours || !active || active === document.body || active === root.closest("main");
+  const focused = ours ? active.id : "";
   try {
     root.replaceChildren(...content());
   } catch (error) {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
+  }
+  if (!free) {
+    return;
   }
   const usable = (id) => {
     const node = id ? root.querySelector(`#${id}`) : null;
