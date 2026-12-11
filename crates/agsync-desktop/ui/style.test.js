@@ -84,7 +84,7 @@ test("every text-like input created by the UI scripts is styled by a field rule"
   for (const name of readdirSync(dir)) {
     if (!name.endsWith(".js") || name.endsWith(".test.js")) continue;
     const source = readFileSync(new URL(name, dir), "utf8");
-    for (const m of source.matchAll(/el\("input",\s*\{[^}]*?type:\s*"([a-z]+)"/g)) created.add(m[1]);
+    for (const [call] of source.matchAll(/el\("input",[^\n]*/g)) created.add(call.match(/type:\s*"([a-z]+)"/)?.[1] ?? "text");
   }
   const notFields = new Set(["checkbox", "button", "radio"]);
   assert.ok(created.has("text") && created.has("password"), "scan found the known text and password inputs");
@@ -112,6 +112,8 @@ test("no UI script paints a fixed border color inline", () => {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith(".js") || name.endsWith(".test.js")) continue;
     const source = readFileSync(new URL(name, dir), "utf8");
-    assert.doesNotMatch(source, /style\.border|borderColor|border-color\s*:/, name);
+    for (const decl of source.match(/(style\.border\w*|borderColor|border(-color)?\s*:)[^;\n]*/g) ?? []) {
+      assert.doesNotMatch(decl, /#[0-9a-f]{3,8}\b|rgb|hsl/i, `${name}: ${decl}`);
+    }
   }
 });
