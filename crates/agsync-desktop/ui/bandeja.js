@@ -90,11 +90,11 @@ function draw() {
 function content() {
   switch (view.state) {
     case "error":
-      return [errorView()];
+      return [errorView(), loginPanel()];
     case "ready":
       return readyView(view.data);
     default:
-      return loadingView();
+      return [...loadingView(), loginPanel()];
   }
 }
 
