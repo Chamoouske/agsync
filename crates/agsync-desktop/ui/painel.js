@@ -6,7 +6,7 @@
  *
  * There is no file watcher. What the CLI changes shows up on the next focus or within a minute.
  */
-import { banner, button, el, pill } from "./dom.js";
+import { banner, button, el, pill, withHidden } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { alerts, appliedStamp, clock, counters, describeCheck, invalid, itemStatus, lastCheck, nextCheck, remoteCommit, review, situation, stamp, unchecked } from "./estado.js";
 import { invoke } from "./ipc.js";
@@ -313,7 +313,7 @@ function repoPanel(data) {
   return el("section", { className: "panel", attrs: { "aria-label": "Repositório" } },
     el("header", {}, el("h2", { textContent: "Repositório" }), s ? pill(s.kind, s.label) : ""),
     el("dl", { className: "body kvs" },
-      row("Repo", el("span", { className: "mono", textContent: repo.repo })),
+      row("Repo", el("span", { className: "mono", title: repo.repo }, ...withHidden(repo.repo))),
       row("Ref", el("span", { className: "mono", textContent: repo.git_ref })),
       row("Perfis", repo.profiles.length > 0 ? repo.profiles.map((p) => pill("info", p)) : el("span", { className: "muted", textContent: "nenhum" })),
       row("Commit aplicado", repo.applied ? [el("span", { className: "mono", textContent: shortSha(repo.applied), title: repo.applied }), appliedAt ? el("span", { className: "muted", textContent: ` · ${appliedAt}` }) : ""] : el("span", { className: "muted", textContent: "nada aplicado ainda" })),

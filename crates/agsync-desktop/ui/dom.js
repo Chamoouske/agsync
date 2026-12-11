@@ -35,3 +35,25 @@ export function pill(kind, text) {
 export function button(text, className, disabled = false, onclick = null) {
   return el("button", { type: "button", className, disabled, textContent: text, onclick });
 }
+
+/** What stands for a secret in the text the core sends, as `secret::MASK` writes it. */
+const MASK = "***";
+
+/**
+ * `text` as children for `el`: the same text on screen, each `***` in a span the screen reader
+ * announces as "dados ocultos" instead of "asteriscos".
+ * @param {string} text
+ * @returns {(Node | string)[]}
+ */
+export function withHidden(text) {
+  const out = [];
+  text.split(MASK).forEach((part, i) => {
+    if (i > 0) {
+      out.push(el("span", { attrs: { role: "img", "aria-label": "dados ocultos" } }, MASK));
+    }
+    if (part !== "") {
+      out.push(part);
+    }
+  });
+  return out;
+}

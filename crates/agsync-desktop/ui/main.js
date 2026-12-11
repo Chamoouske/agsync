@@ -5,7 +5,7 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import { mountTray } from "./bandeja.js";
-import { banner, button, el, pill } from "./dom.js";
+import { banner, button, el, pill, withHidden } from "./dom.js";
 import { install, logButton, mount, reportFailure, restore } from "./erro.js";
 import { mountHistory } from "./historico.js";
 import { invoke } from "./ipc.js";
@@ -104,11 +104,11 @@ function visual() {
 }
 
 function renderTitle() {
-  if (status.state === "ok") {
-    where.textContent = `${status.view.repo} · ${status.view.git_ref}`;
-  } else {
-    where.textContent = { loading: "Carregando…", unconfigured: "sem repo" }[status.state] ?? "estado indisponível";
-  }
+  const text = status.state === "ok"
+    ? `${status.view.repo} · ${status.view.git_ref}`
+    : { loading: "Carregando…", unconfigured: "sem repo" }[status.state] ?? "estado indisponível";
+  where.replaceChildren(...withHidden(text));
+  where.title = text;
 }
 
 function renderScreen(entering) {

@@ -249,3 +249,13 @@ test("'Verificação concluída.' goes away when two reloads overlap", async () 
   await settle();
   assert.equal(times(root.textContent, "Verificação concluída."), 0);
 });
+
+test("the masked repo URL keeps no userinfo, has the same title, and its *** is read as 'dados ocultos'", async () => {
+  const root = await show(machine({ repo: "https://***@github.com/a/agsync-config.git" }));
+  const hidden = root.querySelectorAll("[aria-label]").filter((n) => n.getAttribute("aria-label") === "dados ocultos");
+  assert.equal(hidden.length, 1);
+  const repo = hidden[0].parentElement;
+  assert.equal(repo.textContent, "https://***@github.com/a/agsync-config.git");
+  assert.equal(repo.title, "https://***@github.com/a/agsync-config.git");
+  assert.doesNotMatch(root.textContent, /ghp_|token|:\/\/[^*@\s]+@/);
+});
