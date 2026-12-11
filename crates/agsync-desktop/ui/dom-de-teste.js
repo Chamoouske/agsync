@@ -1,7 +1,10 @@
 /**
  * Just enough of a browser for `node --test` to draw a screen: elements with text, attributes
- * and children, `querySelector` by `#id`, `.class` or `[attr]`, and a window whose events a test
- * can fire. Not a test file itself: a test installs it before importing the screen.
+ * and children, `querySelector` by `#id`, `.class` or `[attr]`, buttons a test can click, and a
+ * window whose events a test can fire. Like a browser, the focus only goes to an element in the
+ * page (under `document.body`) that is not disabled, and an element that leaves the page or is
+ * disabled loses it to the body. Not a test file itself: a test installs it before importing the
+ * screen.
  */
 
 class FakeElement {
@@ -12,6 +15,29 @@ class FakeElement {
     this.attributes = new Map();
     this.className = "";
     this.id = "";
+    this.disabled = false;
+    this.hidden = false;
+    this.value = "";
+  }
+
+  get parentNode() {
+    return this.parentElement;
+  }
+
+  get children() {
+    return this.childNodes.filter((c) => c instanceof FakeElement);
+  }
+
+  get childElementCount() {
+    return this.children.length;
+  }
+
+  get isConnected() {
+    let at = this;
+    while (at.parentElement) {
+      at = at.parentElement;
+    }
+    return at === globalThis.document.body;
   }
 
   get textContent() {
@@ -25,6 +51,7 @@ class FakeElement {
   append(...children) {
     for (const child of children) {
       if (child instanceof FakeElement) {
+        child.remove();
         child.parentElement = this;
       }
       this.childNodes.push(child instanceof FakeElement ? child : String(child));
@@ -32,8 +59,18 @@ class FakeElement {
   }
 
   replaceChildren(...children) {
+    for (const child of this.children) {
+      child.parentElement = null;
+    }
     this.childNodes = [];
     this.append(...children);
+  }
+
+  remove() {
+    if (this.parentElement) {
+      this.parentElement.childNodes = this.parentElement.childNodes.filter((c) => c !== this);
+      this.parentElement = null;
+    }
   }
 
   setAttribute(name, value) {
@@ -44,6 +81,16 @@ class FakeElement {
     return this.attributes.get(name) ?? null;
   }
 
+  hasAttribute(name) {
+    return this.attributes.has(name);
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name);
+  }
+
+  addEventListener() {}
+
   contains(node) {
     for (let at = node; at; at = at.parentElement) {
       if (at === this) {
@@ -53,8 +100,25 @@ class FakeElement {
     return false;
   }
 
+  closest(selector) {
+    for (let at = this; at; at = at.parentElement) {
+      if (at.matches(selector)) {
+        return at;
+      }
+    }
+    return null;
+  }
+
   focus() {
-    globalThis.document.activeElement = this;
+    if (this.isConnected && !this.disabled) {
+      globalThis.document.focused = this;
+    }
+  }
+
+  click() {
+    if (!this.disabled) {
+      this.onclick?.({ preventDefault() {} });
+    }
   }
 
   matches(selector) {
@@ -72,13 +136,11 @@ class FakeElement {
 
   querySelectorAll(selector) {
     const found = [];
-    for (const child of this.childNodes) {
-      if (child instanceof FakeElement) {
-        if (child.matches(selector)) {
-          found.push(child);
-        }
-        found.push(...child.querySelectorAll(selector));
+    for (const child of this.children) {
+      if (child.matches(selector)) {
+        found.push(child);
       }
+      found.push(...child.querySelectorAll(selector));
     }
     return found;
   }
@@ -89,13 +151,22 @@ class FakeElement {
 }
 
 /**
- * Puts a fake `window` and `document` on `globalThis`. `invoke` answers the IPC commands, as
- * the Tauri core would. Returns `fire(type)`, which runs the window's listeners of that event.
+ * Puts a fake `window`, `document` and `location` on `globalThis`. `invoke` answers the IPC
+ * commands, as the Tauri core would. `search` is the query of the page (`?timeout=400` makes
+ * `SLOW_MS` 200 ms). Returns `fire(type)`, which runs the window's listeners of that event.
  * @param {(command: string, args?: unknown) => Promise<unknown>} invoke
+ * @param {{ search?: string }} [options]
  */
-export function installDom(invoke) {
+export function installDom(invoke, { search = "" } = {}) {
   const listeners = new Map();
   const documentListeners = new Map();
+  globalThis.location = { search, hash: "" };
+  globalThis.CustomEvent ??= class CustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
   globalThis.window = {
     __TAURI__: { core: { invoke } },
     addEventListener(type, listener) {
@@ -107,12 +178,20 @@ export function installDom(invoke) {
   };
   globalThis.document = {
     visibilityState: "visible",
-    activeElement: null,
+    focused: null,
+    get activeElement() {
+      const at = this.focused;
+      return at && at.isConnected && !at.disabled ? at : this.body;
+    },
+    set activeElement(node) {
+      this.focused = node;
+    },
     createElement: (tag) => new FakeElement(tag),
     addEventListener(type, listener) {
       documentListeners.set(type, [...(documentListeners.get(type) ?? []), listener]);
     },
   };
+  globalThis.document.body = new FakeElement("body");
   const fire = (type) => {
     for (const listener of listeners.get(type) ?? []) {
       listener();
@@ -124,4 +203,22 @@ export function installDom(invoke) {
     }
   };
   return fire;
+}
+
+/**
+ * Answers `invoke` from one function per command; a command without one fails.
+ * @param {Record<string, (args?: any) => unknown>} commands
+ */
+export function answering(commands) {
+  return async (command, args) => {
+    if (!commands[command]) {
+      throw new Error(`sem resposta para ${command}`);
+    }
+    return commands[command](args);
+  };
+}
+
+/** Lets pending promises and timers of up to `ms` run. */
+export function settle(ms = 0) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

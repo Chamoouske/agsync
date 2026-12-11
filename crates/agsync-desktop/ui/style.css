@@ -865,9 +865,17 @@ ul.chips {
 }
 
 .chip .x {
-  margin-left: 6px;
-  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px -10px -4px 2px;
+  padding: 0;
   border: 0;
+  font-size: 14px;
+  line-height: 1;
+  vertical-align: middle;
   background: none;
   color: var(--muted);
   cursor: pointer;
