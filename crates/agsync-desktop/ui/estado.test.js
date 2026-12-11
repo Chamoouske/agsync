@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, alerts, appliedStamp, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, unchecked } from "./estado.js";
+import { ago, alerts, appliedStamp, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, stamp, unchecked } from "./estado.js";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 
@@ -144,4 +144,22 @@ test("without a time of the last apply there is no label at all", () => {
   assert.equal(appliedStamp(null), null);
   assert.equal(appliedStamp(undefined), null);
   assert.equal(appliedStamp("ontem"), null);
+});
+
+test("the applied label keeps the very time stamp() gives for state.json, so the value is unchanged", () => {
+  const iso = "2026-11-29T09:13:00Z";
+  assert.equal(appliedStamp(iso), `aplicado em ${stamp(iso)}`);
+  assert.equal(appliedStamp("2026-11-29T09:13:00+00:00"), appliedStamp(iso));
+});
+
+test("the applied label shows the time of the apply and never the label twice", () => {
+  const label = appliedStamp("2026-11-29T09:13:00Z");
+  assert.equal(label.split("aplicado em").length, 2);
+  assert.match(label, /\d{2}:\d{2}$/);
+});
+
+test("an empty or garbage time of the last apply gives no label", () => {
+  assert.equal(appliedStamp(""), null);
+  assert.equal(appliedStamp("2026-13-45T99:99:99Z"), null);
+  assert.equal(appliedStamp("não é data"), null);
 });
