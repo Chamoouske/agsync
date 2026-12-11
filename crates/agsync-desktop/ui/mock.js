@@ -651,6 +651,15 @@ async function updateCli() {
   return "agsync atualizado para 0.20.0";
 }
 
+/** "Iniciar com o sistema": off until turned on, as in a new install. */
+let autostartOn = false;
+
+async function autostartSet({ enabled }) {
+  await sleep(300);
+  autostartOn = Boolean(enabled);
+  return autostartOn;
+}
+
 /**
  * The app's update: the download in four steps, then the install. The real app quits and reopens
  * on the new version; here the tray only stops offering it.
@@ -691,6 +700,8 @@ const commands = {
   tray,
   update_cli: updateCli,
   update_app: updateApp,
+  autostart: async () => autostartOn,
+  autostart_set: autostartSet,
   show_backup: async ({ name }) => {
     console.info(`mock: mostraria o backup ${name} na pasta`);
     return `~/.local/share/agsync/backups/${name}`;

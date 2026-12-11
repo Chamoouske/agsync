@@ -2,6 +2,8 @@
 
 mod app_update;
 mod applog;
+mod login;
+mod startup;
 mod systray;
 mod tray;
 
@@ -23,7 +25,7 @@ use agsync_core::rollback;
 use agsync_core::secret::{self, view::Table};
 use agsync_core::update::Version;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, WindowEvent};
+use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_updater::UpdaterExt;
 
 /// Logs a command that failed and hands the message to the window: the window shows the real
@@ -654,6 +656,59 @@ fn reveal_command(path: &std::path::Path) -> std::process::Command {
     command
 }
 
+/// "Iniciar com o sistema" is on: the login entry exists and Windows has not turned it off in
+/// the Task Manager.
+#[tauri::command]
+fn autostart(app: AppHandle) -> Result<bool, String> {
+    app_exe(&app)
+        .and_then(|exe| login::is_on(&exe))
+        .map_err(|e| failed("autostart", format!("{e:#}")))
+}
+
+/// Turns "Iniciar com o sistema" on or off and returns how it ended up. Off removes the login
+/// entry, so nothing is left to start the app.
+#[tauri::command]
+fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let on = app_exe(&app)
+        .and_then(|exe| login::set(&exe, enabled))
+        .map_err(|e| failed("autostart_set", format!("{e:#}")))?;
+    let state = if on { "ligado" } else { "desligado" };
+    applog::info(&format!("iniciar com o sistema: {state}"));
+    Ok(on)
+}
+
+/// What the login entry starts: the `.AppImage` itself when the app runs from one (its
+/// `current_exe` is a temporary mount), else this executable.
+fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
+    #[cfg(target_os = "linux")]
+    if let Some(image) = app.env().appimage {
+        return Ok(image.into());
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+    Ok(std::env::current_exe()?)
+}
+
+/// The window starts hidden (`tauri.conf.json`) and shows here, unless the login started the app
+/// and the tray holds it.
+fn show_at_start(app: &AppHandle) {
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let minimized = startup::minimized(&args);
+    if !startup::show_window_at_start(minimized, IN_TRAY.load(Ordering::SeqCst)) {
+        applog::info("iniciado pelo login: só na bandeja");
+        return;
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        applog::error("janela principal não encontrada");
+        return;
+    };
+    if let Err(e) = window.show() {
+        applog::error(&format!("mostrar a janela: {e}"));
+    }
+}
+
 /// The tray icon is up: closing the window hides it, and only "Sair" in the tray menu closes the
 /// app. Without a tray (a Linux desktop with none), closing the window closes the app.
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
@@ -670,7 +725,10 @@ fn main() {
         default_hook(info);
     }));
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if startup::minimized(&args) {
+                return;
+            }
             systray::open(app, "painel");
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -687,6 +745,7 @@ fn main() {
                     "bandeja indisponível (sem libayatana-appindicator3?), fechar a janela fecha o app",
                 ),
             }
+            show_at_start(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -720,7 +779,9 @@ fn main() {
             log_ui_error,
             tray,
             update_cli,
-            update_app
+            update_app,
+            autostart,
+            autostart_set
         ])
         .run(tauri::generate_context!())
         .expect("run the agsync desktop app");
