@@ -2,11 +2,12 @@
  * "Bandeja": what the tray icon and its menu show now, the same `TrayView` the app draws the tray
  * with (src/tray.rs). Read from local files only, so it reads again each time the user comes to
  * the screen. The tray never applies: "Revisar pendências" opens the review. "Atualizar agsync"
- * asks first and runs `agsync update`; installed by Scoop, it only shows `scoop update agsync`.
+ * asks first and runs `agsync update`, or updates the app itself with its CLI (`update_app`);
+ * installed by Scoop, it only shows `scoop update agsync`.
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
-import { icons, updateAsked, updateDialog } from "./bandeja-estado.js";
+import { icons, updateAsked, updateDialog, updateProgress } from "./bandeja-estado.js";
 import { invoke } from "./ipc.js";
 
 const view = {
@@ -227,13 +228,13 @@ function openUpdate() {
   }
   const result = el("div", { className: "stack", attrs: { role: "status" } });
   const close = button(ask.run ? "Cancelar" : "Fechar", "btn", false, () => dialog.close());
-  const go = ask.run ? button("Atualizar", "btn pri", false, () => runUpdate(result, go, close)) : "";
+  const go = ask.run ? button("Atualizar", "btn pri", false, () => runUpdate(ask.invoke, result, go, close)) : "";
   const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "dlg-title", "aria-describedby": "dlg-text" } },
     el("h2", { id: "dlg-title", textContent: ask.title }),
     el("div", { id: "dlg-text", className: "stack" },
       el("p", { textContent: ask.text }),
-      el("pre", { className: "cmd", textContent: ask.command }),
-      ask.run ? el("p", { className: "muted", textContent: "Usa a rede. O app e o check agendado seguem como estão; Cancelar não muda nada." }) : ""),
+      ask.command ? el("pre", { className: "cmd", textContent: ask.command }) : "",
+      ask.run ? el("p", { className: "muted", textContent: networkNote(ask.invoke) }) : ""),
     result,
     el("div", { className: "actions" }, close, go));
   dialog.addEventListener("close", () => {
@@ -245,21 +246,39 @@ function openUpdate() {
   close.focus();
 }
 
-async function runUpdate(result, go, close) {
+/** What running the update touches, under the question. @param {string} command */
+function networkNote(command) {
+  if (command === "update_app") {
+    return "Usa a rede. O app fecha para instalar e reabre sozinho; Cancelar não muda nada.";
+  }
+  return "Usa a rede. O app e o check agendado seguem como estão; Cancelar não muda nada.";
+}
+
+/**
+ * Runs the update `command` asked for: `update_cli` answers with what the CLI printed;
+ * `update_app` sends its steps and, once installed, the app quits and reopens.
+ */
+async function runUpdate(command, result, go, close) {
   go.disabled = true;
   close.disabled = true;
+  const app = command === "update_app";
+  const step = el("div", { className: "t" }, app ? "Procurando o app novo na release" : "Atualizando: agsync update");
   result.replaceChildren(el("div", { className: "banner info" },
     el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
-    el("div", { className: "grow" }, el("div", { className: "t" }, "Atualizando: agsync update"))));
+    el("div", { className: "grow" }, step)));
+  const onStep = app ? (event) => { step.textContent = updateProgress(event); } : undefined;
   try {
-    const output = await invoke("update_cli");
-    result.replaceChildren(banner("ok", "agsync atualizado", output));
+    const output = await invoke(command, {}, onStep);
+    const done = app ? `Instalado o agsync ${output}; o app reabre na versão nova.` : output;
+    result.replaceChildren(banner("ok", "agsync atualizado", done));
     go.remove();
     refresh();
   } catch (error) {
     const logNote = el("p", { className: "muted", attrs: { role: "status" } });
-    result.replaceChildren(banner("bad", "A atualização não terminou", message(error), logButton(logNote)), logNote,
-      el("p", { className: "muted" }, "Próximo passo: tente de novo mais tarde ou rode ", el("code", {}, "agsync update"), " no terminal."));
+    const next = app
+      ? el("p", { className: "muted" }, "Nada foi trocado. Próximo passo: tente de novo mais tarde ou baixe a versão nova (instalador ou AppImage) em https://github.com/Chamoouske/agsync/releases.")
+      : el("p", { className: "muted" }, "Próximo passo: tente de novo mais tarde ou rode ", el("code", {}, "agsync update"), " no terminal.");
+    result.replaceChildren(banner("bad", "A atualização não terminou", message(error), logButton(logNote)), logNote, next);
     go.disabled = false;
   }
   close.textContent = "Fechar";

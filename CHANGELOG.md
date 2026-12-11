@@ -4,6 +4,69 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.21.1] - 2026-12-10
+
+### Corrigido
+
+- Timeout nas chamadas de rede do git (#189)
+- Trava de revisão também fixa os comandos do build (#193)
+- Revisão não esconde shell na máscara de credencial e escapa caracteres ocultos (#194)
+
+### CI
+
+- Sign job reads the updater key from the release environment (#188)
+- Refuse workflow_dispatch from any branch but master (#190)
+- Sign job downloads installers by name and runs the signer from an empty folder (#191)
+- Read WINGET_TOKEN and RELEASE_PR_TOKEN only from branch-restricted environments (#192)
+
+[0.21.1]: https://github.com/Chamoouske/agsync/compare/v0.21.0...v0.21.1
+
+## [0.21.0] - 2026-12-08
+
+### Adicionado
+
+- Atualizar o app em um clique pela bandeja com tauri-plugin-updater (#182)
+
+### CI
+
+- Assina as atualizações do desktop e publica latest.json (#181)
+- Only accept pull requests from stage and release/manifests (#183)
+
+[0.21.0]: https://github.com/Chamoouske/agsync/compare/v0.20.3...v0.21.0
+
+## [0.20.3] - 2026-12-07
+
+[0.20.3]: https://github.com/Chamoouske/agsync/compare/v0.20.2...v0.20.3
+
+## [0.20.2] - 2026-12-07
+
+### Corrigido
+
+- Hash_dir e copy_dir recusam symlinks dentro de skills (#171)
+- AppImage leva a CLI publicada sem o rpath do linuxdeploy (#172)
+
+[0.20.2]: https://github.com/Chamoouske/agsync/compare/v0.20.1...v0.20.2
+
+## [0.20.1] - 2026-12-07
+
+### Corrigido
+
+- Desktop installers in the release (PER-105) (#166)
+
+### CI
+
+- Bump the actions-minor-patch group with 2 updates (#162)
+
+### Manutenção
+
+- Bump sha2 (#160)
+- Bump windows-sys from 0.61.2 to 0.101.0 (#161)
+- Bump getrandom from 0.3.4 to 0.4.3 (#163)
+- Bump vite (#165)
+- Bump windows from 0.62.2 to 0.101.0 (#164)
+
+[0.20.1]: https://github.com/Chamoouske/agsync/compare/v0.20.0...v0.20.1
+
 ## [0.20.0] - 2026-12-07
 
 ### Adicionado

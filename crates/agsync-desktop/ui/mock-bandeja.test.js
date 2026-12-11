@@ -52,3 +52,18 @@ test("autostart_set answers how it ended up, as a boolean", async () => {
   assert.equal(await mock("autostart_set", { enabled: undefined }), false);
   assert.equal(await mock("autostart_set", { enabled: false }), false);
 });
+
+test("update_app reports the download and the install, then the tray has no newer version", async () => {
+  const steps = [];
+  const version = await mock("update_app", {}, (step) => steps.push(step));
+  assert.equal(version, "0.20.0");
+  assert.equal(steps[0].kind, "downloading");
+  assert.ok(steps.some((s) => s.kind === "downloading" && s.downloaded === s.total));
+  assert.equal(steps.at(-1).kind, "installing");
+  assert.equal((await mock("tray")).newer, null);
+});
+
+test("the default tray scenario is a CLI on its own: it does not update the app", async () => {
+  const view = await mock("tray");
+  assert.equal(view.app_update, false);
+});

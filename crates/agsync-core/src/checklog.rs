@@ -13,9 +13,11 @@ pub fn path(dirs: &Dirs) -> PathBuf {
     dirs.logs().join("check.log")
 }
 
-/// Appends `<UTC time> <text>`. A log that cannot be written never fails the check.
+/// Appends `<UTC time> <text>`. The lines after the first of `text` are indented, so only the
+/// line that opens an event starts with a time. A log that cannot be written never fails the check.
 pub fn write(dirs: &Dirs, text: &str) {
     let text = crate::secret::redact_with(text, &crate::secret::file_values(&dirs.config));
+    let text = text.replace('\n', "\n  ");
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {
         eprintln!("aviso: gravar check.log falhou: {e}");
@@ -43,9 +45,10 @@ pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     file.write_all(line.as_bytes())
 }
 
-/// When the last event of `check.log` was written: the UTC time that leads its last line. It is
-/// the answer to "when did a check last run", whether it reached the remote or not. The
-/// rotated `check.log.1` answers when the current file has no line yet. `None` without a log.
+/// When the last event of `check.log` was written: the UTC time that leads its last event. It is
+/// the answer to "when did a check last run", whether it reached the remote or failed. An event
+/// can span lines (an error carries git's stderr), so the lines without a time are skipped. The
+/// rotated `check.log.1` answers when the current file has no event yet. `None` without a log.
 pub fn last_event(dirs: &Dirs) -> Option<String> {
     let current = path(dirs);
     let rotated = current.with_extension("log.1");
@@ -54,11 +57,22 @@ pub fn last_event(dirs: &Dirs) -> Option<String> {
 
 fn last_time(file: &Path) -> Option<String> {
     let text = std::fs::read_to_string(file).ok()?;
-    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
-    let time = line.split_whitespace().next()?;
-    let b = time.as_bytes();
-    let shaped = b.len() == 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[19] == b'Z';
-    shaped.then(|| time.to_string())
+    text.lines().rev().find_map(time_of)
+}
+
+fn time_of(line: &str) -> Option<String> {
+    let time = line.split(' ').next()?;
+    is_utc(time).then(|| time.to_string())
+}
+
+/// Whether `time` is shaped as `YYYY-MM-DDTHH:MM:SSZ`, digit by digit.
+pub(crate) fn is_utc(time: &str) -> bool {
+    let shape = b"0000-00-00T00:00:00Z";
+    time.len() == shape.len()
+        && time.bytes().zip(shape).all(|(c, &s)| match s {
+            b'0' => c.is_ascii_digit(),
+            _ => c == s,
+        })
 }
 
 /// Current time as `YYYY-MM-DDTHH:MM:SSZ`.
@@ -172,6 +186,138 @@ mod tests {
         assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-28T09:00:00Z"));
     }
 
+    #[test]
+    fn a_failed_check_with_a_multi_line_error_still_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-11-30T09:00:00Z sem novidade em 8d41e07\n\
+             2026-11-30T10:00:00Z erro: git ls-remote falhou: fatal: Could not read from remote repository.\n\
+             \n\
+             Please make sure you have the correct access rights\n\
+             and the repository exists.\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-30T10:00:00Z"));
+    }
+
+    #[test]
+    fn a_time_quoted_inside_an_error_is_not_the_time_of_the_check() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        let before = utc_now();
+        write(
+            &dirs,
+            "erro: git falhou: remote:\n2099-01-01T00:00:00Z forjado\n  2099-01-02T00:00:00Z recuado",
+        );
+        let after = utc_now();
+        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        assert!(before <= time && time <= after, "{time}");
+    }
+
+    #[test]
+    fn a_word_only_shaped_like_a_time_is_not_a_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:00:00Z sem novidade em abc\nabcd-ef-ghTxxxxxxxxZ lixo\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T08:00:00Z"));
+    }
+
+    fn test_dirs(tmp: &crate::tmp::TempDir) -> Dirs {
+        Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        }
+    }
+
+    fn write_log(dirs: &Dirs, name: &str, content: &str) {
+        let dir = path(dirs).parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), content).unwrap();
+    }
+
+    #[test]
+    fn a_single_error_line_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:30:00Z erro: git ls-remote falhou: timeout\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T08:30:00Z"));
+    }
+
+    #[test]
+    fn a_log_with_only_an_error_through_write_gives_a_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        let before = utc_now();
+        write(&dirs, "erro: fatal: x\n\nlinha sem horario");
+        let after = utc_now();
+        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        assert!(before <= time && time <= after, "{time}");
+    }
+
+    #[test]
+    fn a_crlf_log_gives_the_time_of_the_last_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:00:00Z sem novidade em abc\r\n\
+             2026-12-01T09:00:00Z erro: git falhou: fatal\r\n\
+             \r\n\
+             Please make sure you have the correct access rights\r\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
+
+    #[test]
+    fn a_multi_line_error_in_the_current_log_wins_over_the_rotated_one() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log.1",
+            "2026-11-20T07:00:00Z sem novidade em abc\n",
+        );
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T09:00:00Z erro: git falhou: fatal\n\nand the repository exists.\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
+
+    #[test]
+    fn an_empty_or_blank_log_has_no_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        assert_eq!(last_event(&dirs), None, "sem arquivo");
+        write_log(&dirs, "check.log", "");
+        assert_eq!(last_event(&dirs), None, "arquivo vazio");
+        write_log(&dirs, "check.log", "\n\n  \n");
+        assert_eq!(last_event(&dirs), None, "so linhas em branco");
+    }
+
+    #[test]
+    fn a_line_with_a_malformed_time_is_not_an_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T09:00:00Z sem novidade\n2026-12-01 09:00:00 erro\n2026-12-01T09:00:00 erro\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
     #[test]
     fn a_line_of_the_check_log_never_holds_a_secret() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();

@@ -1,7 +1,9 @@
 //! What each agent should have, from the manifest and this machine's profiles.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+use anyhow::Context as _;
 
 use crate::deliver::{KeepsRef, McpWant, missing_hint};
 use crate::hash::hash_dir;
@@ -99,8 +101,12 @@ impl Desired {
                 Some(src) if skill.git.is_some() => (src.dir.clone(), Some(src.sha.clone())),
                 _ => (ctx.root.join(skill.path.as_deref().unwrap_or("")), None),
             };
-            let hash = hash_dir(&dir)?;
-            desired.skills.insert(name, SkillSrc { dir, hash, sha });
+            match skill_hash(&dir, skill.path.as_deref().unwrap_or("")) {
+                Ok(hash) => {
+                    desired.skills.insert(name, SkillSrc { dir, hash, sha });
+                }
+                Err(e) => desired.hold_skill(&name, agent, &e),
+            }
         }
         for plugin in &ctx.manifest.plugins {
             let plugin = &plugin.value;
@@ -126,6 +132,11 @@ impl Desired {
         }
     }
 
+    fn hold_skill(&mut self, name: &str, agent: &str, err: &anyhow::Error) {
+        self.held_skills.insert(name.to_string());
+        self.skipped.push(format!("{agent}: skill {name}: {err:#}"));
+    }
+
     pub fn mcp_wants(&self) -> BTreeMap<String, Want> {
         self.mcps
             .iter()
@@ -146,6 +157,31 @@ impl Desired {
             .map(|(name, spec)| (name.clone(), spec.want()))
             .collect()
     }
+}
+
+/// Hash of the skill folder `dir`, reached through `rel` from the repo or checkout root.
+/// Fails when `dir` or any folder of `rel` leading to it is a symbolic link.
+fn skill_hash(dir: &Path, rel: &str) -> anyhow::Result<String> {
+    let names: Vec<_> = Path::new(rel)
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    let mut part = dir.to_path_buf();
+    for _ in &names {
+        part.pop();
+    }
+    for name in names {
+        part.push(name);
+        let meta =
+            std::fs::symlink_metadata(&part).with_context(|| format!("ler {}", part.display()))?;
+        if meta.is_symlink() {
+            anyhow::bail!("link simbolico recusado: {}", part.display());
+        }
+    }
+    hash_dir(&part)
 }
 
 /// Entry as written in the manifest, with `{dir}` pointing at the source checkout.
@@ -321,5 +357,107 @@ plugins:
             "{:?}",
             d.skipped
         );
+    }
+
+    #[test]
+    fn unreadable_skill_is_held_alone() {
+        let (tmp, m) = setup();
+        std::fs::remove_dir_all(tmp.path().join("skills/hello")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(!d.skills.contains_key("hello"));
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        assert!(
+            d.skipped[0].contains("claude: skill hello:"),
+            "{:?}",
+            d.skipped
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_with_link_is_held_alone() {
+        let (tmp, m) = setup();
+        let link = tmp.path().join("skills/hello/x");
+        std::os::unix::fs::symlink("..", &link).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(!d.skills.contains_key("hello"));
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        let msg = &d.skipped[0];
+        assert!(
+            msg.contains("skill hello") && msg.contains("link simbolico"),
+            "{msg}"
+        );
+        assert!(msg.contains(&link.display().to_string()), "{msg}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_folder_that_is_a_link_is_held() {
+        let (tmp, m) = setup();
+        let real = tmp.path().join("elsewhere");
+        std::fs::rename(tmp.path().join("skills/hello"), &real).unwrap();
+        std::os::unix::fs::symlink(&real, tmp.path().join("skills/hello")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_under_a_linked_folder_is_held() {
+        let (tmp, m) = setup();
+        let real = tmp.path().join("elsewhere");
+        std::fs::rename(tmp.path().join("skills"), &real).unwrap();
+        std::os::unix::fs::symlink(&real, tmp.path().join("skills")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skills.contains_key("remote-skill"));
+        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+    }
+
+    #[test]
+    fn remote_skill_with_missing_checkout_is_held_alone() {
+        let (tmp, m) = setup();
+        std::fs::remove_dir_all(tmp.path().join("checkout")).unwrap();
+        let src = sources(&tmp);
+        let d = desired(&tmp, &m, &src, &[], "claude");
+        assert!(d.held_skills.contains("remote-skill"));
+        assert!(d.skills.contains_key("hello"));
+    }
+
+    fn trailing_slash_skill(tmp: &TempDir) -> Desired {
+        let m = Manifest::parse(
+            "version: 1
+skills:
+  - path: skills/hello/
+",
+        )
+        .unwrap();
+        desired(tmp, &m, &Resolved::default(), &[], "claude")
+    }
+
+    #[test]
+    fn skill_path_with_trailing_slash_is_hashed() {
+        let (tmp, _) = setup();
+        let d = trailing_slash_skill(&tmp);
+        assert!(d.skills.contains_key("hello"), "{:?}", d.skipped);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_skill_with_trailing_slash_is_held() {
+        let (tmp, _) = setup();
+        let real = tmp.path().join("elsewhere");
+        std::fs::rename(tmp.path().join("skills/hello"), &real).unwrap();
+        std::os::unix::fs::symlink(&real, tmp.path().join("skills/hello")).unwrap();
+        let d = trailing_slash_skill(&tmp);
+        assert!(d.held_skills.contains("hello"));
+        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
     }
 }

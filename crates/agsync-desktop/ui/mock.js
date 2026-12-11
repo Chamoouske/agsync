@@ -6,7 +6,8 @@
  * five seconds), `erro` (every read fails), `erro-uma-vez` (the first read fails) and
  * `falha` (the first apply fails on one item, and the plan then shows it pending at the commit
  * already applied, as after a real partial apply; the next apply works) and `build-mudou`
- * (the apply refuses: a build moved since the review), `travado` (a read never answers: with
+ * (the apply refuses: a build moved since the review), `comandos-mudaram` (the apply refuses:
+ * a build's commands changed since the review), `travado` (a read never answers: with
  * `&timeout=2000` the screen gives up after 2 s) and `excecao` (the apply answers something the
  * screen cannot draw: an exception outside the screens' own error handling).
  *
@@ -56,6 +57,7 @@ const status = {
       git_ref: "v1.2.0",
       sha: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
       commands: ["npm ci", "npm run build"],
+      commands_digest: "5d1c0a7e",
       origin: "imports.mcps git@github.com:exemplo/time.git@main",
     },
   ],
@@ -124,6 +126,9 @@ async function apply(args, onEvent) {
     }
     if (!seen) {
       throw new Error(`o build ${build.name} nao estava na revisao: nada foi aplicado; revise de novo`);
+    }
+    if (scenario === "comandos-mudaram" || seen.commands_digest !== build.commands_digest) {
+      throw new Error(`os comandos do build ${build.name} mudaram desde a revisao: nada foi aplicado; revise de novo`);
     }
   }
   if (plan.builds.length > 0 && !args.thirdParty) {
@@ -580,8 +585,9 @@ async function rollbackRun(args, onEvent) {
  * `em-dia` has nothing; `versao` only the newer agsync; `problema` an agsync.yaml that does not
  * validate; `vazio` a machine with no machine.toml; `scoop` is `normal` installed by Scoop (the
  * update only shows the command); `instalador` is `normal` shipped by the app's installer (the
- * update only points to the new installer); `erro` fails to read; `lento` takes 5 s to read and to update;
- * `falha-update` fails the update with the output of agsync update.
+ * update only points to the new deb); `app` is `normal` in an app that updates itself; `erro` fails to
+ * read; `lento` takes 5 s to read and to update; `falha-update` fails the update with the output of
+ * agsync update; `falha-app` fails the app's update on a bad signature.
  */
 const trayScenario = new URLSearchParams(globalThis.location?.search).get("bandeja") ?? "normal";
 let trayUpdated = false;
@@ -615,7 +621,8 @@ function trayView() {
     current: trayUpdated ? "0.20.0" : "0.19.1",
     newer,
     scoop: trayScenario === "scoop",
-    installer: trayScenario === "instalador",
+    installer: ["instalador", "app", "falha-app"].includes(trayScenario),
+    app_update: ["app", "falha-app"].includes(trayScenario),
   };
 }
 
@@ -635,7 +642,7 @@ async function updateCli() {
     throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
   }
   if (trayScenario === "instalador") {
-    throw new Error("a CLI agsync veio com o app: baixe e rode o instalador novo do app");
+    throw new Error("a CLI agsync veio com o app: atualize pelo app (no deb, pelo pacote novo da página de releases)");
   }
   if (trayScenario === "falha-update") {
     throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");
@@ -651,6 +658,26 @@ async function autostartSet({ enabled }) {
   await sleep(300);
   autostartOn = Boolean(enabled);
   return autostartOn;
+}
+
+/**
+ * The app's update: the download in four steps, then the install. The real app quits and reopens
+ * on the new version; here the tray only stops offering it.
+ * @param {Record<string, any>} _args
+ * @param {(step: import("./ipc.js").UpdateStep) => void} [onEvent]
+ */
+async function updateApp(_args, onEvent) {
+  const total = 8_400_000;
+  for (let part = 1; part <= 4; part += 1) {
+    await sleep(trayScenario === "lento" ? 1250 : 300);
+    if (trayScenario === "falha-app" && part === 4) {
+      throw new Error("a atualização do app falhou: a assinatura do pacote não confere com a chave do app. Nada foi trocado");
+    }
+    onEvent?.({ kind: "downloading", downloaded: (total / 4) * part, total });
+  }
+  onEvent?.({ kind: "installing" });
+  trayUpdated = true;
+  return "0.20.0";
 }
 
 const commands = {
@@ -672,6 +699,7 @@ const commands = {
   history,
   tray,
   update_cli: updateCli,
+  update_app: updateApp,
   autostart: async () => autostartOn,
   autostart_set: autostartSet,
   show_backup: async ({ name }) => {

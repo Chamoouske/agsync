@@ -83,7 +83,7 @@ Detalhes e riscos em [Solução de problemas](docs/src/solucao-de-problemas.md#m
 
 ## Contribuindo
 
-PRs vão para `stage`; hotfixes para `master`. Resumo em [CONTRIBUTING.md](CONTRIBUTING.md); compilar, testar, CI e releases em [Contribuição](docs/src/contribuicao/desenvolvimento.md). Mudanças por versão no [CHANGELOG.md](CHANGELOG.md).
+PRs vão para `stage`, inclusive hotfixes; `master` só recebe a promoção de `stage` e os manifests da release. Resumo em [CONTRIBUTING.md](CONTRIBUTING.md); compilar, testar, CI e releases em [Contribuição](docs/src/contribuicao/desenvolvimento.md). Mudanças por versão no [CHANGELOG.md](CHANGELOG.md).
 
 ## Licença
 

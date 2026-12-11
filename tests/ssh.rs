@@ -44,3 +44,28 @@ fn ssh_key_outside_agent_fails_fast_with_hint() {
     }
     assert!(!mark.exists(), "ssh was run without BatchMode");
 }
+
+#[test]
+fn ssh_timeout_in_check_is_logged_with_the_timeout_hint() {
+    let mut env = Env::new();
+    env.path = Some(path_with(&["git", "sh"], &[]));
+    let fake = env.root.path().join("fake-ssh");
+    std::fs::write(
+        &fake,
+        "echo 'ssh: connect to host h port 22: Connection timed out' >&2\nexit 255\n",
+    )
+    .unwrap();
+    let fake_text = fake.to_string_lossy().replace('\\', "/");
+    env.vars = vec![("GIT_SSH_COMMAND".to_string(), format!("sh '{fake_text}'"))];
+
+    let url = "ssh://git@agsync.invalid/config.git";
+    let text = format!("repo = '{url}'\nref = 'main'\nprofiles = ['work']\n");
+    std::fs::create_dir_all(&env.config).unwrap();
+    std::fs::write(env.config.join("machine.toml"), text).unwrap();
+
+    env.ok(&["check"]);
+    let log = env.check_log();
+    assert!(log.contains("remoto inacessivel"), "{log}");
+    assert!(log.contains("Connection timed out"), "{log}");
+    assert_eq!(log.matches("tempo esgotado").count(), 1, "{log}");
+}

@@ -8,7 +8,7 @@
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { invoke, TimeoutError } from "./ipc.js";
-import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, reviewed, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 /**
  * idle → loading → ready | empty | error; ready → applying → result | error.
@@ -482,7 +482,7 @@ async function start(thirdParty) {
   view.state = "applying";
   view.refocus = "apply";
   draw();
-  const reviewedBuilds = view.plan.builds.map((b) => ({ name: b.name, sha: b.sha }));
+  const reviewedBuilds = reviewed(view.plan);
   const onEvent = (event) => addRow(describe(event));
   try {
     if (rolling()) {
