@@ -86,6 +86,12 @@ export function stamp(iso) {
   return new Date(at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }).replace(",", "");
 }
 
+/** "aplicado em 29/11/2026 15:36": when the last apply wrote state.json, not the commit date. @param {string | null | undefined} iso */
+export function appliedStamp(iso) {
+  const at = stamp(iso);
+  return at ? `aplicado em ${at}` : null;
+}
+
 /** The agsync.yaml of the pending commit does not validate. @param {PanelView} data */
 export function invalid(data) {
   return data.pending?.kind === "invalid" ? data.pending : null;

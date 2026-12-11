@@ -8,7 +8,7 @@
  */
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
-import { alerts, clock, counters, describeCheck, invalid, itemStatus, lastCheck, nextCheck, remoteCommit, review, situation, stamp, unchecked } from "./estado.js";
+import { alerts, appliedStamp, clock, counters, describeCheck, invalid, itemStatus, lastCheck, nextCheck, remoteCommit, review, situation, stamp, unchecked } from "./estado.js";
 import { invoke } from "./ipc.js";
 import { plural, shortSha } from "./plan.js";
 
@@ -301,7 +301,7 @@ function repoPanel(data) {
   const repo = data.repo;
   const s = situation(data);
   const next = nextCheck(repo.checked_at, repo.check_interval_minutes, Date.now());
-  const appliedAt = stamp(repo.applied_at);
+  const appliedAt = appliedStamp(repo.applied_at);
   return el("section", { className: "panel", attrs: { "aria-label": "Repositório" } },
     el("header", {}, el("h2", { textContent: "Repositório" }), pill(s.kind, s.label)),
     el("dl", { className: "body kvs" },
