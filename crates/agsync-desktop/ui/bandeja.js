@@ -18,6 +18,14 @@ const view = {
   slow: false,
 };
 
+/** "Iniciar com o sistema": read apart from the tray, so one failing does not hide the other. */
+const login = {
+  /** @type {boolean | null} null until read */
+  on: null,
+  busy: false,
+  error: "",
+};
+
 const root = el("div", { className: "stack bandeja" });
 let reads = 0;
 
@@ -39,6 +47,7 @@ export function mountTray(entering) {
 }
 
 async function refresh() {
+  readLogin();
   const mine = ++reads;
   view.state = "loading";
   view.slow = false;
@@ -115,7 +124,51 @@ function readyView(data) {
     data.configured ? "" : unconfiguredView(),
     iconsPanel(data),
     menuPanel(data),
+    loginPanel(),
   ];
+}
+
+async function readLogin() {
+  try {
+    login.on = await invoke("autostart");
+    login.error = "";
+  } catch (error) {
+    login.error = message(error);
+  }
+  draw();
+}
+
+/** @param {boolean} enabled */
+async function setLogin(enabled) {
+  login.busy = true;
+  login.error = "";
+  draw();
+  try {
+    login.on = await invoke("autostart_set", { enabled });
+  } catch (error) {
+    login.error = message(error);
+  }
+  login.busy = false;
+  draw();
+  document.getElementById("autostart-box")?.focus();
+}
+
+function loginPanel() {
+  const box = el("input", {
+    type: "checkbox",
+    id: "autostart-box",
+    checked: login.on === true,
+    disabled: login.busy || login.on === null,
+    attrs: { "aria-describedby": "autostart-hint" },
+  });
+  box.addEventListener("change", () => setLogin(box.checked));
+  const failed = login.error ? banner("bad", "Não consegui ler ou trocar o início com o sistema", login.error) : "";
+  return el("section", { className: "panel", attrs: { "aria-label": "Início com o sistema" } },
+    el("header", {}, el("h2", { textContent: "Início com o sistema" })),
+    el("div", { className: "body stack" },
+      el("label", { className: "check" }, box, el("span", { textContent: "Iniciar com o sistema" })),
+      el("p", { id: "autostart-hint", className: "muted", textContent: "Ligada, o app abre sozinho no login, só com o ícone na bandeja. Desligada, não fica nenhuma entrada de inicialização." }),
+      failed));
 }
 
 function unconfiguredView() {

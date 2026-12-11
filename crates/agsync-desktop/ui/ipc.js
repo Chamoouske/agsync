@@ -289,6 +289,8 @@ const LABELS = {
   show_backup: "A abertura do backup",
   open_backups: "A abertura da pasta de backups",
   tray: "A leitura da bandeja",
+  autostart: "A leitura de Iniciar com o sistema",
+  autostart_set: "A troca de Iniciar com o sistema",
 };
 
 /** Calls still running, by command and arguments, so asking again joins them. */

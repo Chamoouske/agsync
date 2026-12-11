@@ -644,6 +644,15 @@ async function updateCli() {
   return "agsync atualizado para 0.20.0";
 }
 
+/** "Iniciar com o sistema": off until turned on, as in a new install. */
+let autostartOn = false;
+
+async function autostartSet({ enabled }) {
+  await sleep(300);
+  autostartOn = Boolean(enabled);
+  return autostartOn;
+}
+
 const commands = {
   status: read,
   rollback_plan: rollbackPlan,
@@ -663,6 +672,8 @@ const commands = {
   history,
   tray,
   update_cli: updateCli,
+  autostart: async () => autostartOn,
+  autostart_set: autostartSet,
   show_backup: async ({ name }) => {
     console.info(`mock: mostraria o backup ${name} na pasta`);
     return `~/.local/share/agsync/backups/${name}`;

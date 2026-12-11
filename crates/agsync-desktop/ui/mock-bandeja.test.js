@@ -20,6 +20,14 @@ test("the update item names the newer version", async () => {
   assert.equal(view.items.find((i) => i.id === "update").label, `Atualizar agsync para ${view.newer}…`);
 });
 
+test("start with the system is off until turned on, and turns off again", async () => {
+  assert.equal(await mock("autostart"), false);
+  assert.equal(await mock("autostart_set", { enabled: true }), true);
+  assert.equal(await mock("autostart"), true);
+  assert.equal(await mock("autostart_set", { enabled: false }), false);
+  assert.equal(await mock("autostart"), false);
+});
+
 test("update_cli succeeds and the tray then has no newer version", async () => {
   const message = await mock("update_cli");
   assert.match(message, /0\.20\.0/);
