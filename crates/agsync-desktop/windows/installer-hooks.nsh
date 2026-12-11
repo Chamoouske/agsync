@@ -95,5 +95,6 @@ FunctionEnd
   ${If} $UpdateMode <> 1
     !insertmacro AGSYNC_USER_PATH remove $INSTDIR
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "agsync"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "agsync"
   ${EndIf}
 !macroend
