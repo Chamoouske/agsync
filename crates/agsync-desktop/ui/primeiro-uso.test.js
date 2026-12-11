@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { installFakeDom, settle } from "./fake-dom.js";
+import { answering, installDom, settle } from "./dom-de-teste.js";
 
 const answers = {};
-const doc = installFakeDom({
-  search: "?timeout=400",
-  commands: {
-    init_test: (args) => answers.init_test(args),
-    init_save: (args) => answers.init_save(args),
-  },
-});
+installDom(answering({
+  init_test: (args) => answers.init_test(args),
+  init_save: (args) => answers.init_save(args),
+}), { search: "?timeout=400" });
+const doc = globalThis.document;
 const { mountFirstUse } = await import("./primeiro-uso.js");
 const screen = mountFirstUse();
 doc.body.append(screen);

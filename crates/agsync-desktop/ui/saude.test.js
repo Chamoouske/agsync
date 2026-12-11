@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { installFakeDom, settle } from "./fake-dom.js";
+import { answering, installDom, settle } from "./dom-de-teste.js";
 
 const answers = {};
-const doc = installFakeDom({
-  search: "?timeout=400",
-  commands: {
-    secrets: () => ({ file: "/home/eu/.config/agsync/secrets.env", rows: [], references_read: true }),
-    secret_set: (args) => answers.secret_set(args),
-    health: () => answers.health(),
-    reinstall_schedule: () => answers.reinstall_schedule(),
-  },
-});
+installDom(answering({
+  secrets: () => ({ file: "/home/eu/.config/agsync/secrets.env", rows: [], references_read: true }),
+  secret_set: (args) => answers.secret_set(args),
+  health: () => answers.health(),
+  reinstall_schedule: () => answers.reinstall_schedule(),
+}), { search: "?timeout=400" });
+const doc = globalThis.document;
 const { mountHealth, leaveHealth } = await import("./saude.js");
 const main = doc.createElement("main");
 main.id = "main";
