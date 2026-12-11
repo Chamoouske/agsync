@@ -230,7 +230,7 @@ function accessStep() {
   const name = sure ? "Salvar e continuar" : "Seguir mesmo assim";
   const save = button(state.saving ? "Salvando…" : name, sure ? "btn pri" : "btn", !tested || state.saving, saveAndGo);
   save.id = "btn-salvar";
-  const again = button("Testar de novo", "btn", state.test === "testing", () => runTest());
+  const again = button("Testar de novo", "btn", state.test === "testing" || state.saving, () => runTest());
   again.id = "btn-de-novo";
   const back = button("Voltar", "btn", state.saving, () => {
     runs += 1;

@@ -186,3 +186,14 @@ test("the button to remove a profile has its name and the keyboard stays on the 
   assert.equal(x.getAttribute("aria-label"), "Remover o perfil work");
   assert.equal(doc.activeElement.id, "campo-perfil");
 });
+
+test("while it saves, the test cannot be run again", async () => {
+  await fillAndTest(() => reachable);
+  let fail;
+  answers.init_save = () => new Promise((_, reject) => { fail = reject; });
+  press("btn-salvar");
+  assert.equal($("btn-de-novo").disabled, true);
+  fail(new Error("fim do teste"));
+  await settle();
+  assert.equal($("btn-de-novo").disabled, false);
+});
