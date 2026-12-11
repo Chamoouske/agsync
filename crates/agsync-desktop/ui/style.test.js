@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
@@ -56,5 +56,62 @@ test("no field rule sets a fixed border color", () => {
     for (const decl of rule.body.match(/border(-color)?\s*:[^;]+/g) ?? []) {
       assert.doesNotMatch(decl, /#[0-9a-f]{3,8}\b|rgb|hsl/i, `${rule.selector} { ${decl} }`);
     }
+  }
+});
+
+const darkOwn = tokensOf(css.match(/prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}/)[1]);
+
+test("the dark theme declares its own field border instead of inheriting the light one", () => {
+  assert.ok(darkOwn["--field-line"], "dark :root block declares --field-line");
+  assert.notEqual(darkOwn["--field-line"], light["--field-line"]);
+  assert.ok(darkOwn["--bg"] && darkOwn["--side"], "dark :root block declares both surfaces");
+});
+
+test("the token is declared exactly once per theme and is a plain hex color", () => {
+  assert.equal(css.match(/--field-line\s*:/g).length, 2);
+  for (const tokens of [light, darkOwn]) assert.match(tokens["--field-line"], /^#[0-9a-f]{6}$/i);
+});
+
+test("the field border is also visibly stronger than the decorative --line token", () => {
+  for (const [theme, tokens] of [["light", light], ["dark", dark]]) {
+    assert.ok(contrast(tokens["--field-line"], tokens["--bg"]) > contrast(tokens["--line"], tokens["--bg"]), theme);
+  }
+});
+
+test("every text-like input created by the UI scripts is styled by a field rule", () => {
+  const dir = new URL("./", import.meta.url);
+  const created = new Set();
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".js") || name.endsWith(".test.js")) continue;
+    const source = readFileSync(new URL(name, dir), "utf8");
+    for (const m of source.matchAll(/el\("input",\s*\{[^}]*?type:\s*"([a-z]+)"/g)) created.add(m[1]);
+  }
+  const notFields = new Set(["checkbox", "button", "radio"]);
+  assert.ok(created.has("text") && created.has("password"), "scan found the known text and password inputs");
+  for (const type of created) {
+    if (notFields.has(type)) continue;
+    assert.ok(
+      fieldRules.some((r) => r.selector.includes(`input[type="${type}"]`) && /border:\s*1px solid var\(--field-line\)/.test(r.body)),
+      `input type ${type} has a field-line border rule`,
+    );
+  }
+});
+
+test("the field keeps the --bg background the contrast was computed against", () => {
+  const rule = fieldRules.find((r) => r.selector.includes('input[type="text"]') && /border:/.test(r.body));
+  assert.match(rule.body, /background:\s*var\(--bg\)/);
+});
+
+test("the invalid state only recolors the border through a token", () => {
+  const rule = fieldRules.find((r) => r.selector.includes('aria-invalid'));
+  assert.match(rule.body, /border-color:\s*var\(--bad\)/);
+});
+
+test("no UI script paints a fixed border color inline", () => {
+  const dir = new URL("./", import.meta.url);
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".js") || name.endsWith(".test.js")) continue;
+    const source = readFileSync(new URL(name, dir), "utf8");
+    assert.doesNotMatch(source, /style\.border|borderColor|border-color\s*:/, name);
   }
 });
