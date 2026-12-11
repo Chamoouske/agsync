@@ -94,7 +94,12 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     !insertmacro AGSYNC_USER_PATH remove $INSTDIR
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "agsync"
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "agsync"
+    Push $1
+    ReadEnvStr $1 AGSYNC_NSIS_REINSTALL
+    ${If} $1 == ""
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "agsync"
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "agsync"
+    ${EndIf}
+    Pop $1
   ${EndIf}
 !macroend
