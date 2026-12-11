@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, reviewed, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, nothingApplied, op, plural, reviewed, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 const change = (action, name = "x") => ({ kind: "mcp", name, action, detail: null, origin: null });
 const plan = (agents, builds = []) => ({ agents, builds, warnings: [], skipped: [], profiles: [], repo: "r", git_ref: "main", applied: null, remote: "8d41e07a" });
@@ -112,4 +112,15 @@ test("the review sends each build shown with its name, sha and the digest of its
 
 test("the review of a plan without builds sends none", () => {
   assert.deepEqual(reviewed(plan([])), []);
+});
+
+test("an apply refused before writing says nothing was applied", () => {
+  assert.equal(nothingApplied("apply: o build linear mudou desde a revisao (a1b2c3d -> 9f8e7d6): nada foi aplicado; revise de novo"), true);
+  assert.equal(nothingApplied("o repo mudou desde a revisao (8d41e07 -> 3f2a9c1): nada foi aplicado; revise de novo"), true);
+  assert.equal(nothingApplied("1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado"), true);
+});
+
+test("an apply that stopped for another reason may have written something", () => {
+  assert.equal(nothingApplied("apply: git fetch: Permission denied (publickey)."), false);
+  assert.equal(nothingApplied(""), false);
 });

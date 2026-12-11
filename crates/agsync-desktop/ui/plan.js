@@ -180,3 +180,12 @@ export function summarize(applied) {
 export function closing(sum) {
   return [plural(sum.applied, "aplicado", "aplicados"), plural(sum.skipped, "pulado", "pulados"), plural(sum.failed, "falha", "falhas")].join(" · ");
 }
+
+/**
+ * True when the apply was refused before writing anything: the repo or a build changed since
+ * the review, or a build ran without consent. The core ends those messages the same way.
+ * @param {string} text the error of the apply, as it came
+ */
+export function nothingApplied(text) {
+  return text.includes("nada foi aplicado");
+}

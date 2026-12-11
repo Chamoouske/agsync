@@ -477,6 +477,12 @@ main > .banner.fatal {
   min-width: 0;
 }
 
+/* The gap of the stack spaces the lines of the review; a paragraph adds no margin of its own. */
+.review > p,
+.plan p {
+  margin: 0;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
