@@ -8,7 +8,7 @@
 import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { invoke, TimeoutError } from "./ipc.js";
-import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, op, plural, reviewed, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
+import { agentsWithChanges, canAdopt, changes, closing, conflicts, countChanges, describe, isEmpty, isPending, nothingApplied, op, plural, reviewed, shortSha, splitRows, splitSkipped, summarize } from "./plan.js";
 
 /**
  * idle → loading → ready | empty | error; ready → applying → result | error.
@@ -244,6 +244,10 @@ function errorView() {
   box.setAttribute("role", "alert");
   if (rolling() && !view.timedOut) {
     return el("div", { className: "stack" }, box, logNote, ...rollbackNextStep(view.stop));
+  }
+  if (view.stop === "refused" && !view.timedOut) {
+    return el("div", { className: "stack" }, box, logNote,
+      el("p", { className: "muted" }, "Nada foi escrito: os agentes estão como antes. Tentar de novo lê o plano outra vez para você revisar e confirmar. Se a recusa se repetir, abra o log ou rode ", el("code", {}, "agsync diff"), " no terminal."));
   }
   return el("div", { className: "stack" }, box, logNote,
     view.timedOut
@@ -498,15 +502,22 @@ async function start(thirdParty) {
     view.refocus = "result";
   } catch (error) {
     view.error = message(error);
-    const refused = error instanceof RollbackRefused;
-    view.errorTitle = refused ? "O rollback não foi feito. Nada mudou."
-      : rolling() ? "O rollback não terminou" : "O apply não terminou";
+    const refused = error instanceof RollbackRefused || nothingApplied(view.error);
+    view.errorTitle = errorTitle(refused);
     view.stop = refused ? "refused" : "broke";
     view.state = "error";
     view.refocus = "error";
   }
   view.unseen = !root.isConnected;
   draw();
+}
+
+/** Refused before writing says nothing changed; any other stop may have written part of it. */
+function errorTitle(refused) {
+  if (rolling()) {
+    return refused ? "O rollback não foi feito. Nada mudou." : "O rollback não terminou";
+  }
+  return refused ? "Nada foi aplicado" : "O apply não terminou";
 }
 
 /** The app refused the rollback before writing anything. */
