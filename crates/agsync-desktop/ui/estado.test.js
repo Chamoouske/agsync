@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, alerts, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, unchecked } from "./estado.js";
+import { ago, alerts, appliedStamp, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, unchecked } from "./estado.js";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 
@@ -134,4 +134,14 @@ test("the last check reads 'há 2 h', or 'nunca' when check.log has no line", ()
   assert.equal(lastCheck("2026-11-30T09:55:00Z", NOW), "há 2 h");
   assert.equal(lastCheck(null, NOW), "nunca");
   assert.equal(lastCheck(undefined, NOW), "nunca");
+});
+
+test("the time of the applied commit says it is when agsync applied it, not the commit date", () => {
+  assert.match(appliedStamp("2026-11-29T09:13:00Z"), /^aplicado em \d{2}\/\d{2}\/2026 \d{2}:\d{2}$/);
+});
+
+test("without a time of the last apply there is no label at all", () => {
+  assert.equal(appliedStamp(null), null);
+  assert.equal(appliedStamp(undefined), null);
+  assert.equal(appliedStamp("ontem"), null);
 });
