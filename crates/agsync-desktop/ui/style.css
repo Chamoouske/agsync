@@ -3,6 +3,7 @@
   --bg: #ffffff;
   --side: #f5f7f9;
   --line: #dde3e9;
+  --field-line: #7f8c99;
   --fg: #17202a;
   --muted: #5d6b78;
   --accent: #1f6f8b;
@@ -30,6 +31,7 @@
     --bg: #151d24;
     --side: #121920;
     --line: #26323d;
+    --field-line: #647482;
     --fg: #e3e9ee;
     --muted: #93a2b0;
     --accent: #5fb3cf;
@@ -837,16 +839,18 @@ table.items th {
   margin: 0;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="password"] {
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--r);
   background: var(--bg);
   color: var(--fg);
 }
 
-input[type="text"]::placeholder {
+input[type="text"]::placeholder,
+input[type="password"]::placeholder {
   color: var(--muted);
 }
 

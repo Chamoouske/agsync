@@ -72,6 +72,7 @@ function visual() {
     ["--fg", "texto"],
     ["--muted", "texto secundário"],
     ["--line", "bordas, divisores"],
+    ["--field-line", "borda dos campos (3:1 com o fundo)"],
     ["--side", "barra lateral, título"],
     ["--ok", "em dia, aplicado"],
     ["--warn", "pendência, manual"],
