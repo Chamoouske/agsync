@@ -197,6 +197,95 @@ mod tests {
         assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-30T10:00:00Z"));
     }
 
+    fn test_dirs(tmp: &crate::tmp::TempDir) -> Dirs {
+        Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        }
+    }
+
+    fn write_log(dirs: &Dirs, name: &str, content: &str) {
+        let dir = path(dirs).parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), content).unwrap();
+    }
+
+    #[test]
+    fn a_single_error_line_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:30:00Z erro: git ls-remote falhou: timeout\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T08:30:00Z"));
+    }
+
+    #[test]
+    fn a_log_with_only_an_error_through_write_gives_a_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write(&dirs, "erro: fatal: x\n\nlinha sem horario");
+        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        assert_eq!(time.len(), 20);
+        assert!(time.ends_with('Z'), "{time}");
+    }
+
+    #[test]
+    fn a_crlf_log_gives_the_time_of_the_last_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:00:00Z sem novidade em abc\r\n\
+             2026-12-01T09:00:00Z erro: git falhou: fatal\r\n\
+             \r\n\
+             Please make sure you have the correct access rights\r\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
+
+    #[test]
+    fn a_multi_line_error_in_the_current_log_wins_over_the_rotated_one() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log.1",
+            "2026-11-20T07:00:00Z sem novidade em abc\n",
+        );
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T09:00:00Z erro: git falhou: fatal\n\nand the repository exists.\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
+
+    #[test]
+    fn an_empty_or_blank_log_has_no_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        assert_eq!(last_event(&dirs), None, "sem arquivo");
+        write_log(&dirs, "check.log", "");
+        assert_eq!(last_event(&dirs), None, "arquivo vazio");
+        write_log(&dirs, "check.log", "\n\n  \n");
+        assert_eq!(last_event(&dirs), None, "so linhas em branco");
+    }
+
+    #[test]
+    fn a_line_with_a_malformed_time_is_not_an_event() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T09:00:00Z sem novidade\n2026-12-01 09:00:00 erro\n2026-12-01T09:00:00 erro\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T09:00:00Z"));
+    }
     #[test]
     fn a_line_of_the_check_log_never_holds_a_secret() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
