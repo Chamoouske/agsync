@@ -199,6 +199,9 @@ test("an unreachable remote shows the problem and no 'Verificação concluída.'
   assert.equal(times(root.textContent, "Não consegui verificar"), 1);
   assert.equal(times(root.textContent, "Última verificação"), 1);
   checkAnswer = { outcome: "done", text: "sem novidade em 8d41e07" };
+  root.querySelector("#btn-verificar").onclick();
+  await settle();
+  assert.equal(times(root.textContent, "Não consegui verificar"), 0);
 });
 
 test("pending changes show 'Última verificação' once, and 'nunca' once when no line exists", async () => {
@@ -237,4 +240,12 @@ test("the three unchecked messages never repeat across reloads", async () => {
   assert.equal(times(text, "Nenhum check leu o repo ainda"), 1);
   assert.equal(times(text, "Verificação concluída."), 0);
   assert.equal(times(text, "Última verificação: nunca"), 1);
+});
+
+test("'Verificação concluída.' goes away when two reloads overlap", async () => {
+  const root = await checked(machine());
+  fire.document("visibilitychange");
+  fire("focus");
+  await settle();
+  assert.equal(times(root.textContent, "Verificação concluída."), 0);
 });

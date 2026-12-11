@@ -81,9 +81,9 @@ async function refresh({ silent = false, keepNote = false } = {}) {
   if (document.visibilityState === "hidden" && silent) {
     return;
   }
-  const noteGone = !keepNote && view.checkNote !== "";
-  if (noteGone) {
+  if (!keepNote && view.checkNote !== "") {
     view.checkNote = "";
+    view.key = "";
   }
   const mine = ++reads;
   if (!silent || view.state === "idle") {
@@ -102,7 +102,7 @@ async function refresh({ silent = false, keepNote = false } = {}) {
     view.key = key;
     view.state = data.configured ? "ready" : "empty";
     shareStatus(data);
-    if (same && !noteGone) {
+    if (same) {
       tick();
       return;
     }
