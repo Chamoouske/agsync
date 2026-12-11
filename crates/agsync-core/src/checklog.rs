@@ -65,7 +65,8 @@ fn time_of(line: &str) -> Option<String> {
     is_utc(time).then(|| time.to_string())
 }
 
-fn is_utc(time: &str) -> bool {
+/// Whether `time` is shaped as `YYYY-MM-DDTHH:MM:SSZ`, digit by digit.
+pub(crate) fn is_utc(time: &str) -> bool {
     let shape = b"0000-00-00T00:00:00Z";
     time.len() == shape.len()
         && time.bytes().zip(shape).all(|(c, &s)| match s {
