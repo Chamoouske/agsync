@@ -36,3 +36,19 @@ test("update_cli succeeds and the tray then has no newer version", async () => {
   assert.equal(view.current, "0.20.0");
   assert.equal(view.items.some((i) => i.id === "update"), false);
 });
+
+test("turning start with the system on or off twice leaves it in the last state", async () => {
+  assert.equal(await mock("autostart_set", { enabled: true }), true);
+  assert.equal(await mock("autostart_set", { enabled: true }), true);
+  assert.equal(await mock("autostart"), true);
+  assert.equal(await mock("autostart_set", { enabled: false }), false);
+  assert.equal(await mock("autostart_set", { enabled: false }), false);
+  assert.equal(await mock("autostart"), false);
+});
+
+test("autostart_set answers how it ended up, as a boolean", async () => {
+  assert.equal(await mock("autostart_set", { enabled: 1 }), true);
+  assert.equal(await mock("autostart_set", { enabled: 0 }), false);
+  assert.equal(await mock("autostart_set", { enabled: undefined }), false);
+  assert.equal(await mock("autostart_set", { enabled: false }), false);
+});
