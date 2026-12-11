@@ -639,17 +639,12 @@ fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     Ok(std::env::current_exe()?)
 }
 
-/// An entry that is on follows the app when it was installed again in another folder.
-fn follow_login_entry(app: &AppHandle) {
-    if let Err(e) = app_exe(app).and_then(|exe| login::follow(&exe)) {
-        applog::error(&format!("iniciar com o sistema: {e:#}"));
-    }
-}
-
 /// The window starts hidden (`tauri.conf.json`) and shows here, unless the login started the app
 /// and the tray holds it.
 fn show_at_start(app: &AppHandle) {
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let minimized = startup::minimized(&args);
     if !startup::show_window_at_start(minimized, IN_TRAY.load(Ordering::SeqCst)) {
         applog::info("iniciado pelo login: só na bandeja");
@@ -700,7 +695,6 @@ fn main() {
                 ),
             }
             show_at_start(&handle);
-            follow_login_entry(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {

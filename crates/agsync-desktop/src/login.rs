@@ -23,9 +23,9 @@ fn entry(exe: &Path) -> anyhow::Result<AutoLaunch> {
     Ok(entry)
 }
 
-/// The entry exists and Windows has not turned it off in the Task Manager.
+/// The entry exists and neither Windows (Task Manager) nor the Linux desktop turned it off.
 pub fn is_on(exe: &Path) -> anyhow::Result<bool> {
-    Ok(entry(exe)?.is_enabled()?)
+    Ok(entry(exe)?.is_enabled()? && !desktop_turned_off()?)
 }
 
 /// Writes the entry for `exe`, or removes it, and returns how it ended up.
@@ -36,14 +36,39 @@ pub fn set(exe: &Path, on: bool) -> anyhow::Result<bool> {
     } else {
         entry.disable()?;
     }
-    Ok(entry.is_enabled()?)
+    is_on(exe)
 }
 
-/// An entry that is on is written again for `exe`, so it follows the app to a new folder.
-pub fn follow(exe: &Path) -> anyhow::Result<()> {
-    let entry = entry(exe)?;
-    if entry.is_enabled()? {
-        entry.enable()?;
-    }
-    Ok(())
+/// The desktop has not turned the entry off: KDE writes `Hidden=true`, GNOME
+/// `X-GNOME-Autostart-enabled=false`.
+#[cfg(any(target_os = "linux", test))]
+pub fn desktop_entry_on(text: &str) -> bool {
+    !text.lines().any(|line| {
+        let Some((key, value)) = line.split_once('=') else {
+            return false;
+        };
+        let (key, value) = (key.trim(), value.trim());
+        (key == "Hidden" && value == "true")
+            || (key == "X-GNOME-Autostart-enabled" && value == "false")
+    })
 }
+
+#[cfg(target_os = "linux")]
+fn desktop_turned_off() -> anyhow::Result<bool> {
+    let file = agsync_core::paths::home()?
+        .join(".config/autostart")
+        .join(format!("{LOGIN_ENTRY}.desktop"));
+    match std::fs::read_to_string(&file) {
+        Ok(text) => Ok(!desktop_entry_on(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("ler {}", file.display())),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn desktop_turned_off() -> anyhow::Result<bool> {
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests;
