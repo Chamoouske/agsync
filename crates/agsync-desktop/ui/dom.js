@@ -36,12 +36,11 @@ export function button(text, className, disabled = false, onclick = null) {
   return el("button", { type: "button", className, disabled, textContent: text, onclick });
 }
 
-/** What stands for a secret in the text the core sends, as `secret::MASK` writes it. */
 const MASK = "***";
 
 /**
  * `text` as children for `el`: the same text on screen, each `***` in a span the screen reader
- * announces as "dados ocultos" instead of "asteriscos".
+ * announces as "dados ocultos" instead of "asteriscos". `***` is the core's `secret::MASK`.
  * @param {string} text
  * @returns {(Node | string)[]}
  */
