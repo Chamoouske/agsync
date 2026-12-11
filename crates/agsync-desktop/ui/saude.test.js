@@ -4,11 +4,12 @@ import { installFakeDom, settle } from "./fake-dom.js";
 
 const answers = {};
 const doc = installFakeDom({
-  search: "?timeout=2000",
+  search: "?timeout=400",
   commands: {
     secrets: () => ({ file: "/home/eu/.config/agsync/secrets.env", rows: [], references_read: true }),
     secret_set: (args) => answers.secret_set(args),
     health: () => answers.health(),
+    reinstall_schedule: () => answers.reinstall_schedule(),
   },
 });
 const { mountHealth, leaveHealth } = await import("./saude.js");
@@ -91,4 +92,49 @@ test("a doctor that answers gives the keyboard back to its button", async () => 
   press(runButton());
   await settle();
   assert.equal(doc.activeElement.id, "rodar");
+});
+
+const withFix = {
+  report: { checks: [{ level: "problem", text: "agendamento ausente", fix: "schedule" }], error: null, complete: true },
+  schedule_checked: true,
+  ran_at: "2026-12-11T12:00:00Z",
+};
+
+test("a slow doctor says so without taking the keyboard from where it waits", async () => {
+  let finish;
+  answers.health = () => new Promise((resolve) => { finish = resolve; });
+  press(runButton());
+  assert.equal(doc.activeElement.id, "main");
+  await settle(250);
+  assert.match(main.textContent, /Ainda rodando/);
+  assert.equal(doc.activeElement.id, "main");
+  finish(doctor);
+  await settle();
+  assert.equal(doc.activeElement.id, "rodar");
+});
+
+test("reinstalling the schedule keeps the keyboard on the row while it runs and after it fails", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  let finish;
+  answers.reinstall_schedule = () => new Promise((resolve) => { finish = resolve; });
+  press($("corrigir-0"));
+  assert.equal($("corrigir-0").disabled, true);
+  assert.equal(doc.activeElement.id, "linha-0");
+  finish({ health: withFix, scheduling: { status: "failed", reason: "sem permissão" } });
+  await settle();
+  assert.equal(doc.activeElement.id, "linha-0");
+  assert.match(main.textContent, /sem permissão/);
+});
+
+test("a reinstall that fixes the line leaves the keyboard on the line, not on the body", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  answers.reinstall_schedule = async () => ({ health: doctor, scheduling: { status: "scheduled" } });
+  press($("corrigir-0"));
+  await settle();
+  assert.notEqual(doc.activeElement.tagName, "BODY");
+  assert.match(main.textContent, /Agendamento reinstalado/);
 });

@@ -117,3 +117,74 @@ test("a save that fails puts the keyboard on its error", async () => {
   assert.equal(error.getAttribute("role"), "alert");
   assert.match(error.textContent, /acesso negado/);
 });
+
+test("while the test runs, the keyboard is on the step title", async () => {
+  await fillAndTest(never);
+  assert.equal(doc.activeElement.id, "titulo-acesso");
+  assert.equal($("btn-salvar").disabled, true);
+});
+
+test("a finished test leaves the keyboard on the step title", async () => {
+  await fillAndTest(() => reachable);
+  assert.equal(doc.activeElement.id, "titulo-acesso");
+});
+
+test("the slow warning is empty again when a new test starts after the first one ended", async () => {
+  let finish;
+  await fillAndTest(() => new Promise((resolve) => { finish = resolve; }));
+  await settle(250);
+  assert.match($("aviso-lento").textContent, /Ainda lendo/);
+  finish(reachable);
+  await settle();
+  answers.init_test = never;
+  press("btn-de-novo");
+  await settle();
+  const region = $("aviso-lento");
+  assert.equal(region.textContent, "");
+  assert.equal(region.getAttribute("aria-live"), "polite");
+  await settle(250);
+  assert.equal($("aviso-lento"), region);
+  assert.match(region.textContent, /Ainda lendo/);
+});
+
+test("the slow warning of a test left by Voltar does not show in the next one", async () => {
+  await fillAndTest(never);
+  press("btn-voltar");
+  assert.equal($("aviso-lento"), null);
+  await settle(150);
+  $("btn-testar").click();
+  await settle(100);
+  const region = $("aviso-lento");
+  assert.equal(region.textContent, "");
+  await settle(200);
+  assert.match(region.textContent, /Ainda lendo/);
+});
+
+test("profiles missing in the repo warn, and the valid test still saves under one name", async () => {
+  answers.init_test = () => reachable;
+  type("campo-url", "git@github.com:exemplo/config-x.git");
+  for (const name of ["work", "extra"]) {
+    $("campo-perfil").value = name;
+    $("campo-perfil").onkeydown({ key: "Enter", preventDefault() {} });
+  }
+  $("btn-testar").click();
+  await settle();
+  assert.match(screen.textContent, /Este perfil não existe no repo: extra/);
+  assert.equal($("btn-salvar").textContent, "Salvar e continuar");
+  assert.doesNotMatch(screen.textContent, /Seguir mesmo assim/);
+});
+
+test("a failed command to test also names the way on as Seguir mesmo assim", async () => {
+  await fillAndTest(() => Promise.reject(new Error("não respondeu")));
+  assert.equal($("btn-salvar").disabled, true);
+  assert.match(screen.textContent, /não respondeu/);
+  assert.equal(doc.activeElement.id, "titulo-acesso");
+});
+
+test("the button to remove a profile has its name and the keyboard stays on the field", () => {
+  $("campo-perfil").value = "work";
+  $("campo-perfil").onkeydown({ key: "Enter", preventDefault() {} });
+  const x = screen.querySelector(".x");
+  assert.equal(x.getAttribute("aria-label"), "Remover o perfil work");
+  assert.equal(doc.activeElement.id, "campo-perfil");
+});
