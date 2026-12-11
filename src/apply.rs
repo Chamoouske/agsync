@@ -82,7 +82,7 @@ pub fn print_event(event: &Event) {
             error,
         } => eprintln!("{agent}: {kind} {name} falhou: {error}"),
         Event::StateSaveFailed { error } => eprintln!("gravar state.json falhou: {error}"),
-        Event::Cleaned { count } => println!("limpeza: {count} pasta(s) sem uso removida(s)"),
+        Event::Cleaned { count } => println!("limpeza: {count} item(ns) sem uso ou antigo(s) removido(s)"),
         Event::CleanupFailed { error } => {
             eprintln!("aviso: limpeza do cache falhou: {error}")
         }
