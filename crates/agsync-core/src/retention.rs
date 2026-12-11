@@ -3,8 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context;
-
 use crate::paths::Dirs;
 
 /// How many copies of each label a clean apply keeps.
@@ -14,10 +12,15 @@ type LabelOf = fn(&str, bool) -> Option<(String, u128)>;
 
 /// Deletes all but the `KEEP` newest backups and build logs of each label; returns how
 /// many it deleted. Names it does not recognize (`legacy-<UTC>`, `check.log`) are kept.
+/// Tries every entry of both folders and fails with the first error.
 pub fn prune(dirs: &Dirs) -> anyhow::Result<usize> {
-    let backups = prune_dir(&dirs.backups(), backup_label)?;
-    let logs = prune_dir(&dirs.logs(), build_log_label)?;
-    Ok(backups + logs)
+    let mut errors = Vec::new();
+    let backups = prune_dir(&dirs.backups(), backup_label, &mut errors);
+    let logs = prune_dir(&dirs.logs(), build_log_label, &mut errors);
+    match errors.into_iter().next() {
+        Some(error) => Err(error),
+        None => Ok(backups + logs),
+    }
 }
 
 /// A file is `<label>.<millis>` (`agent::backup::copy`), a folder `<label>-<millis>`
@@ -48,13 +51,16 @@ fn build_log_label(name: &str, folder: bool) -> Option<(String, u128)> {
     Some((source.to_string(), millis.parse().ok()?))
 }
 
-/// Deletes the entries of `dir` past the `KEEP` newest of their label. Tries every one
-/// and fails with the first error; a missing folder has nothing to delete.
-fn prune_dir(dir: &Path, label_of: LabelOf) -> anyhow::Result<usize> {
+/// Deletes the entries of `dir` past the `KEEP` newest of their label and returns how many
+/// it deleted; each failure goes to `errors`. A missing folder has nothing to delete.
+fn prune_dir(dir: &Path, label_of: LabelOf, errors: &mut Vec<anyhow::Error>) -> usize {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(e).with_context(|| format!("ler {}", dir.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return 0,
+        Err(e) => {
+            errors.push(anyhow::Error::new(e).context(format!("ler {}", dir.display())));
+            return 0;
+        }
     };
     let mut by_label: BTreeMap<String, Vec<(u128, PathBuf, bool)>> = BTreeMap::new();
     for entry in entries.flatten() {
@@ -74,7 +80,6 @@ fn prune_dir(dir: &Path, label_of: LabelOf) -> anyhow::Result<usize> {
             .push((millis, entry.path(), folder));
     }
     let mut deleted = 0;
-    let mut first_error = None;
     for mut copies in by_label.into_values() {
         copies.sort_by_key(|a| std::cmp::Reverse(a.0));
         for (_, path, folder) in copies.into_iter().skip(KEEP) {
@@ -86,16 +91,12 @@ fn prune_dir(dir: &Path, label_of: LabelOf) -> anyhow::Result<usize> {
             match removed {
                 Ok(()) => deleted += 1,
                 Err(e) => {
-                    let error = anyhow::Error::new(e).context(format!("apagar {}", path.display()));
-                    first_error.get_or_insert(error);
+                    errors.push(anyhow::Error::new(e).context(format!("apagar {}", path.display())))
                 }
             }
         }
     }
-    match first_error {
-        Some(error) => Err(error),
-        None => Ok(deleted),
-    }
+    deleted
 }
 
 #[cfg(test)]
@@ -321,5 +322,39 @@ mod tests {
     fn missing_folders_prune_nothing() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         assert_eq!(prune(&dirs(tmp.path())).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_backups_failure_still_prunes_the_logs_and_is_reported() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        file(dirs.backups());
+        for millis in 1..=11 {
+            file(
+                dirs.logs()
+                    .join(format!("build-x-0123456789ab-{millis}.log")),
+            );
+        }
+
+        let err = prune(&dirs).unwrap_err();
+        assert!(format!("{err:#}").contains("backups"), "{err:#}");
+        assert!(!dirs.logs().join("build-x-0123456789ab-1.log").exists());
+        assert!(dirs.logs().join("build-x-0123456789ab-2.log").exists());
+    }
+
+    #[test]
+    fn a_read_only_backup_is_still_pruned() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        for millis in 1..=11 {
+            let path = dirs.backups().join(format!("claude.json.{millis}"));
+            file(path.clone());
+            let mut perms = std::fs::metadata(&path).unwrap().permissions();
+            perms.set_readonly(true);
+            std::fs::set_permissions(&path, perms).unwrap();
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 1);
+        assert!(!dirs.backups().join("claude.json.1").exists());
     }
 }
