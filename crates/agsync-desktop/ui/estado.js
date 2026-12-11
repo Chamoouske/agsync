@@ -31,7 +31,7 @@ export function lastCheck(iso, now) {
 }
 
 /**
- * "há 2 h" for a UTC time, or "agora há pouco" under a minute (a clock a little ahead counts
+ * "há 2 h" for a UTC time, or "agora" under a minute (a clock a little ahead counts
  * as that too). `null` for no time.
  * @param {string | null | undefined} iso
  * @param {number} now milliseconds since the epoch
@@ -42,7 +42,7 @@ export function ago(iso, now) {
     return null;
   }
   const diff = now - at;
-  return diff < MINUTE ? "agora há pouco" : `há ${span(diff)}`;
+  return diff < MINUTE ? "agora" : `há ${span(diff)}`;
 }
 
 /**

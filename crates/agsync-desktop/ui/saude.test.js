@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { answering, installDom, settle } from "./dom-de-teste.js";
 
 const answers = {};
+const logged = [];
 installDom(answering({
   secrets: () => ({ file: "/home/eu/.config/agsync/secrets.env", rows: [], references_read: true }),
   secret_set: (args) => answers.secret_set(args),
   health: () => answers.health(),
   reinstall_schedule: () => answers.reinstall_schedule(),
+  log_ui_error: (args) => { logged.push(args); },
 }), { search: "?timeout=400" });
 const doc = globalThis.document;
 const { mountHealth, leaveHealth } = await import("./saude.js");
@@ -120,10 +122,26 @@ test("reinstalling the schedule keeps the keyboard on the row while it runs and 
   press($("corrigir-0"));
   assert.equal($("corrigir-0").disabled, true);
   assert.equal(doc.activeElement.id, "linha-0");
-  finish({ health: withFix, scheduling: { status: "failed", reason: "sem permissão" } });
+  finish({ health: withFix, scheduling: { status: "failed", reason: "schtasks /Create: acesso negado" } });
   await settle();
   assert.equal(doc.activeElement.id, "linha-0");
-  assert.match(main.textContent, /sem permissão/);
+});
+
+test("a failed reinstall shows one sentence and the next step, and leaves its output to the app log", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  logged.length = 0;
+  answers.reinstall_schedule = async () => ({ health: withFix, scheduling: { status: "failed", reason: "gravar C:\\x\\task.xml: caminho sem pasta pai" } });
+  press($("corrigir-0"));
+  await settle();
+  const note = main.querySelectorAll("[role]").find((n) => n.getAttribute("role") === "alert");
+  assert.match(note.textContent, /O sistema não deixou registrar o agendamento\./);
+  assert.match(note.textContent, /Próximo passo: rode agsync schedule install no terminal/);
+  assert.ok(note.querySelectorAll("button").some((b) => b.textContent === "Abrir log"));
+  assert.doesNotMatch(main.textContent, /caminho sem pasta pai/);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0].message, /caminho sem pasta pai/);
 });
 
 test("a reinstall that fixes the line leaves the keyboard on the line, not on the body", async () => {

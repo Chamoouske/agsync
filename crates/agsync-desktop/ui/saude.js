@@ -8,7 +8,7 @@ import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { fixLabel, fixOf, levelOf, reinstallSummary, summary } from "./diagnostico.js";
 import { ago } from "./estado.js";
-import { invoke } from "./ipc.js";
+import { invoke, logFailure } from "./ipc.js";
 import { define, leaveSecrets, mountSecrets } from "./saude-segredos.js";
 
 /** How often "há 3 min" is rewritten while the screen is open. */
@@ -24,7 +24,7 @@ const view = {
   slow: false,
   /** "Reinstalar agendamento" is running. */
   fixing: false,
-  /** What the last reinstall said. @type {{ ok: boolean, title: string, detail: string } | null} */
+  /** What the last reinstall said. @type {{ ok: boolean, title: string, next: string } | null} */
   note: null,
 };
 
@@ -70,7 +70,10 @@ async function run() {
   draw(view.state === "error" ? "erro-diagnostico" : "rodar");
 }
 
-/** Registers the schedule again, then shows what the doctor says now. */
+/**
+ * Registers the schedule again, then shows what the doctor says now. A failure shows what it
+ * means; its output goes to the app log (the core already logged one that threw).
+ */
 async function reinstall(row) {
   view.fixing = true;
   view.note = null;
@@ -79,6 +82,9 @@ async function reinstall(row) {
     const answer = await invoke("reinstall_schedule");
     view.health = answer.health;
     view.note = reinstallSummary(answer.scheduling);
+    if (answer.scheduling.status === "failed") {
+      logFailure("reinstall_schedule", answer.scheduling.reason);
+    }
   } catch (error) {
     view.note = reinstallSummary({ status: "failed", reason: message(error) });
   }
@@ -183,9 +189,7 @@ function readyView({ report, ran_at, schedule_checked }) {
     parts.push(stopped);
   }
   if (view.note) {
-    const note = banner(view.note.ok ? "ok" : "warn", view.note.title, view.note.detail || undefined);
-    note.setAttribute("role", view.note.ok ? "status" : "alert");
-    parts.push(note);
+    parts.push(noteView(view.note));
   }
   const rows = report.checks.map((check, i) => row(check, i, ran_at));
   parts.push(el("section", { className: "panel", attrs: { "aria-label": "Verificações" } },
@@ -193,6 +197,20 @@ function readyView({ report, ran_at, schedule_checked }) {
       el("span", { className: "muted" }, "Rodado ", agoNode(ran_at))),
     el("div", { className: "body" }, rows.length > 0 ? el("ul", { className: "plain stack" }, ...rows) : el("p", { className: "muted", textContent: "O diagnóstico não achou nada para conferir." }))));
   return parts;
+}
+
+/** What the last reinstall said; a failure has its next step and opens the log. @param {{ ok: boolean, title: string, next: string }} note */
+function noteView({ ok, title, next }) {
+  if (ok) {
+    const done = banner("ok", title);
+    done.setAttribute("role", "status");
+    return done;
+  }
+  const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+  const failed = banner("warn", title, undefined, el("div", { className: "actions" }, logButton(logNote)));
+  failed.setAttribute("role", "alert");
+  failed.querySelector(".grow").append(el("p", { className: "muted" }, next), logNote);
+  return failed;
 }
 
 /** @param {{ level: string, text: string, fix?: string }} check @param {number} i @param {string} ranAt */

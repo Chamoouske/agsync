@@ -417,7 +417,7 @@ let scheduleFixed = false;
 
 function healthChecks() {
   const schedule = healthScenario === "sem-cli"
-    ? { level: "info", text: "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal" }
+    ? { level: "info", text: "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); instale a CLI e rode `agsync init` no terminal" }
     : scheduleFixed || healthScenario === "limpo"
     ? { level: "ok", text: "agendamento ok: roda `/opt/agsync/agsync check`" }
     : healthScenario === "problema"
