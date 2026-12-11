@@ -24,4 +24,5 @@ windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Secu
 [lints.clippy]
 print_stdout = "deny"
 print_stderr = "deny"
+dbg_macro = "deny"
 disallowed_methods = "deny"
