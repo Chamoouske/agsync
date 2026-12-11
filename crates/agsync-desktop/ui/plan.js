@@ -143,7 +143,7 @@ export function describe(event) {
     case "state_save_failed":
       return { state: "fail", title: "Gravar state.json", output: event.error };
     case "cleaned":
-      return { state: "info", tag: "limpeza", title: `Limpeza: ${plural(event.count, "pasta sem uso removida", "pastas sem uso removidas")}` };
+      return { state: "info", tag: "limpeza", title: `Limpeza: ${plural(event.count, "item sem uso ou antigo removido", "itens sem uso ou antigos removidos")}` };
     case "cleanup_failed":
       return { state: "info", tag: "aviso", title: "Limpeza do cache", note: "não afeta o apply", output: event.error };
     default:

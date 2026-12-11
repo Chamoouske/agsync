@@ -39,6 +39,13 @@
 
 Entradas de `snapshots/` e `imports/` sem uso há mais de 30 dias são removidas. Entradas de `skills/` e `sources/` que nenhum item do state usa são removidas depois do `apply`.
 
+Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes de cada rótulo:
+
+- em `backups/`, o rótulo é o nome antes do timestamp: `claude.json`, `settings.json`, `skill-<nome>`, `cache-<nome>` etc.; um arquivo e uma pasta de mesmo nome contam separados;
+- em `logs/`, cada `build-<nome>-<sha>-<ms>.log` conta pelo `<nome>`, então os builds de um MCP em commits diferentes dividem as 10 vagas.
+
+Nomes sem timestamp, como `legacy-<data>/`, e os outros logs (`check.log`, `app.log`) não entram na poda. Um `apply` com falha não apaga nada.
+
 O `uninstall` apaga `state.json` e `pending.json`; com `--purge`, apaga as duas pastas inteiras.
 
 ## Nos agentes

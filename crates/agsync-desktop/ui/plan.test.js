@@ -62,8 +62,8 @@ test("the note does not repeat what the pill says", () => {
 });
 
 test("the cleanup line agrees in number", () => {
-  assert.equal(describe({ event: "cleaned", count: 1 }).title, "Limpeza: 1 pasta sem uso removida");
-  assert.equal(describe({ event: "cleaned", count: 2 }).title, "Limpeza: 2 pastas sem uso removidas");
+  assert.equal(describe({ event: "cleaned", count: 1 }).title, "Limpeza: 1 item sem uso ou antigo removido");
+  assert.equal(describe({ event: "cleaned", count: 2 }).title, "Limpeza: 2 itens sem uso ou antigos removidos");
   assert.equal(plural(0, "build", "builds"), "0 builds");
 });
 
