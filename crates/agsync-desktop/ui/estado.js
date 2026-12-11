@@ -98,9 +98,10 @@ export function invalid(data) {
 }
 
 /**
- * The pill of the repo panel: what is the matter with this machine, most serious first.
+ * The pill of the repo panel: what is the matter with this machine, most serious first. `null`
+ * when no check has read the repo: the banner and "Última verificação: nunca" already say it.
  * @param {PanelView} data
- * @returns {{ kind: "ok" | "warn" | "bad" | "info", label: string }}
+ * @returns {{ kind: "ok" | "warn" | "bad" | "info", label: string } | null}
  */
 export function situation(data) {
   if (invalid(data)) {
@@ -113,7 +114,7 @@ export function situation(data) {
     return { kind: "info", label: "nunca aplicado" };
   }
   if (data.repo && !data.repo.checked_at) {
-    return { kind: "info", label: "nunca verificado" };
+    return null;
   }
   return { kind: "ok", label: "em dia" };
 }
@@ -158,7 +159,7 @@ export function review(data) {
     return { enabled: false, label: "Revisar", reason: "agsync.yaml inválido" };
   }
   if (data.changes === 0 && data.repo && !data.repo.checked_at) {
-    return { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda" };
+    return { enabled: false, label: "Revisar", reason: "Use Verificar agora primeiro" };
   }
   if (data.changes === 0) {
     return { enabled: false, label: "Revisar", reason: "Nada a revisar" };

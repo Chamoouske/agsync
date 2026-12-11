@@ -74,11 +74,16 @@ document.addEventListener("visibilitychange", () => {
 /**
  * Reads the panel again. `silent`: keep what is on screen meanwhile (no "Lendo…"), and redraw
  * only if something changed, so a read every minute never takes the keyboard away from a button.
- * @param {{ silent?: boolean }} [options]
+ * What the last check said lasts until the next read: only the read right after the check keeps it.
+ * @param {{ silent?: boolean, keepNote?: boolean }} [options]
  */
-async function refresh({ silent = false } = {}) {
+async function refresh({ silent = false, keepNote = false } = {}) {
   if (document.visibilityState === "hidden" && silent) {
     return;
+  }
+  const noteGone = !keepNote && view.checkNote !== "";
+  if (noteGone) {
+    view.checkNote = "";
   }
   const mine = ++reads;
   if (!silent || view.state === "idle") {
@@ -97,7 +102,7 @@ async function refresh({ silent = false } = {}) {
     view.key = key;
     view.state = data.configured ? "ready" : "empty";
     shareStatus(data);
-    if (same) {
+    if (same && !noteGone) {
       tick();
       return;
     }
@@ -300,17 +305,19 @@ function row(label, ...value) {
 function repoPanel(data) {
   const repo = data.repo;
   const s = situation(data);
+  const remote = repo.remote
+    ? el("span", { className: "mono", textContent: shortSha(repo.remote), title: repo.remote })
+    : el("span", { className: "muted", textContent: "—" });
   const next = nextCheck(repo.checked_at, repo.check_interval_minutes, Date.now());
   const appliedAt = appliedStamp(repo.applied_at);
   return el("section", { className: "panel", attrs: { "aria-label": "Repositório" } },
-    el("header", {}, el("h2", { textContent: "Repositório" }), pill(s.kind, s.label)),
+    el("header", {}, el("h2", { textContent: "Repositório" }), s ? pill(s.kind, s.label) : ""),
     el("dl", { className: "body kvs" },
       row("Repo", el("span", { className: "mono", textContent: repo.repo })),
       row("Ref", el("span", { className: "mono", textContent: repo.git_ref })),
       row("Perfis", repo.profiles.length > 0 ? repo.profiles.map((p) => pill("info", p)) : el("span", { className: "muted", textContent: "nenhum" })),
       row("Commit aplicado", repo.applied ? [el("span", { className: "mono", textContent: shortSha(repo.applied), title: repo.applied }), appliedAt ? el("span", { className: "muted", textContent: ` · ${appliedAt}` }) : ""] : el("span", { className: "muted", textContent: "nada aplicado ainda" })),
-      row("Commit remoto", repo.remote ? [el("span", { className: "mono", textContent: shortSha(repo.remote), title: repo.remote }), el("span", { className: "muted", textContent: " · visto no último check" })] : el("span", { className: "muted", textContent: "nenhum check viu o repo ainda" })),
-      row("Última verificação", el("span", { attrs: { "data-ago": repo.checked_at ?? "" }, title: stamp(repo.checked_at) ?? "" }, lastCheck(repo.checked_at, Date.now()))),
+      row("Commit remoto", remote),
       row("Próximo check", el("span", { id: "proximo", textContent: next?.text ?? "—" }), el("span", { className: "muted", textContent: ` · a cada ${repo.check_interval_minutes} min` }))));
 }
 
@@ -360,7 +367,7 @@ async function check() {
   }
   view.checking = false;
   view.state = "ready";
-  await refresh({ silent: true });
+  await refresh({ silent: true, keepNote: true });
   draw();
   // The button was disabled while the check ran, so the keyboard left it: give it back.
   root.querySelector("#btn-verificar")?.focus({ preventScroll: true });

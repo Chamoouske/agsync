@@ -64,7 +64,7 @@ test("the pill says what is the matter, most serious first", () => {
   assert.deepEqual(situation(never), { kind: "info", label: "nunca aplicado" });
   const unchecked = panel();
   unchecked.repo.checked_at = null;
-  assert.deepEqual(situation(unchecked), { kind: "info", label: "nunca verificado" });
+  assert.equal(situation(unchecked), null, "o banner e \"Última verificação: nunca\" já dizem");
 });
 
 test("an invalid agsync.yaml outranks pending changes", () => {
@@ -125,7 +125,7 @@ test("a machine no check has ever read is not up to date, it is unknown", () => 
   const data = panel();
   data.repo.checked_at = null;
   assert.equal(unchecked(data), true);
-  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda" });
+  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Use Verificar agora primeiro" });
   assert.equal(unchecked(panel()), false);
   assert.equal(unchecked({ ...data, changes: 2 }), false, "com pendência, o banner de pendência vale");
 });
