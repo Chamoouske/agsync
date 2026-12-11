@@ -181,6 +181,143 @@ mod tests {
     }
 
     #[test]
+    fn exactly_ten_copies_delete_nothing() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        for millis in 1..=KEEP {
+            file(dirs.backups().join(format!("claude.json.{millis}")));
+            file(
+                dirs.logs()
+                    .join(format!("build-x-0123456789ab-{millis}.log")),
+            );
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 0);
+        assert_eq!(names(&dirs.backups()).len(), KEEP);
+        assert_eq!(names(&dirs.logs()).len(), KEEP);
+    }
+
+    #[test]
+    fn a_file_and_a_folder_of_the_same_label_are_counted_apart() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        let backups = dirs.backups();
+        for millis in 1..=10 {
+            file(backups.join(format!("shared.{millis}")));
+            file(backups.join(format!("shared-{millis}")).join("f"));
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 0);
+        assert_eq!(names(&backups).len(), 20);
+
+        file(backups.join("shared.11"));
+        assert_eq!(prune(&dirs).unwrap(), 1);
+        assert!(!backups.join("shared.1").exists());
+        assert!(backups.join("shared-1").is_dir());
+    }
+
+    #[test]
+    fn cache_folders_are_pruned_per_name() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        let backups = dirs.backups();
+        for millis in 1..=11 {
+            file(backups.join(format!("cache-a-{millis}")).join("f"));
+        }
+        for millis in 1..=3 {
+            file(backups.join(format!("cache-b-{millis}")).join("f"));
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 1);
+        assert!(!backups.join("cache-a-1").exists());
+        assert!(backups.join("cache-a-2").is_dir());
+        assert!(backups.join("cache-b-1").is_dir());
+    }
+
+    #[test]
+    fn malformed_names_are_never_deleted() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        let backups = dirs.backups();
+        let logs = dirs.logs();
+        for i in 1..=12 {
+            for name in [
+                format!("claude.json.{i}x"),
+                format!(".{i}"),
+                format!("claude.json{i}"),
+                format!("claude.json.-{i}"),
+            ] {
+                file(backups.join(name));
+            }
+            for name in [format!("-{i}"), format!("name-{i}x"), format!("plain{i}")] {
+                file(backups.join(name).join("f"));
+            }
+            for name in [
+                format!("build--{i}.log"),
+                format!("build-x-{i}.log"),
+                format!("build--aaaaaaaaaaaa-{i}.log"),
+                format!("build-x-aaaaaaaaaaaa-{i}x.log"),
+                format!("build-x-aaaaaaaaaaaa-{i}.txt"),
+                format!("x-aaaaaaaaaaaa-{i}.log"),
+            ] {
+                file(logs.join(name));
+            }
+            file(logs.join(format!("build-d-{i}.log")).join("f"));
+        }
+        let before = (names(&backups), names(&logs));
+
+        assert_eq!(prune(&dirs).unwrap(), 0);
+        assert_eq!((names(&backups), names(&logs)), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_is_not_utf8_is_kept() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        for millis in 1..=11 {
+            file(dirs.backups().join(format!("claude.json.{millis}")));
+        }
+        let odd = dirs
+            .backups()
+            .join(std::ffi::OsStr::from_bytes(b"claude.json.\xff"));
+        std::fs::write(&odd, "x").unwrap();
+
+        assert_eq!(prune(&dirs).unwrap(), 1);
+        assert!(odd.exists());
+    }
+
+    #[test]
+    fn a_folder_in_logs_named_like_a_build_log_is_kept() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        for millis in 1..=11 {
+            file(
+                dirs.logs()
+                    .join(format!("build-x-0123456789ab-{millis}.log"))
+                    .join("f"),
+            );
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 0);
+        assert_eq!(names(&dirs.logs()).len(), 11);
+    }
+
+    #[test]
+    fn newest_is_decided_by_the_number_not_the_text() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = dirs(tmp.path());
+        for millis in [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100] {
+            file(dirs.backups().join(format!("claude.json.{millis}")));
+        }
+
+        assert_eq!(prune(&dirs).unwrap(), 1);
+        assert!(!dirs.backups().join("claude.json.9").exists());
+        assert!(dirs.backups().join("claude.json.100").exists());
+    }
+    #[test]
     fn missing_folders_prune_nothing() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         assert_eq!(prune(&dirs(tmp.path())).unwrap(), 0);
