@@ -181,15 +181,17 @@ fn a_check_that_failed_still_gives_the_time_of_the_last_check() {
     let tmp = TempDir::new("agsync-panel").unwrap();
     let dirs = dirs(&tmp);
     configure(&dirs);
+    let before = checklog::utc_now();
     checklog::write(
         &dirs,
         "erro: git ls-remote falhou: fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights",
     );
+    let after = checklog::utc_now();
     let repo = load_with(&dirs, all_here()).unwrap().repo.unwrap();
     assert!(
         repo.checked_at
             .as_deref()
-            .is_some_and(|t| t.len() == 20 && t.ends_with('Z')),
+            .is_some_and(|t| before.as_str() <= t && t <= after.as_str()),
         "{:?}",
         repo.checked_at
     );

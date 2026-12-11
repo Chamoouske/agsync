@@ -13,9 +13,11 @@ pub fn path(dirs: &Dirs) -> PathBuf {
     dirs.logs().join("check.log")
 }
 
-/// Appends `<UTC time> <text>`. A log that cannot be written never fails the check.
+/// Appends `<UTC time> <text>`. The lines after the first of `text` are indented, so only the
+/// line that opens an event starts with a time. A log that cannot be written never fails the check.
 pub fn write(dirs: &Dirs, text: &str) {
     let text = crate::secret::redact_with(text, &crate::secret::file_values(&dirs.config));
+    let text = text.replace('\n', "\n  ");
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {
         eprintln!("aviso: gravar check.log falhou: {e}");
@@ -59,10 +61,17 @@ fn last_time(file: &Path) -> Option<String> {
 }
 
 fn time_of(line: &str) -> Option<String> {
-    let time = line.split_whitespace().next()?;
-    let b = time.as_bytes();
-    let shaped = b.len() == 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[19] == b'Z';
-    shaped.then(|| time.to_string())
+    let time = line.split(' ').next()?;
+    is_utc(time).then(|| time.to_string())
+}
+
+fn is_utc(time: &str) -> bool {
+    let shape = b"0000-00-00T00:00:00Z";
+    time.len() == shape.len()
+        && time.bytes().zip(shape).all(|(c, &s)| match s {
+            b'0' => c.is_ascii_digit(),
+            _ => c == s,
+        })
 }
 
 /// Current time as `YYYY-MM-DDTHH:MM:SSZ`.
@@ -179,22 +188,43 @@ mod tests {
     #[test]
     fn a_failed_check_with_a_multi_line_error_still_gives_its_time() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
-        let dirs = Dirs {
-            config: tmp.path().join("config"),
-            data: tmp.path().join("data"),
-        };
-        let file = path(&dirs);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(
-            &file,
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
             "2026-11-30T09:00:00Z sem novidade em 8d41e07\n\
              2026-11-30T10:00:00Z erro: git ls-remote falhou: fatal: Could not read from remote repository.\n\
              \n\
              Please make sure you have the correct access rights\n\
              and the repository exists.\n",
-        )
-        .unwrap();
+        );
         assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-30T10:00:00Z"));
+    }
+
+    #[test]
+    fn a_time_quoted_inside_an_error_is_not_the_time_of_the_check() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        let before = utc_now();
+        write(
+            &dirs,
+            "erro: git falhou: remote:\n2099-01-01T00:00:00Z forjado\n  2099-01-02T00:00:00Z recuado",
+        );
+        let after = utc_now();
+        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        assert!(before <= time && time <= after, "{time}");
+    }
+
+    #[test]
+    fn a_word_only_shaped_like_a_time_is_not_a_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write_log(
+            &dirs,
+            "check.log",
+            "2026-12-01T08:00:00Z sem novidade em abc\nabcd-ef-ghTxxxxxxxxZ lixo\n",
+        );
+        assert_eq!(last_event(&dirs).as_deref(), Some("2026-12-01T08:00:00Z"));
     }
 
     fn test_dirs(tmp: &crate::tmp::TempDir) -> Dirs {
@@ -226,10 +256,11 @@ mod tests {
     fn a_log_with_only_an_error_through_write_gives_a_time() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         let dirs = test_dirs(&tmp);
+        let before = utc_now();
         write(&dirs, "erro: fatal: x\n\nlinha sem horario");
+        let after = utc_now();
         let time = last_event(&dirs).expect("um erro e uma tentativa");
-        assert_eq!(time.len(), 20);
-        assert!(time.ends_with('Z'), "{time}");
+        assert!(before <= time && time <= after, "{time}");
     }
 
     #[test]
