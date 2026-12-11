@@ -95,6 +95,7 @@ class FakeElement {
  */
 export function installDom(invoke) {
   const listeners = new Map();
+  const documentListeners = new Map();
   globalThis.window = {
     __TAURI__: { core: { invoke } },
     addEventListener(type, listener) {
@@ -108,11 +109,19 @@ export function installDom(invoke) {
     visibilityState: "visible",
     activeElement: null,
     createElement: (tag) => new FakeElement(tag),
-    addEventListener() {},
+    addEventListener(type, listener) {
+      documentListeners.set(type, [...(documentListeners.get(type) ?? []), listener]);
+    },
   };
-  return (type) => {
+  const fire = (type) => {
     for (const listener of listeners.get(type) ?? []) {
       listener();
     }
   };
+  fire.document = (type) => {
+    for (const listener of documentListeners.get(type) ?? []) {
+      listener();
+    }
+  };
+  return fire;
 }
