@@ -164,3 +164,58 @@ test("a doctor that ends while the user types a secret leaves the keyboard in th
   await settle();
   assert.equal(doc.activeElement.id, "segredo-valor");
 });
+
+test("a reinstall that rejects shows the translated sentence, not the raw error, and the UI does not log it twice", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  logged.length = 0;
+  answers.reinstall_schedule = () => Promise.reject(new Error("schtasks /Create: acesso negado"));
+  press($("corrigir-0"));
+  await settle();
+  const note = main.querySelectorAll("[role]").find((n) => n.getAttribute("role") === "alert");
+  assert.match(note.textContent, /O sistema negou permissão para registrar o agendamento\./);
+  assert.match(note.textContent, /Próximo passo: rode agsync schedule install no terminal/);
+  assert.ok(note.querySelectorAll("button").some((b) => b.textContent === "Abrir log"));
+  assert.doesNotMatch(main.textContent, /schtasks/);
+  assert.equal(logged.length, 0);
+});
+
+test("a rejection that is not an Error is also translated and kept off the screen", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  answers.reinstall_schedule = () => Promise.reject("A reinstalação do agendamento não respondeu em 30 s");
+  press($("corrigir-0"));
+  await settle();
+  assert.match(main.textContent, /A reinstalação do agendamento não respondeu a tempo\./);
+  assert.match(main.textContent, /Rodar diagnóstico/);
+  assert.doesNotMatch(main.textContent, /30 s/);
+});
+
+test("the first screen after running says Rodado agora, never agora há pouco", async () => {
+  answers.health = () => ({ ...doctor, ran_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") });
+  press(runButton());
+  await settle();
+  assert.match(main.textContent, /Rodado agora/);
+  assert.doesNotMatch(main.textContent, /há pouco/);
+});
+
+test("the summary on screen lists the unchecked schedule even with a problem or a doctor that stopped", async () => {
+  answers.health = () => ({
+    report: { checks: [{ level: "problem", text: "x" }], complete: true, error: null },
+    schedule_checked: false,
+    ran_at: "2026-12-11T12:00:00Z",
+  });
+  press(runButton());
+  await settle();
+  assert.match(main.textContent, /1 problema\. O agendamento não foi verificado aqui\./);
+  answers.health = () => ({
+    report: { checks: [], complete: false, error: "ler machine.toml: ilegivel" },
+    schedule_checked: false,
+    ran_at: "2026-12-11T12:00:00Z",
+  });
+  press(runButton());
+  await settle();
+  assert.match(main.textContent, /O diagnóstico parou antes do fim\. O agendamento não foi verificado aqui\./);
+});
