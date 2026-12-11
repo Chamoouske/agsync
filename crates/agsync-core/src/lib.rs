@@ -34,6 +34,7 @@ pub mod process;
 pub mod prompt;
 pub mod report;
 pub mod resolved;
+pub mod retention;
 pub mod rollback;
 pub mod schedule;
 pub mod secret;

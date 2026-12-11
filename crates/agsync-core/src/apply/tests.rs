@@ -553,6 +553,73 @@ fn a_partial_apply_keeps_the_last_clean_commit() {
     assert!(!saved.agent("claude").skills.contains_key("s"));
 }
 
+/// Twelve old build logs and backups of the mcp `x`; returns how many of each are left.
+fn seed_old_copies(world: &World) -> impl Fn() -> (usize, usize) + '_ {
+    std::fs::create_dir_all(world.dirs.logs()).unwrap();
+    std::fs::create_dir_all(world.dirs.backups()).unwrap();
+    for millis in 1..=12 {
+        let log = format!("build-x-0123456789ab-{millis}.log");
+        std::fs::write(world.dirs.logs().join(log), "old").unwrap();
+        let backup = format!("claude.json.{millis}");
+        std::fs::write(world.dirs.backups().join(backup), "old").unwrap();
+    }
+    let count = |dir: PathBuf, prefix: &str| {
+        let entries = std::fs::read_dir(dir).unwrap().flatten();
+        let names = entries.map(|e| e.file_name().to_string_lossy().into_owned());
+        names.filter(|n| n.starts_with(prefix)).count()
+    };
+    move || {
+        let logs = count(world.dirs.logs(), "build-x-");
+        let backups = count(world.dirs.backups(), "claude.json.");
+        (logs, backups)
+    }
+}
+
+#[test]
+fn a_clean_apply_keeps_only_the_newest_copies_of_each_label() {
+    let world = World::new();
+    let claude = world.agent("claude", &[]);
+    let report = imported_build_report(&world, &claude);
+    let left = seed_old_copies(&world);
+    let applied = run(
+        report,
+        &answer(true, true),
+        "agsync apply",
+        |_| Ok(()),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    assert_eq!(applied.failures, 0);
+    assert_eq!(left(), (10, 10));
+    let fresh = std::fs::read_dir(world.dirs.logs())
+        .unwrap()
+        .flatten()
+        .any(|e| std::fs::read_to_string(e.path()).unwrap() != "old");
+    assert!(fresh, "the log of this build is one of the ten kept");
+    assert!(!world.dirs.backups().join("claude.json.2").exists());
+    assert!(world.dirs.backups().join("claude.json.3").exists());
+}
+
+#[test]
+fn a_partial_apply_prunes_nothing() {
+    let world = World::new();
+    let claude = world.agent("claude", &["s"]);
+    let report = imported_build_report(&world, &claude);
+    let left = seed_old_copies(&world);
+    let applied = run(
+        report,
+        &answer(true, true),
+        "agsync apply",
+        |_| Ok(()),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    assert_eq!(applied.failures, 1);
+    assert_eq!(left(), (13, 12));
+}
+
 #[test]
 fn a_first_ever_partial_apply_records_no_commit() {
     let world = World::new();
