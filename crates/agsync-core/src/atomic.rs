@@ -1,8 +1,11 @@
 //! Atomic file write: temp file in the same folder, then rename.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Context;
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Writes `bytes` to `path` so readers never see a partial file.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
@@ -10,9 +13,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
     let file_name = path.file_name().context("caminho sem nome")?;
     let tmp = parent.join(format!(
-        ".{}.tmp-{}",
+        ".{}.tmp-{}-{}",
         file_name.to_string_lossy(),
-        std::process::id()
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     let result = write_then_rename(&tmp, path, bytes);
     if result.is_err() {
