@@ -124,3 +124,40 @@ test("an apply that stopped for another reason may have written something", () =
   assert.equal(nothingApplied("apply: git fetch: Permission denied (publickey)."), false);
   assert.equal(nothingApplied(""), false);
 });
+
+test("every refusal of ensure_reviewed in the core counts as nothing applied", () => {
+  const refusals = [
+    "o repo mudou desde a revisao (8d41e07 -> 3f2a9c1): nada foi aplicado; revise de novo",
+    "o build linear nao estava na revisao: nada foi aplicado; revise de novo",
+    "o build linear mudou desde a revisao (a1b2c3d -> 9f8e7d6): nada foi aplicado; revise de novo",
+    "os comandos do build linear mudaram desde a revisao: nada foi aplicado; revise de novo",
+    "1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado",
+    "2 builds executam codigo de terceiros e nao foi confirmado: nada foi aplicado",
+  ];
+  for (const text of refusals) {
+    assert.equal(nothingApplied(text), true, text);
+  }
+});
+
+test("every refusal of the rollback in the core counts as nothing applied", () => {
+  assert.equal(nothingApplied("o historico mudou desde a revisao (a1b2c3d -> 8d41e07 virou 3f2a9c1 -> a1b2c3d): nada foi aplicado; revise de novo"), true);
+  assert.equal(nothingApplied("a revisao nao mandou os commits do rollback: nada foi aplicado; revise de novo"), true);
+});
+
+test("the context the core or the desktop puts before the refusal does not hide it", () => {
+  assert.equal(nothingApplied("apply: o repo mudou desde a revisao (8d41e07 -> 3f2a9c1): nada foi aplicado; revise de novo"), true);
+  assert.equal(nothingApplied("rollback: apply: 1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado"), true);
+});
+
+test("a failure after writing started does not count as nothing applied", () => {
+  assert.equal(nothingApplied("apply: build linear: o comando saiu com codigo 1"), false);
+  assert.equal(nothingApplied("apply: nao foi possivel escrever ~/.claude/CLAUDE.md: Acesso negado. (os 0 aplicados antes ficaram)"), false);
+  assert.equal(nothingApplied("apply: git fetch: Could not resolve host: github.com"), false);
+  assert.equal(nothingApplied("o apply nao terminou"), false);
+});
+
+test("the match is on the whole phrase, not on a word of it", () => {
+  assert.equal(nothingApplied("nada"), false);
+  assert.equal(nothingApplied("foi aplicado"), false);
+  assert.equal(nothingApplied("algo foi aplicado; nada mais"), false);
+});
