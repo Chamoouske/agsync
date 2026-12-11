@@ -1,5 +1,6 @@
 //! agsync command line.
 
+use agsync_core::say::Stream;
 use clap::{Parser, Subcommand};
 use prompt::from_flag;
 
@@ -149,7 +150,16 @@ impl Cmd {
     }
 }
 
+/// Prints a line of the core: [`Stream::Out`] on stdout, [`Stream::Err`] on stderr.
+fn print_line(stream: Stream, text: &str) {
+    match stream {
+        Stream::Out => println!("{text}"),
+        Stream::Err => eprintln!("{text}"),
+    }
+}
+
 fn main() {
+    agsync_core::say::set_sink(print_line);
     let cli = Cli::parse();
     if cli.command.warns_pending() {
         agsync_core::hook::warn_pending();

@@ -714,6 +714,7 @@ fn show_at_start(app: &AppHandle) {
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
 
 fn main() {
+    agsync_core::say::set_sink(applog::core_line);
     applog::info(&format!(
         "agsync-desktop {} iniciado",
         env!("CARGO_PKG_VERSION")

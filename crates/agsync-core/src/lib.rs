@@ -36,6 +36,7 @@ pub mod report;
 pub mod resolved;
 pub mod retention;
 pub mod rollback;
+pub mod say;
 pub mod schedule;
 pub mod secret;
 pub mod self_update;

@@ -119,7 +119,7 @@ fn read_remote(import: &Import, sha: &str, cache: &Path) -> anyhow::Result<Manif
     manifest.check_skill_dirs(snapshot.path())?;
     snapshot.close()?;
     if let Err(e) = import_cache::save(cache, &import.git, sha, &text) {
-        eprintln!(
+        crate::say::err!(
             "aviso: cache de imports falhou: {}",
             crate::secret::redact(&format!("{e:#}"))
         );

@@ -20,7 +20,7 @@ pub fn write(dirs: &Dirs, text: &str) {
     let text = text.replace('\n', "\n  ");
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {
-        eprintln!("aviso: gravar check.log falhou: {e}");
+        crate::say::err!("aviso: gravar check.log falhou: {e}");
     }
 }
 

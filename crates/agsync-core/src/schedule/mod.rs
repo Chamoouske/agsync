@@ -125,9 +125,9 @@ impl Scheduled {
     /// The lines `agsync schedule install` prints.
     pub fn print(&self) {
         let exe = self.exe.display();
-        println!("agendado: `{exe} check` a cada {} min", self.minutes);
+        crate::say::out!("agendado: `{exe} check` a cada {} min", self.minutes);
         for note in &self.notes {
-            println!("{note}");
+            crate::say::out!("{note}");
         }
     }
 }
@@ -159,9 +159,9 @@ pub fn install() -> anyhow::Result<()> {
 /// `agsync schedule remove`.
 pub fn remove() -> anyhow::Result<()> {
     if for_this_machine().remove()? {
-        println!("agendamento removido");
+        crate::say::out!("agendamento removido");
     } else {
-        println!("nenhum agendamento encontrado");
+        crate::say::out!("nenhum agendamento encontrado");
     }
     Ok(())
 }
@@ -170,7 +170,7 @@ pub fn remove() -> anyhow::Result<()> {
 pub fn status() -> anyhow::Result<bool> {
     let exe = crate::paths::current_exe()?;
     let found = for_this_machine().status(&exe)?;
-    println!("{}", describe(&found, &exe));
+    crate::say::out!("{}", describe(&found, &exe));
     Ok(found == Status::Current)
 }
 

@@ -28,7 +28,7 @@ impl Lock {
         if let Some(lock) = Lock::try_take(dirs)? {
             return Ok(lock);
         }
-        eprintln!("outro agsync (check ou apply) esta rodando; esperando ele terminar...");
+        crate::say::err!("outro agsync (check ou apply) esta rodando; esperando ele terminar...");
         let file = open(dirs)?;
         file.lock().context("esperar agsync.lock")?;
         Ok(Lock { _file: file })
