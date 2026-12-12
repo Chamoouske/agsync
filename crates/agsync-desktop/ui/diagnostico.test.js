@@ -58,6 +58,8 @@ test("a failed reinstall reads the real output as one sentence and a next step, 
     ["a CLI agsync não está ao lado do app (C:\\app\\agsync.exe); rode agsync init no terminal", "A CLI agsync não está ao lado do app, e é ela que o agendamento roda.", /agsync init/],
     ["o AppImage leva a CLI agsync só para dentro dele; instale o deb", "A CLI agsync não está ao lado do app, e é ela que o agendamento roda.", /agsync init/],
     ["check_interval_minutes = 0 em /home/eu/.config/agsync/machine.toml", "O intervalo do check em machine.toml é 0.", /check_interval_minutes/],
+    ["machine.toml: TOML parse error at line 3\ncheck_interval_minutes = -1\ninvalid value", "O sistema não deixou registrar o agendamento.", /agsync schedule install/],
+    ["sem `systemctl --user` funcional nem `crontab`: o `agsync hook` dispara o check quando o shell abre", "Esta máquina não tem agendador para o check (nem systemd de usuário nem crontab).", /agsync hook/],
     ["A reinstalação do agendamento não respondeu em 30 s", "A reinstalação do agendamento não respondeu a tempo.", /Rodar diagnóstico/],
     ["gravar C:\\x\\task.xml: caminho sem pasta pai", "O sistema não deixou registrar o agendamento.", /agsync schedule install/],
   ];

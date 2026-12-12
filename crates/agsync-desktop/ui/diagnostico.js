@@ -70,13 +70,14 @@ const IN_TERMINAL = `Próximo passo: rode agsync schedule install no terminal; $
 
 /**
  * What a failed reinstall means, by what its output says, first match wins: the CLI the
- * schedule runs is missing, the interval is 0, the app gave up waiting, the system said no, the
- * scheduler failed. Anything else is the last line.
+ * schedule runs is missing, the interval is 0, the app gave up waiting, there is no scheduler,
+ * the system said no, the scheduler failed. Anything else is the last line.
  */
 const FAILURES = [
   { when: /a cli agsync n[aã]o est[aá] ao lado|appimage/i, title: "A CLI agsync não está ao lado do app, e é ela que o agendamento roda.", next: `Próximo passo: instale a CLI agsync e rode agsync init no terminal; ${SEE_LOG}` },
-  { when: /check_interval_minutes/i, title: "O intervalo do check em machine.toml é 0.", next: `Próximo passo: ponha um check_interval_minutes maior que 0 em machine.toml e use Reinstalar agendamento de novo; ${SEE_LOG}` },
+  { when: /check_interval_minutes = 0 em /, title: "O intervalo do check em machine.toml é 0.", next: `Próximo passo: ponha um check_interval_minutes maior que 0 em machine.toml e use Reinstalar agendamento de novo; ${SEE_LOG}` },
   { when: /n[aã]o respondeu em/i, title: "A reinstalação do agendamento não respondeu a tempo.", next: `Próximo passo: use Rodar diagnóstico para ver se o agendamento ficou registrado; ${SEE_LOG}` },
+  { when: /sem `systemctl --user` funcional/, title: "Esta máquina não tem agendador para o check (nem systemd de usuário nem crontab).", next: `Próximo passo: o agsync hook roda o check quando o shell abre; instale-o com agsync init no terminal; ${SEE_LOG}` },
   { when: /acesso negado|access is denied|permission denied|permiss[aã]o/i, title: "O sistema negou permissão para registrar o agendamento.", next: IN_TERMINAL },
   { when: /schtasks|systemctl|crontab|launchctl/i, title: "O agendador do sistema recusou o registro do agendamento.", next: IN_TERMINAL },
   { when: /(?:)/, title: "O sistema não deixou registrar o agendamento.", next: IN_TERMINAL },

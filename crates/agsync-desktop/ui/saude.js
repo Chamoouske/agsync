@@ -8,7 +8,7 @@ import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { fixLabel, fixOf, levelOf, reinstallSummary, summary } from "./diagnostico.js";
 import { ago } from "./estado.js";
-import { invoke, logFailure } from "./ipc.js";
+import { invoke, logFailure, TimeoutError } from "./ipc.js";
 import { define, leaveSecrets, mountSecrets } from "./saude-segredos.js";
 
 /** How often "há 3 min" is rewritten while the screen is open. */
@@ -72,7 +72,8 @@ async function run() {
 
 /**
  * Registers the schedule again, then shows what the doctor says now. A failure shows what it
- * means; its output goes to the app log (the core already logged one that threw).
+ * means and its output goes to the app log: the core logs its own answers and errors (strings),
+ * `invoke` a timeout, and this an `Error` thrown in the window.
  */
 async function reinstall(row) {
   view.fixing = true;
@@ -82,10 +83,10 @@ async function reinstall(row) {
     const answer = await invoke("reinstall_schedule");
     view.health = answer.health;
     view.note = reinstallSummary(answer.scheduling);
-    if (answer.scheduling.status === "failed") {
-      logFailure("reinstall_schedule", answer.scheduling.reason);
-    }
   } catch (error) {
+    if (error instanceof Error && !(error instanceof TimeoutError)) {
+      logFailure("reinstall_schedule", error.message, error.stack);
+    }
     view.note = reinstallSummary({ status: "failed", reason: message(error) });
   }
   view.fixing = false;

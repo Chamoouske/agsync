@@ -140,8 +140,21 @@ test("a failed reinstall shows one sentence and the next step, and leaves its ou
   assert.match(note.textContent, /Próximo passo: rode agsync schedule install no terminal/);
   assert.ok(note.querySelectorAll("button").some((b) => b.textContent === "Abrir log"));
   assert.doesNotMatch(main.textContent, /caminho sem pasta pai/);
+  assert.equal(logged.length, 0, "the core logs the failed answer");
+});
+
+test("a reinstall that breaks in the window logs what broke, since the core never saw it", async () => {
+  answers.health = () => withFix;
+  press(runButton());
+  await settle();
+  logged.length = 0;
+  answers.reinstall_schedule = async () => ({ health: withFix });
+  press($("corrigir-0"));
+  await settle();
+  assert.match(main.textContent, /O sistema não deixou registrar o agendamento\./);
   assert.equal(logged.length, 1);
-  assert.match(logged[0].message, /caminho sem pasta pai/);
+  assert.equal(logged[0].source, "reinstall_schedule");
+  assert.match(logged[0].message, /status/);
 });
 
 test("a reinstall that fixes the line leaves the keyboard on the line, not on the body", async () => {
@@ -170,7 +183,7 @@ test("a reinstall that rejects shows the translated sentence, not the raw error,
   press(runButton());
   await settle();
   logged.length = 0;
-  answers.reinstall_schedule = () => Promise.reject(new Error("schtasks /Create: acesso negado"));
+  answers.reinstall_schedule = () => Promise.reject("schtasks /Create: acesso negado");
   press($("corrigir-0"));
   await settle();
   const note = main.querySelectorAll("[role]").find((n) => n.getAttribute("role") === "alert");
