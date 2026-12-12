@@ -130,7 +130,7 @@ jobs:
         env:
           TAURI_CLI_VERSION: 2.12.6
         run: |
-          newer=$(node -p "const v = require('./tauri.conf.json').version.split('.'); v[2]++; v.join('.')")
+          newer=$(node -p "const m = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(require('./tauri.conf.json').version); if (!m) throw new Error('tauri.conf.json version is not X.Y.Z'); [m[1], m[2], +m[3] + 1].join('.')")
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi --config "{\"version\":\"$newer\"}" -- --locked
           mkdir -p "$RUNNER_TEMP/newer"
           mv target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi "$RUNNER_TEMP/newer/"
