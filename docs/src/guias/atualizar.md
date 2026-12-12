@@ -2,7 +2,7 @@
 
 A CLI não avisa versão nova: o `check`, o `hook` e o `doctor` não procuram nem mostram. Para saber e atualizar, rode `agsync update`, que lê as tags `vX.Y.Z` do repo do agsync com `git ls-remote`.
 
-O app desktop que se atualiza sozinho (instalação NSIS, MSI ou AppImage) pergunta ao `latest.json` da release ao abrir e a cada 6 horas. Achando versão mais nova, a bandeja troca o ícone e mostra **Atualizar agsync para X…**. Instalado de outro jeito (deb, Scoop, ou o app montado à mão), a bandeja não avisa versão nova.
+O app desktop que se atualiza sozinho (instalação NSIS, MSI ou AppImage) pergunta ao `latest.json` da release ao abrir e a cada 6 horas. Achando versão mais nova, a bandeja troca o ícone e mostra **Atualizar agsync para X…**. Instalado de outro jeito (deb, Scoop, ou o app montado à mão), a bandeja não avisa versão nova. A bandeja só vê a versão que o `latest.json` da release anuncia: uma release sem o app desktop deixa a bandeja na versão anterior. Se a consulta falha (sem rede ao abrir, por exemplo), o app tenta de novo em 15 minutos.
 
 ## Atualizar
 
