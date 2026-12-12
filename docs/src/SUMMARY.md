@@ -45,6 +45,7 @@
 - [Desenvolvimento](contribuicao/desenvolvimento.md)
 - [Branches e CI](contribuicao/branches-e-ci.md)
 - [Releases](contribuicao/releases.md)
+- [Smoke test do app desktop](contribuicao/smoke-test.md)
 - [Esta documentação](contribuicao/documentacao.md)
 
 ---
