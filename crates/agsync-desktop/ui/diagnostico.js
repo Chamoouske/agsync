@@ -50,27 +50,49 @@ export function fixLabel(fix) {
 export function summary(report, scheduleChecked = true) {
   const problems = report.checks.filter((c) => c.level === "problem").length;
   const warns = report.checks.filter((c) => c.level === "warn").length;
+  const unchecked = scheduleChecked ? "" : " O agendamento não foi verificado aqui.";
   if (problems > 0) {
-    return { kind: "bad", text: `${plural(problems, "problema", "problemas")}${warns > 0 ? `, ${plural(warns, "aviso", "avisos")}` : ""}.` };
+    const andWarns = warns > 0 ? `, ${plural(warns, "aviso", "avisos")}` : "";
+    return { kind: "bad", text: `${plural(problems, "problema", "problemas")}${andWarns}.${unchecked}` };
   }
   if (!report.complete) {
-    return { kind: "warn", text: "O diagnóstico parou antes do fim." };
+    return { kind: "warn", text: `O diagnóstico parou antes do fim.${unchecked}` };
   }
-  const unchecked = scheduleChecked ? "" : " O agendamento não foi verificado aqui.";
   if (warns > 0) {
     return { kind: "warn", text: `${plural(warns, "aviso", "avisos")}.${unchecked}` };
   }
   return { kind: scheduleChecked ? "ok" : "info", text: `Nenhum problema.${unchecked}` };
 }
 
+/** Where the whole output of a failed reinstall is: the screen shows only what it means. */
+const SEE_LOG = "a saída completa ficou no log do app (Abrir log).";
+const IN_TERMINAL = `Próximo passo: rode agsync schedule install no terminal; ${SEE_LOG}`;
+
 /**
- * How the answer of "Reinstalar agendamento" reads: it registered, or it did not (a warning).
+ * What a failed reinstall means, by what its output says, first match wins: the CLI the
+ * schedule runs is missing, the interval is 0, the app gave up waiting, there is no scheduler,
+ * the system said no, the scheduler failed. Anything else is the last line.
+ */
+const FAILURES = [
+  { when: /a cli agsync n[aã]o est[aá] ao lado|appimage/i, title: "A CLI agsync não está ao lado do app, e é ela que o agendamento roda.", next: `Próximo passo: instale a CLI agsync e rode agsync init no terminal; ${SEE_LOG}` },
+  { when: /check_interval_minutes = 0 em /, title: "O intervalo do check em machine.toml é 0.", next: `Próximo passo: ponha um check_interval_minutes maior que 0 em machine.toml e use Reinstalar agendamento de novo; ${SEE_LOG}` },
+  { when: /n[aã]o respondeu em/i, title: "A reinstalação do agendamento não respondeu a tempo.", next: `Próximo passo: use Rodar diagnóstico para ver se o agendamento ficou registrado; ${SEE_LOG}` },
+  { when: /sem `systemctl --user` funcional/, title: "Esta máquina não tem agendador para o check (nem systemd de usuário nem crontab).", next: `Próximo passo: o agsync hook roda o check quando o shell abre; instale-o com agsync init no terminal; ${SEE_LOG}` },
+  { when: /acesso negado|access is denied|permission denied|permiss[aã]o/i, title: "O sistema negou permissão para registrar o agendamento.", next: IN_TERMINAL },
+  { when: /schtasks|systemctl|crontab|launchctl/i, title: "O agendador do sistema recusou o registro do agendamento.", next: IN_TERMINAL },
+  { when: /(?:)/, title: "O sistema não deixou registrar o agendamento.", next: IN_TERMINAL },
+];
+
+/**
+ * How the answer of "Reinstalar agendamento" reads: it registered, or it did not (a warning in
+ * one sentence and the next step; the output itself goes to the app log, not to the screen).
  * @param {import("./ipc.js").InitSchedule} scheduling
- * @returns {{ ok: boolean, title: string, detail: string }}
+ * @returns {{ ok: boolean, title: string, next: string }}
  */
 export function reinstallSummary(scheduling) {
   if (scheduling.status === "scheduled") {
-    return { ok: true, title: `Agendamento reinstalado. Diagnóstico atualizado.`, detail: "" };
+    return { ok: true, title: "Agendamento reinstalado. Diagnóstico atualizado.", next: "" };
   }
-  return { ok: false, title: "Não foi possível reinstalar o agendamento. Rode agsync schedule install no terminal.", detail: scheduling.reason };
+  const { title, next } = FAILURES.find((f) => f.when.test(scheduling.reason));
+  return { ok: false, title, next };
 }

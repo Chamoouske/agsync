@@ -81,7 +81,7 @@ pulados:
   hermes: hermes nao encontrado no PATH
   antigravity: agy nao encontrado no PATH
 codex: mcp built: ok (remover (saiu do agsync.yaml))
-limpeza: 2 pasta(s) sem uso removida(s)
+limpeza: 2 item(ns) sem uso ou antigo(s) removido(s)
 Mudancas de MCP so valem apos reiniciar o agente.
 ";
 

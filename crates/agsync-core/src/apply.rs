@@ -12,6 +12,7 @@ use crate::pending::Pending;
 use crate::plan::{Action, Change};
 use crate::prompt::Confirm;
 use crate::report::{AgentPlan, DiffView, Report};
+use crate::retention;
 use crate::secret::key::Key;
 use crate::state::State;
 use crate::watch::Watch;
@@ -275,15 +276,17 @@ fn secret_key(report: &Report) -> anyhow::Result<Option<Key>> {
     Key::load_or_create(&report.dirs.config).map(Some)
 }
 
-/// Deletes source checkouts and cached skills that no state entry uses.
+/// Deletes source checkouts and cached skills that no state entry uses, and the backups
+/// and build logs past the newest of their label (`retention`).
 fn clean_caches(dirs: &Dirs, state: &State, emit: &mut dyn FnMut(Event)) {
     let sources = cleanup::clean(&dirs.sources(), &cleanup::used_sources(state));
     let skills = cleanup::clean(&dirs.skill_cache(), &cleanup::used_skill_cache(state));
-    match (sources, skills) {
-        (Ok(a), Ok(b)) if a.len() + b.len() > 0 => emit(Event::Cleaned {
-            count: a.len() + b.len(),
+    let pruned = retention::prune(dirs);
+    match (sources, skills, pruned) {
+        (Ok(a), Ok(b), Ok(c)) if a.len() + b.len() + c > 0 => emit(Event::Cleaned {
+            count: a.len() + b.len() + c,
         }),
-        (Err(e), _) | (_, Err(e)) => emit(Event::CleanupFailed {
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => emit(Event::CleanupFailed {
             error: format!("{e:#}"),
         }),
         _ => {}

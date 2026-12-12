@@ -30,10 +30,10 @@ pub fn print(home: &Path, dirs: &Dirs) {
     if found.is_empty() {
         return;
     }
-    println!("skills de APM ou `npx skills` (nao sao removidas):");
+    crate::say::out!("skills de APM ou `npx skills` (nao sao removidas):");
     let wanted = active_names(dirs);
     if let Err(reason) = &wanted {
-        println!(
+        crate::say::out!(
             "  agsync.yaml ativo indisponivel ({reason}); rode `agsync init` para saber quais o agsync assume"
         );
     }
@@ -46,7 +46,7 @@ pub fn print(home: &Path, dirs: &Dirs) {
             Ok(_) => "fora do agsync.yaml: fica como entrada manual",
             Err(_) => "sem veredito",
         };
-        println!("  {} ({kind}): {verdict}", path.display());
+        crate::say::out!("  {} ({kind}): {verdict}", path.display());
     }
 }
 

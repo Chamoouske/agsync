@@ -78,7 +78,12 @@ fn the_schedule_check_offers_the_fix_until_the_cli_is_registered() {
     assert_eq!(schedule.len(), 1, "{unjudged:?}");
     assert_eq!(schedule[0].level, Level::Info);
     assert!(
-        schedule[0].text.contains("agsync doctor"),
+        !schedule[0].text.contains("agsync doctor"),
+        "{}",
+        schedule[0].text
+    );
+    assert!(
+        schedule[0].text.contains("`agsync init`"),
         "{}",
         schedule[0].text
     );

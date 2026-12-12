@@ -38,7 +38,7 @@ impl System for Windows {
         match user_var(&name) {
             Ok(Some(value)) => found.push(Box::new(UserVar { name, value })),
             Ok(None) => {}
-            Err(e) => eprintln!("aviso: ler a variavel de usuario {name} falhou: {e:#}"),
+            Err(e) => crate::say::err!("aviso: ler a variavel de usuario {name} falhou: {e:#}"),
         }
         found
     }

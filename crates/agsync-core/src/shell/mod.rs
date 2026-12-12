@@ -41,7 +41,7 @@ pub fn all() -> Vec<Box<dyn Shell>> {
 /// terminal nothing is installed unless `yes`. Returns false when a profile failed.
 pub fn install(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     if !confirm.can_answer() {
-        println!("sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`");
+        crate::say::out!("sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`");
         return Ok(true);
     }
     let mut ok = true;
@@ -68,16 +68,18 @@ impl Hooked {
     pub fn print(&self) {
         match self {
             Hooked::NoProfile { shell } => {
-                eprintln!("{shell}: perfil nao encontrado; hook nao instalado")
+                crate::say::err!("{shell}: perfil nao encontrado; hook nao instalado")
             }
             Hooked::Declined { .. } => {}
             Hooked::Installed { shell, profile } => {
-                println!("{shell}: hook instalado em {}", profile.display())
+                crate::say::out!("{shell}: hook instalado em {}", profile.display())
             }
             Hooked::AlreadyThere { shell, profile } => {
-                println!("{shell}: hook ja estava em {}", profile.display())
+                crate::say::out!("{shell}: hook ja estava em {}", profile.display())
             }
-            Hooked::Failed { shell, reason } => eprintln!("{shell}: hook nao instalado: {reason}"),
+            Hooked::Failed { shell, reason } => {
+                crate::say::err!("{shell}: hook nao instalado: {reason}")
+            }
         }
     }
 }
@@ -194,11 +196,11 @@ pub fn remove() -> anyhow::Result<()> {
         };
         if remove_from(&profile, &backups)? {
             removed += 1;
-            println!("{}: hook removido de {}", shell.name(), profile.display());
+            crate::say::out!("{}: hook removido de {}", shell.name(), profile.display());
         }
     }
     if removed == 0 {
-        println!("nenhum hook de shell encontrado");
+        crate::say::out!("nenhum hook de shell encontrado");
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, alerts, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, unchecked } from "./estado.js";
+import { ago, alerts, appliedStamp, counters, describeCheck, itemStatus, lastCheck, nextCheck, review, situation, span, stamp, unchecked } from "./estado.js";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 
@@ -31,8 +31,8 @@ test("a span is rounded down to its largest unit", () => {
 test("how long ago is written like the prototype: há 2 h", () => {
   assert.equal(ago("2026-11-30T09:55:00Z", NOW), "há 2 h");
   assert.equal(ago("2026-11-30T11:49:00Z", NOW), "há 11 min");
-  assert.equal(ago("2026-11-30T11:59:40Z", NOW), "agora há pouco");
-  assert.equal(ago("2026-11-30T12:05:00Z", NOW), "agora há pouco", "relógio um pouco adiantado");
+  assert.equal(ago("2026-11-30T11:59:40Z", NOW), "agora");
+  assert.equal(ago("2026-11-30T12:05:00Z", NOW), "agora", "relógio um pouco adiantado");
 });
 
 test("no check, or a time that cannot be read, is no time at all", () => {
@@ -64,7 +64,7 @@ test("the pill says what is the matter, most serious first", () => {
   assert.deepEqual(situation(never), { kind: "info", label: "nunca aplicado" });
   const unchecked = panel();
   unchecked.repo.checked_at = null;
-  assert.deepEqual(situation(unchecked), { kind: "info", label: "nunca verificado" });
+  assert.equal(situation(unchecked), null, "o banner e \"Última verificação: nunca\" já dizem");
 });
 
 test("an invalid agsync.yaml outranks pending changes", () => {
@@ -125,7 +125,7 @@ test("a machine no check has ever read is not up to date, it is unknown", () => 
   const data = panel();
   data.repo.checked_at = null;
   assert.equal(unchecked(data), true);
-  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Nenhum check leu o repo ainda" });
+  assert.deepEqual(review(data), { enabled: false, label: "Revisar", reason: "Use Verificar agora primeiro" });
   assert.equal(unchecked(panel()), false);
   assert.equal(unchecked({ ...data, changes: 2 }), false, "com pendência, o banner de pendência vale");
 });
@@ -134,4 +134,32 @@ test("the last check reads 'há 2 h', or 'nunca' when check.log has no line", ()
   assert.equal(lastCheck("2026-11-30T09:55:00Z", NOW), "há 2 h");
   assert.equal(lastCheck(null, NOW), "nunca");
   assert.equal(lastCheck(undefined, NOW), "nunca");
+});
+
+test("the time of the applied commit says it is when agsync applied it, not the commit date", () => {
+  assert.match(appliedStamp("2026-11-29T09:13:00Z"), /^aplicado em \d{2}\/\d{2}\/2026 \d{2}:\d{2}$/);
+});
+
+test("without a time of the last apply there is no label at all", () => {
+  assert.equal(appliedStamp(null), null);
+  assert.equal(appliedStamp(undefined), null);
+  assert.equal(appliedStamp("ontem"), null);
+});
+
+test("the applied label keeps the very time stamp() gives for state.json, so the value is unchanged", () => {
+  const iso = "2026-11-29T09:13:00Z";
+  assert.equal(appliedStamp(iso), `aplicado em ${stamp(iso)}`);
+  assert.equal(appliedStamp("2026-11-29T09:13:00+00:00"), appliedStamp(iso));
+});
+
+test("the applied label shows the time of the apply and never the label twice", () => {
+  const label = appliedStamp("2026-11-29T09:13:00Z");
+  assert.equal(label.split("aplicado em").length, 2);
+  assert.match(label, /\d{2}:\d{2}$/);
+});
+
+test("an empty or garbage time of the last apply gives no label", () => {
+  assert.equal(appliedStamp(""), null);
+  assert.equal(appliedStamp("2026-13-45T99:99:99Z"), null);
+  assert.equal(appliedStamp("não é data"), null);
 });

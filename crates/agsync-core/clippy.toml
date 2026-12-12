@@ -1,0 +1,7 @@
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+disallowed-methods = [
+    { path = "std::io::stdin", reason = "the core never reads the terminal; take answers through prompt::Confirm" },
+    { path = "std::io::stdout", reason = "the core never writes to the terminal; hand lines to say::out!" },
+    { path = "std::io::stderr", reason = "the core never writes to the terminal; hand lines to say::err!" },
+]

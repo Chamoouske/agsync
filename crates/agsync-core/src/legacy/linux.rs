@@ -16,7 +16,7 @@ impl System for Linux {
         let mut found: Vec<Box<dyn Leftover>> = Vec::new();
         match unit_dir() {
             Ok(dir) => found.extend(units(&dir)),
-            Err(e) => eprintln!("aviso: pasta das units de usuario: {e:#}"),
+            Err(e) => crate::say::err!("aviso: pasta das units de usuario: {e:#}"),
         }
         if let Ok(home) = crate::paths::home() {
             let var = var_name();
@@ -109,7 +109,7 @@ impl Leftover for Units {
             }
             args.extend(["--now", unit.as_str()]);
             if let Err(e) = systemctl(&args) {
-                eprintln!("aviso: {e:#}");
+                crate::say::err!("aviso: {e:#}");
             }
         }
         let dest = backup.join("systemd");

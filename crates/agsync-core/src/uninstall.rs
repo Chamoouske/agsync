@@ -32,25 +32,25 @@ pub fn uninstall(confirm: &dyn crate::prompt::Confirm, purge: bool) -> anyhow::R
     if purged {
         purge_dir(&dirs.config, &exe)?;
         purge_dir(&dirs.data, &exe)?;
-        println!(
+        crate::say::out!(
             "apagados {} e {}",
             dirs.config.display(),
             dirs.data.display()
         );
     } else {
-        println!(
+        crate::say::out!(
             "mantidos: {} e os backups em {}",
             dirs.machine_file().display(),
             dirs.backups().display()
         );
     }
     if !entries_ok {
-        eprintln!(
+        crate::say::err!(
             "entradas que falharam continuam em {}; rode `agsync uninstall` de novo",
             dirs.state_file().display()
         );
     }
-    println!(
+    crate::say::out!(
         "o binario continua em {}; apague-o a mao e tire a pasta dele do PATH",
         exe.display()
     );
@@ -58,18 +58,18 @@ pub fn uninstall(confirm: &dyn crate::prompt::Confirm, purge: bool) -> anyhow::R
 }
 
 fn print_plan(dirs: &Dirs, purge: bool) {
-    println!("agsync uninstall vai:");
-    println!("  remover dos agentes cada mcp, skill e plugin do state.json");
-    println!("  remover o agendamento do `agsync check` e o hook de todos os shells");
-    println!("  apagar state.json e pending.json");
+    crate::say::out!("agsync uninstall vai:");
+    crate::say::out!("  remover dos agentes cada mcp, skill e plugin do state.json");
+    crate::say::out!("  remover o agendamento do `agsync check` e o hook de todos os shells");
+    crate::say::out!("  apagar state.json e pending.json");
     if purge {
-        println!();
-        println!(
+        crate::say::out!("");
+        crate::say::out!(
             "!!! --purge: apaga tambem {} e {}, com secrets.env, cache e TODOS OS BACKUPS !!!",
             dirs.config.display(),
             dirs.data.display()
         );
-        println!();
+        crate::say::out!("");
     }
 }
 
@@ -77,7 +77,7 @@ fn step(what: &str, result: anyhow::Result<()>) -> bool {
     match result {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("{what}: {}", crate::secret::redact(&format!("{e:#}")));
+            crate::say::err!("{what}: {}", crate::secret::redact(&format!("{e:#}")));
             false
         }
     }
@@ -100,7 +100,7 @@ fn remove_entries(dirs: &Dirs) -> anyhow::Result<bool> {
         let left = match detect() {
             Ok(adapter) => remove_agent(name, adapter.as_ref(), entries, dirs),
             Err(reason) => {
-                eprintln!(
+                crate::say::err!(
                     "{name}: {}; {count} entrada(s) ficam na config dele",
                     crate::secret::redact(&reason)
                 );
@@ -122,7 +122,7 @@ fn remove_entries(dirs: &Dirs) -> anyhow::Result<bool> {
 fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &Dirs) -> AgentState {
     let backups = dirs.backups();
     if let Err(e) = adapter.backup(&backups) {
-        eprintln!(
+        crate::say::err!(
             "{name}: backup falhou, agente pulado: {}",
             crate::secret::redact(&format!("{e:#}"))
         );
@@ -131,9 +131,9 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
     let mut left = AgentState::default();
     for (mcp, tracked) in entries.mcps {
         match adapter.remove_mcp(&mcp) {
-            Ok(()) => println!("{name}: mcp {mcp}: removido"),
+            Ok(()) => crate::say::out!("{name}: mcp {mcp}: removido"),
             Err(e) => {
-                eprintln!(
+                crate::say::err!(
                     "{name}: mcp {mcp} falhou: {}",
                     crate::secret::redact(&format!("{e:#}"))
                 );
@@ -143,9 +143,9 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
     }
     for (skill, tracked) in entries.skills {
         match adapter.remove_skill(&skill, &backups) {
-            Ok(()) => println!("{name}: skill {skill}: removida"),
+            Ok(()) => crate::say::out!("{name}: skill {skill}: removida"),
             Err(e) => {
-                eprintln!(
+                crate::say::err!(
                     "{name}: skill {skill} falhou: {}",
                     crate::secret::redact(&format!("{e:#}"))
                 );
@@ -158,9 +158,9 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
             continue;
         };
         match adapter.uninstall_plugin(&id) {
-            Ok(()) => println!("{name}: plugin {plugin}: removido"),
+            Ok(()) => crate::say::out!("{name}: plugin {plugin}: removido"),
             Err(e) => {
-                eprintln!(
+                crate::say::err!(
                     "{name}: plugin {plugin} falhou: {}",
                     crate::secret::redact(&format!("{e:#}"))
                 );
@@ -180,7 +180,7 @@ fn delete_local_state(dirs: &Dirs) -> anyhow::Result<()> {
             _ => {}
         }
     }
-    println!("apagados state.json e pending.json");
+    crate::say::out!("apagados state.json e pending.json");
     Ok(())
 }
 

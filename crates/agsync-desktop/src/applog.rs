@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use agsync_core::apply::{Applied, Event};
 use agsync_core::checklog;
 use agsync_core::paths::Dirs;
+use agsync_core::say::Stream;
 use agsync_core::secret;
 
 /// Past this size the log is renamed to `app.log.1`, as `check.log` is.
@@ -69,6 +70,14 @@ pub fn record(level: Level, text: &str) {
 
 pub fn info(text: &str) {
     record(Level::Info, text);
+}
+
+/// A line of the core, installed as its sink: a warning or failure goes in as an error.
+pub fn core_line(stream: Stream, text: &str) {
+    match stream {
+        Stream::Out => info(text),
+        Stream::Err => error(text),
+    }
 }
 
 pub fn error(text: &str) {

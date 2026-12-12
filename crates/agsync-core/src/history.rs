@@ -246,7 +246,7 @@ fn checks(dirs: &Dirs) -> Vec<CheckLine> {
 
 fn check_line(line: &str) -> CheckLine {
     let (at, text) = match line.split_once(' ') {
-        Some((time, rest)) if is_utc(time) => (Some(time.to_string()), rest.trim()),
+        Some((time, rest)) if checklog::is_utc(time) => (Some(time.to_string()), rest.trim()),
         _ => (None, line.trim()),
     };
     CheckLine {
@@ -254,11 +254,6 @@ fn check_line(line: &str) -> CheckLine {
         text: text.to_string(),
         level: level(text),
     }
-}
-
-fn is_utc(time: &str) -> bool {
-    let b = time.as_bytes();
-    b.len() == 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[19] == b'Z'
 }
 
 /// The level of a line, by the texts `check` writes (`check.rs`, `pending.rs`, `update.rs`).

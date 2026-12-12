@@ -8,7 +8,7 @@ import { banner, button, el, pill } from "./dom.js";
 import { logButton, reportFailure } from "./erro.js";
 import { fixLabel, fixOf, levelOf, reinstallSummary, summary } from "./diagnostico.js";
 import { ago } from "./estado.js";
-import { invoke } from "./ipc.js";
+import { invoke, logFailure, TimeoutError } from "./ipc.js";
 import { define, leaveSecrets, mountSecrets } from "./saude-segredos.js";
 
 /** How often "há 3 min" is rewritten while the screen is open. */
@@ -24,7 +24,7 @@ const view = {
   slow: false,
   /** "Reinstalar agendamento" is running. */
   fixing: false,
-  /** What the last reinstall said. @type {{ ok: boolean, title: string, detail: string } | null} */
+  /** What the last reinstall said. @type {{ ok: boolean, title: string, next: string } | null} */
   note: null,
 };
 
@@ -51,23 +51,30 @@ export function leaveHealth() {
   leaveSecrets();
 }
 
-/** Runs the doctor. */
+/**
+ * Runs the doctor. Its button is disabled meanwhile, so the keyboard waits on the screen; then it
+ * goes back to the button, or to the error when the doctor could not run.
+ */
 async function run() {
   view.state = "loading";
   view.slow = false;
   view.note = null;
   draw("rodar");
   try {
-    view.health = await invoke("health", undefined, undefined, { onSlow: () => { view.slow = true; draw("rodar"); } });
+    view.health = await invoke("health", undefined, undefined, { onSlow: () => { view.slow = true; draw(); } });
     view.state = "ready";
   } catch (error) {
     view.error = message(error);
     view.state = "error";
   }
-  draw("rodar");
+  draw(view.state === "error" ? "erro-diagnostico" : "rodar");
 }
 
-/** Registers the schedule again, then shows what the doctor says now. */
+/**
+ * Registers the schedule again, then shows what the doctor says now. A failure shows what it
+ * means and its output goes to the app log: the core logs its own answers and errors (strings),
+ * `invoke` a timeout, and this an `Error` thrown in the window.
+ */
 async function reinstall(row) {
   view.fixing = true;
   view.note = null;
@@ -77,6 +84,9 @@ async function reinstall(row) {
     view.health = answer.health;
     view.note = reinstallSummary(answer.scheduling);
   } catch (error) {
+    if (error instanceof Error && !(error instanceof TimeoutError)) {
+      logFailure("reinstall_schedule", error.message, error.stack);
+    }
     view.note = reinstallSummary({ status: "failed", reason: message(error) });
   }
   view.fixing = false;
@@ -84,17 +94,36 @@ async function reinstall(row) {
   draw(`corrigir-${row}`);
 }
 
-/** Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone). */
+/**
+ * Redraws, and gives the keyboard back to the control it was on (`fallback` if that one is gone).
+ * A disabled control cannot hold it: with `fallback` and nothing usable, it goes to the screen
+ * (`<main>`, named by its title) instead of being lost on the body. Focus elsewhere, as in the
+ * secrets form, stays where it is.
+ */
 function draw(fallback = "") {
-  const focused = root.contains(document.activeElement) ? document.activeElement.id : "";
+  const active = document.activeElement;
+  const ours = root.contains(active);
+  const free = ours || !active || active === document.body || active === root.closest("main");
+  const focused = ours ? active.id : "";
   try {
     root.replaceChildren(...content());
   } catch (error) {
     root.replaceChildren(el("p", { textContent: "Esta tela não pôde ser mostrada. Recarregue o app." }));
     reportFailure("tela", error);
   }
-  const target = [focused, fallback, fallback.replace("corrigir-", "linha-")].find((id) => id && root.querySelector(`#${id}`));
-  root.querySelector(`#${target}`)?.focus({ preventScroll: true });
+  if (!free) {
+    return;
+  }
+  const usable = (id) => {
+    const node = id ? root.querySelector(`#${id}`) : null;
+    return node && !node.disabled ? node : null;
+  };
+  const target = [focused, fallback, fallback.replace("corrigir-", "linha-")].map(usable).find(Boolean);
+  if (target) {
+    target.focus({ preventScroll: true });
+  } else if (fallback) {
+    root.closest("main")?.focus({ preventScroll: true });
+  }
 }
 
 /** The relative time moves with the clock; only it is rewritten. */
@@ -137,6 +166,8 @@ function loadingView() {
 function errorView() {
   const logNote = el("p", { className: "muted", attrs: { role: "status" } });
   const box = banner("bad", "Não consegui rodar o diagnóstico", view.error, el("div", { className: "actions" }, logButton(logNote)));
+  box.id = "erro-diagnostico";
+  box.tabIndex = -1;
   box.setAttribute("role", "alert");
   return el("div", { className: "stack" }, box, logNote,
     el("p", { className: "muted" }, "Próximo passo: use Rodar diagnóstico de novo."));
@@ -159,9 +190,7 @@ function readyView({ report, ran_at, schedule_checked }) {
     parts.push(stopped);
   }
   if (view.note) {
-    const note = banner(view.note.ok ? "ok" : "warn", view.note.title, view.note.detail || undefined);
-    note.setAttribute("role", view.note.ok ? "status" : "alert");
-    parts.push(note);
+    parts.push(noteView(view.note));
   }
   const rows = report.checks.map((check, i) => row(check, i, ran_at));
   parts.push(el("section", { className: "panel", attrs: { "aria-label": "Verificações" } },
@@ -169,6 +198,20 @@ function readyView({ report, ran_at, schedule_checked }) {
       el("span", { className: "muted" }, "Rodado ", agoNode(ran_at))),
     el("div", { className: "body" }, rows.length > 0 ? el("ul", { className: "plain stack" }, ...rows) : el("p", { className: "muted", textContent: "O diagnóstico não achou nada para conferir." }))));
   return parts;
+}
+
+/** What the last reinstall said; a failure has its next step and opens the log. @param {{ ok: boolean, title: string, next: string }} note */
+function noteView({ ok, title, next }) {
+  if (ok) {
+    const done = banner("ok", title);
+    done.setAttribute("role", "status");
+    return done;
+  }
+  const logNote = el("p", { className: "muted", attrs: { role: "status" } });
+  const failed = banner("warn", title, undefined, el("div", { className: "actions" }, logButton(logNote)));
+  failed.setAttribute("role", "alert");
+  failed.querySelector(".grow").append(el("p", { className: "muted" }, next), logNote);
+  return failed;
 }
 
 /** @param {{ level: string, text: string, fix?: string }} check @param {number} i @param {string} ranAt */

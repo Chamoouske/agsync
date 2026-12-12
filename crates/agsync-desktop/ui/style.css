@@ -3,6 +3,7 @@
   --bg: #ffffff;
   --side: #f5f7f9;
   --line: #dde3e9;
+  --field-line: #7f8c99;
   --fg: #17202a;
   --muted: #5d6b78;
   --accent: #1f6f8b;
@@ -30,6 +31,7 @@
     --bg: #151d24;
     --side: #121920;
     --line: #26323d;
+    --field-line: #647482;
     --fg: #e3e9ee;
     --muted: #93a2b0;
     --accent: #5fb3cf;
@@ -125,7 +127,7 @@ button {
   font-weight: 600;
 }
 
-.titlebar span {
+.titlebar > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -475,6 +477,12 @@ main > .banner.fatal {
 .plan .grow {
   flex: 1;
   min-width: 0;
+}
+
+/* The gap of the stack spaces the lines of the review; a paragraph adds no margin of its own. */
+.review > p,
+.review .stack > p {
+  margin: 0;
 }
 
 .legend {
@@ -831,16 +839,18 @@ table.items th {
   margin: 0;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="password"] {
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--r);
   background: var(--bg);
   color: var(--fg);
 }
 
-input[type="text"]::placeholder {
+input[type="text"]::placeholder,
+input[type="password"]::placeholder {
   color: var(--muted);
 }
 
@@ -855,9 +865,17 @@ ul.chips {
 }
 
 .chip .x {
-  margin-left: 6px;
-  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px -10px -4px 2px;
+  padding: 0;
   border: 0;
+  font-size: 14px;
+  line-height: 1;
+  vertical-align: middle;
   background: none;
   color: var(--muted);
   cursor: pointer;

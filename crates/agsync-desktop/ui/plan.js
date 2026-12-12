@@ -143,7 +143,7 @@ export function describe(event) {
     case "state_save_failed":
       return { state: "fail", title: "Gravar state.json", output: event.error };
     case "cleaned":
-      return { state: "info", tag: "limpeza", title: `Limpeza: ${plural(event.count, "pasta sem uso removida", "pastas sem uso removidas")}` };
+      return { state: "info", tag: "limpeza", title: `Limpeza: ${plural(event.count, "item sem uso ou antigo removido", "itens sem uso ou antigos removidos")}` };
     case "cleanup_failed":
       return { state: "info", tag: "aviso", title: "Limpeza do cache", note: "não afeta o apply", output: event.error };
     default:
@@ -179,4 +179,14 @@ export function summarize(applied) {
  */
 export function closing(sum) {
   return [plural(sum.applied, "aplicado", "aplicados"), plural(sum.skipped, "pulado", "pulados"), plural(sum.failed, "falha", "falhas")].join(" · ");
+}
+
+/**
+ * True when the apply or the rollback was refused before writing anything: the repo, the
+ * history or a build changed since the review, or a build ran without consent. The core ends
+ * those messages, and only those, with "nada foi aplicado".
+ * @param {string} text the error, as it came
+ */
+export function nothingApplied(text) {
+  return /nada foi aplicado(; revise de novo)?$/.test(text.trim());
 }

@@ -42,7 +42,7 @@ pub fn leftovers() -> Vec<Box<dyn Leftover>> {
                 found.push(Box::new(ProxyEntry { agent, adapter }))
             }
             Ok(_) => {}
-            Err(e) => eprintln!("aviso: {agent}: ler a config falhou: {e:#}"),
+            Err(e) => crate::say::err!("aviso: {agent}: ler a config falhou: {e:#}"),
         }
     }
     found

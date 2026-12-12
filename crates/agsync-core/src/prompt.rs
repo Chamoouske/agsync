@@ -31,7 +31,7 @@ pub fn yes_or(yes: bool, asker: &dyn Confirm) -> &dyn Confirm {
 pub fn confirm(confirm: &dyn Confirm, question: &str, command: &str) -> anyhow::Result<bool> {
     let ok = answer(confirm, question, command)?;
     if !ok {
-        println!("cancelado");
+        crate::say::out!("cancelado");
     }
     Ok(ok)
 }

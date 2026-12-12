@@ -148,7 +148,7 @@ pub fn report_for(exe: Option<&std::path::Path>) -> Report {
 
 fn print(report: &Report) {
     for check in &report.checks {
-        println!(
+        crate::say::out!(
             "{}{}",
             check.level.label(),
             crate::secret::redact(&check.text)
@@ -158,8 +158,8 @@ fn print(report: &Report) {
         return;
     }
     match report.problems() {
-        0 => println!("tudo certo"),
-        problems => println!("{problems} problema(s)"),
+        0 => crate::say::out!("tudo certo"),
+        problems => crate::say::out!("{problems} problema(s)"),
     }
 }
 
@@ -352,7 +352,7 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
 fn check_schedule(checks: &mut Report, exe: Option<&std::path::Path>) {
     let Some(exe) = exe else {
         checks.info(
-            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal",
+            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); instale a CLI e rode `agsync init` no terminal",
         );
         return;
     };
