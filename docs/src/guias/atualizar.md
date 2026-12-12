@@ -1,10 +1,8 @@
 # Atualizar o agsync
 
-O `agsync check` periódico também procura versão nova do agsync, pelas tags `vX.Y.Z` do repo do agsync, lidas com `git ls-remote`. Achando uma, grava `update.json` e notifica uma vez por versão. O `agsync hook` e os outros comandos passam a mostrar:
+A CLI não avisa versão nova: o `check`, o `hook` e o `doctor` não procuram nem mostram. Para saber e atualizar, rode `agsync update`, que lê as tags `vX.Y.Z` do repo do agsync com `git ls-remote`.
 
-```text
-agsync <nova> disponivel (atual <atual>): rode `agsync update`
-```
+O app desktop que se atualiza sozinho (instalação NSIS, MSI ou AppImage) pergunta ao `latest.json` da release ao abrir e a cada 6 horas. Achando versão mais nova, a bandeja troca o ícone e mostra **Atualizar agsync para X…**. Instalado de outro jeito (deb, Scoop, ou o app montado à mão), a bandeja não avisa versão nova.
 
 ## Atualizar
 

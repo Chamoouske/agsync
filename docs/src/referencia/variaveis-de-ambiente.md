@@ -7,7 +7,7 @@
 | `AGSYNC_CONFIG_DIR` | troca a pasta de config (`machine.toml`, `secrets.env`) |
 | `AGSYNC_DATA_DIR` | troca a pasta de dados (state, cache, backups, logs) |
 | `AGSYNC_INSTALL_BASE_URL` | base das releases usada por `install.ps1`, `install.sh` e `agsync update`, no lugar de `https://github.com/Chamoouske/agsync/releases` |
-| `AGSYNC_RELEASES_URL` | repo git cujas tags `vX.Y.Z` o `check` lê para achar versão nova, no lugar de `https://github.com/Chamoouske/agsync` |
+| `AGSYNC_RELEASES_URL` | repo git cujas tags `vX.Y.Z` o `agsync update` lê para achar a última versão, no lugar de `https://github.com/Chamoouske/agsync` |
 | `AGSYNC_OPENCODE_CONFIG_DIR` | pasta de config do OpenCode usada pelo agsync; tem prioridade sobre `XDG_CONFIG_HOME` |
 | `AGSYNC_DOCUMENTS_DIR` | pasta Documentos usada para achar os perfis do PowerShell (`<pasta>/WindowsPowerShell/profile.ps1` e `<pasta>/PowerShell/profile.ps1`), sem perguntar ao PowerShell |
 
