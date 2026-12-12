@@ -352,7 +352,7 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
 fn check_schedule(checks: &mut Report, exe: Option<&std::path::Path>) {
     let Some(exe) = exe else {
         checks.info(
-            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); rode `agsync doctor` no terminal",
+            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); instale a CLI e rode `agsync init` no terminal",
         );
         return;
     };

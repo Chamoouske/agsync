@@ -317,7 +317,12 @@ async fn health() -> Result<Health, String> {
 async fn reinstall_schedule() -> Result<Reinstalled, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let done = doctor::reinstall_schedule(&cli()?);
-        applog::info("saúde: agendamento reinstalado");
+        match &done.scheduling {
+            init::Scheduling::Failed { reason } => {
+                applog::error(&format!("saúde: agendamento não reinstalado: {reason}"))
+            }
+            init::Scheduling::Scheduled(_) => applog::info("saúde: agendamento reinstalado"),
+        }
         Ok(done)
     })
     .await

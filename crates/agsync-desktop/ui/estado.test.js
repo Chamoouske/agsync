@@ -31,8 +31,8 @@ test("a span is rounded down to its largest unit", () => {
 test("how long ago is written like the prototype: há 2 h", () => {
   assert.equal(ago("2026-11-30T09:55:00Z", NOW), "há 2 h");
   assert.equal(ago("2026-11-30T11:49:00Z", NOW), "há 11 min");
-  assert.equal(ago("2026-11-30T11:59:40Z", NOW), "agora há pouco");
-  assert.equal(ago("2026-11-30T12:05:00Z", NOW), "agora há pouco", "relógio um pouco adiantado");
+  assert.equal(ago("2026-11-30T11:59:40Z", NOW), "agora");
+  assert.equal(ago("2026-11-30T12:05:00Z", NOW), "agora", "relógio um pouco adiantado");
 });
 
 test("no check, or a time that cannot be read, is no time at all", () => {
