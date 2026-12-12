@@ -170,7 +170,7 @@ No commit A, só a linha `smoke-a`. Cada skill é uma pasta com um `SKILL.md`. F
 
 ### W14. (Opcional, pendente) Instalar pelo WinGet ou pelo Scoop
 
-Pendente das issues PER-117 (WinGet) e PER-118 (Scoop): o app ainda não é distribuído por eles. Quando elas forem entregues, troque o W2 pelo `winget install` ou `scoop install` do app numa rodada à parte e repita a partir do W3.
+O manifest do WinGet já instala o app (PER-117), mas o pacote só chega ao `winget install` depois que o job `winget` da release estiver ligado e o PR no `microsoft/winget-pkgs` for aceito; o Scoop ainda instala só a CLI (PER-118). Com o pacote publicado, troque o W2 por `winget install Chamoouske.agsync` numa rodada à parte e repita a partir do W3.
 
 - **Ação:** —
 - **Esperado:** —
