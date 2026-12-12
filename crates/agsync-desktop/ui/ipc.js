@@ -207,7 +207,7 @@
 
 /**
  * `TrayView` of the app (src/tray.rs), as the `tray` command returns it: what the tray icon and
- * its menu show, read from machine.toml, pending.json and update.json only (no network).
+ * its menu show, read from machine.toml, pending.json and the version the app's updater found.
  * @typedef {object} TrayView
  * @property {boolean} configured false without a machine.toml
  * @property {TrayIcon} icon
@@ -215,7 +215,7 @@
  * @property {string | null} repo "repo · ref", with no user nor password in the URL
  * @property {{ id: "review" | "setup" | "health" | "panel" | "update" | "quit", label: string }[]} items the menu, in order
  * @property {string} current version of agsync now
- * @property {string | null} newer newer release recorded by check
+ * @property {string | null} newer newer release found by the app's updater
  * @property {boolean} scoop Scoop installed the CLI: the update is `scoop update agsync`
  * @property {boolean} installer the app's installer shipped the CLI: the update is the app's new installer
  * @property {boolean} app_update the app updates itself with `update_app` (Windows installers, AppImage)
