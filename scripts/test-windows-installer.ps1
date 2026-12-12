@@ -47,6 +47,17 @@ if ($env:GITHUB_ACTIONS -ne 'true') {
     exit 2
 }
 
+if (($NewSetup -or $NewMsi) -and -not $Sidecar) {
+    Write-Error 'NewSetup and NewMsi need Sidecar: the CLI bundled in them.'
+    exit 2
+}
+foreach ($file in $Setup, $Msi, $NewSetup, $NewMsi, $Sidecar) {
+    if ($file -and -not (Test-Path -PathType Leaf $file)) {
+        Write-Error "not a file: $file"
+        exit 2
+    }
+}
+
 $dataDir = Join-Path $env:LOCALAPPDATA 'agsync'
 $userDir = Join-Path $env:LOCALAPPDATA 'Programs\agsync'
 $machineDir = Join-Path $env:ProgramFiles 'agsync'
@@ -186,16 +197,37 @@ function Test-CliReplaced($dir, $label) {
     Check "$label replaces the old CLI with the one in the new installer" $replaced
 }
 
+function Set-OldCli($dir, $label) {
+    $exe = Join-Path $dir 'agsync.exe'
+    Check "$label first installs the CLI the new installer must replace" (Test-Path $exe)
+    Set-Content -Path $exe -Value 'old cli'
+    Check "$label starts from a CLI that differs from the new one" ((Get-FileHash $exe).Hash -ne (Get-FileHash $Sidecar).Hash)
+}
+
+function Get-NsisVersion {
+    (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\agsync' -ErrorAction SilentlyContinue).DisplayVersion
+}
+
+function Get-MsiEntries {
+    @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'agsync' -and $_.WindowsInstaller -eq 1 })
+}
+
 function Test-NsisUpdate {
     $before = Get-UserPath
+    $machineBefore = Get-MachinePath
     Write-Data
     Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
-    Set-Content -Path (Join-Path $userDir 'agsync.exe') -Value 'old cli'
+    $oldVersion = Get-NsisVersion
+    Set-OldCli $userDir 'nsis update'
     Start-Process -FilePath $NewSetup -ArgumentList '/S', '/UPDATE' -Wait
+    $newVersion = Get-NsisVersion
+    Check 'nsis update installs a different app version' ($newVersion -and ($newVersion -ne $oldVersion)) "[$oldVersion] -> [$newVersion]"
     Check 'nsis update keeps the app' (Test-Path (Join-Path $userDir 'agsync-desktop.exe'))
     Test-CliReplaced $userDir 'nsis update'
     $after = Get-UserPath
     Check 'nsis update keeps the install folder on the user Path once' ((Measure-Entry $after $userDir) -eq 1) "[$after]"
+    Check 'nsis update leaves the machine Path alone' ("$(Get-MachinePath)" -ceq "$machineBefore")
+    Test-AgsyncOnPath $userDir
     Test-Data 'the nsis update'
 
     Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
@@ -208,14 +240,19 @@ function Test-NsisUpdate {
 function Test-MsiUpgrade {
     $before = Get-MachinePath
     Write-Data
+    $userBefore = Get-UserPath
     Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
-    Set-Content -Path (Join-Path $machineDir 'agsync.exe') -Value 'old cli'
+    $oldVersion = (Get-MsiEntries).DisplayVersion -join ', '
+    Set-OldCli $machineDir 'msi upgrade'
     Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$NewMsi`"", '/qn', '/norestart' -Wait
+    $entries = Get-MsiEntries
+    Check 'msi upgrade leaves a single agsync in Apps' ($entries.Count -eq 1) "[$($entries.DisplayVersion -join ', ')]"
+    Check 'msi upgrade installs a different app version' (($entries.Count -eq 1) -and ($entries[0].DisplayVersion -ne $oldVersion)) "[$oldVersion] -> [$($entries.DisplayVersion -join ', ')]"
     Test-CliReplaced $machineDir 'msi upgrade'
     $after = Get-MachinePath
     Check 'msi upgrade keeps the install folder on the machine Path once' ((Measure-Entry $after $machineDir) -eq 1) "[$after]"
-    $entries = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'agsync' -and $_.WindowsInstaller -eq 1 })
-    Check 'msi upgrade leaves a single agsync in Apps' ($entries.Count -eq 1) "[$($entries.DisplayVersion -join ', ')]"
+    Check 'msi upgrade leaves the user Path alone' ("$(Get-UserPath)" -ceq "$userBefore")
+    Test-AgsyncOnPath $machineDir
     Test-Data 'the msi upgrade'
 
     Start-Process -FilePath msiexec.exe -ArgumentList '/x', "`"$NewMsi`"", '/qn', '/norestart' -Wait
