@@ -9,7 +9,8 @@ fi
 sums=${1:-}
 dir=${AGSYNC_PACKAGING_DIR:-packaging}
 base=${AGSYNC_RELEASE_BASE_URL:-https://github.com/Chamoouske/agsync/releases/download}
-asset=agsync-x86_64-pc-windows-msvc.exe
+cli=agsync-x86_64-pc-windows-msvc.exe
+setup=agsync-desktop-x86_64-setup.exe
 scoop="$dir/scoop/agsync.json"
 installer="$dir/winget/Chamoouske.agsync.installer.yaml"
 failures=0
@@ -23,12 +24,27 @@ field() {
   tr -d '\r' < "$2" | sed -n -E "$1" | head -n 1
 }
 
+sum_of() {
+  tr -d '\r' < "$sums" | awk -v a="$1" '$2 == a || $2 == "*" a { print tolower($1) }'
+}
+
+check_published() {
+  local url=$1 hash=$2 published
+  if published=$(curl -fsSL "$url" | sha256sum | cut -d ' ' -f 1); then
+    [ "$hash" = "$published" ] || fail "hash $hash diverge do artefato publicado em $url ($published)"
+  else
+    fail "nao consegui baixar $url"
+  fi
+}
+
 version=$(field 's/^    "version": "([^"]*)",?$/\1/p' "$scoop")
 scoop_url=$(field 's/^ *"url": "([^"$]*)",?$/\1/p' "$scoop")
 scoop_hash=$(field 's/^ *"hash": "([^"]*)",?$/\1/p' "$scoop")
 winget_url=$(field 's/^ *InstallerUrl: (.*)$/\1/p' "$installer")
-winget_hash=$(field 's/^ *InstallerSha256: (.*)$/\1/p' "$installer")
-url="$base/v$version/$asset"
+winget_upper=$(field 's/^ *InstallerSha256: (.*)$/\1/p' "$installer")
+winget_hash=$(tr A-F a-f <<< "$winget_upper")
+cli_url="$base/v$version/$cli"
+setup_url="$base/v$version/$setup"
 
 if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$version"; then
   fail "versao do Scoop invalida: '$version'"
@@ -41,25 +57,24 @@ for f in "$dir"/winget/*.yaml; do
   [ "$id" = "Chamoouske.agsync" ] || fail "$f tem PackageIdentifier $id"
 done
 
-[ "$scoop_url" = "$url#/agsync.exe" ] || fail "URL do Scoop $scoop_url nao e $url#/agsync.exe"
-[ "$winget_url" = "$url" ] || fail "InstallerUrl do WinGet $winget_url nao e $url"
+[ "$scoop_url" = "$cli_url#/agsync.exe" ] || fail "URL do Scoop $scoop_url nao e $cli_url#/agsync.exe"
+[ "$winget_url" = "$setup_url" ] || fail "InstallerUrl do WinGet $winget_url nao e $setup_url"
 
 if ! grep -Eq '^[0-9a-f]{64}$' <<< "$scoop_hash"; then
   fail "hash do Scoop invalido: '$scoop_hash'"
 fi
-[ "$winget_hash" = "$(tr a-f A-F <<< "$scoop_hash")" ] || fail "InstallerSha256 $winget_hash diverge do hash do Scoop $scoop_hash"
+if ! grep -Eq '^[0-9A-F]{64}$' <<< "$winget_upper"; then
+  fail "InstallerSha256 do WinGet invalido: '$winget_upper'"
+fi
 
 if [ -n "$sums" ]; then
-  expected=$(tr -d '\r' < "$sums" | awk -v a="$asset" '$2 == a || $2 == "*" a { print tolower($1) }')
-  [ "$scoop_hash" = "$expected" ] || fail "hash $scoop_hash diverge do $sums ($expected)"
+  [ "$scoop_hash" = "$(sum_of "$cli")" ] || fail "hash do Scoop $scoop_hash diverge do $sums ($(sum_of "$cli"))"
+  [ "$winget_hash" = "$(sum_of "$setup")" ] || fail "InstallerSha256 $winget_upper diverge do $sums ($(sum_of "$setup"))"
 fi
 
 if [ "$remote" = 1 ]; then
-  if published=$(curl -fsSL "$url" | sha256sum | cut -d ' ' -f 1); then
-    [ "$scoop_hash" = "$published" ] || fail "hash $scoop_hash diverge do artefato publicado em $url ($published)"
-  else
-    fail "nao consegui baixar $url"
-  fi
+  check_published "$cli_url" "$scoop_hash"
+  check_published "$setup_url" "$winget_hash"
 fi
 
 if [ "$failures" -eq 0 ]; then
