@@ -409,3 +409,49 @@ fn update_with_a_folder_named_like_the_app_is_not_left_to_the_installer() {
     let (_, out) = run_code(&env, &exe, &["update", "--yes"]);
     assert!(!out.contains("instalado com o app"), "{out}");
 }
+
+#[test]
+fn check_with_a_leftover_update_json_leaves_it_alone_and_stays_quiet() {
+    let mut env = setup();
+    let repo = releases(&env, "releases", &["v0.0.1", "v99.0.0"]);
+    use_releases(&mut env, &repo);
+    let leftover = env.data.join("update.json");
+    let text = "{\"version\": \"99.0.0\", \"notified\": false}";
+    std::fs::write(&leftover, text).unwrap();
+
+    env.ok(&["check"]);
+    assert!(update_notices(&env).is_empty(), "{:?}", env.notifications());
+    assert_eq!(std::fs::read_to_string(&leftover).unwrap(), text);
+}
+
+#[test]
+fn update_with_a_leftover_update_json_swaps_and_leaves_it_alone() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let new = std::fs::read(env!("CARGO_BIN_EXE_agsync")).unwrap();
+    let hash = agsync_core::hash::hash_bytes(&new);
+    publish(&mut env, "99.0.0", &new, &hash);
+    let leftover = env.data.join("update.json");
+    let text = "{not json";
+    std::fs::write(&leftover, text).unwrap();
+
+    let (ok, out) = run(&env, &exe, &["update", "--yes"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("agsync atualizado para 99.0.0"), "{out}");
+    assert_eq!(std::fs::read_to_string(&leftover).unwrap(), text);
+}
+
+#[test]
+fn update_at_the_latest_version_with_a_leftover_update_json_does_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let repo = releases(&env, "releases", &[&format!("v{CURRENT}")]);
+    use_releases(&mut env, &repo);
+    std::fs::write(env.data.join("update.json"), "").unwrap();
+    let before = std::fs::read(&exe).unwrap();
+
+    let (ok, out) = run(&env, &exe, &["update", "--yes"]);
+    assert!(ok, "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+    assert_eq!(names(exe.parent().unwrap()).len(), 1);
+}

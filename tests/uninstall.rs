@@ -169,3 +169,17 @@ fn uninstall_on_a_machine_that_never_ran_init_succeeds() {
     assert!(out.contains("mantidos:"), "{out}");
     assert!(!env.schedule_file().exists());
 }
+
+#[test]
+fn a_leftover_update_json_does_not_break_uninstall_or_purge() {
+    let env = setup();
+    std::fs::write(env.data.join("update.json"), "{not json").unwrap();
+
+    let out = env.ok(&["uninstall", "--yes"]);
+    assert!(!out.contains("disponivel"), "{out}");
+    assert!(!env.data.join("state.json").exists());
+
+    std::fs::write(env.data.join("update.json"), "{not json").unwrap();
+    env.ok(&["uninstall", "--yes", "--purge"]);
+    assert!(!env.data.exists());
+}
