@@ -125,6 +125,16 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-watch-windows.ps1
 
+      - name: Build newer Windows installers for the update test
+        if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
+        env:
+          TAURI_CLI_VERSION: 2.12.6
+        run: |
+          newer=$(node -p "const v = require('./tauri.conf.json').version.split('.'); v[2]++; v.join('.')")
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi --config "{\"version\":\"$newer\"}" -- --locked
+          mkdir -p "$RUNNER_TEMP/newer"
+          mv target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi "$RUNNER_TEMP/newer/"
+
       - name: Build the Windows installers
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
         env:
@@ -138,7 +148,10 @@ jobs:
           $setup = (Get-Item target/debug/bundle/nsis/*-setup.exe).FullName
           $msi = (Get-Item target/debug/bundle/msi/*.msi).FullName
           $version = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
-          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli -Version $version
+          $newSetup = (Get-Item "$env:RUNNER_TEMP/newer/*-setup.exe").FullName
+          $newMsi = (Get-Item "$env:RUNNER_TEMP/newer/*.msi").FullName
+          $sidecar = (Get-Item bin/agsync-*.exe).FullName
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli -Version $version -NewSetup $newSetup -NewMsi $newMsi -Sidecar $sidecar
 
       - name: Build the Linux installers
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'
