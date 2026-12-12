@@ -78,9 +78,12 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
             Vec::new()
         }
     };
-    let told_secrets = Pending::load(&dirs.pending_file()).is_some_and(|p| !p.secrets.is_empty());
+    let file = dirs.pending_file();
+    let told = Pending::load(&file);
+    let told_secrets = told.as_ref().is_some_and(|p| !p.secrets.is_empty());
+    let unreadable = told.is_none() && file.exists();
     let watch = Watch::load(&dirs.watch_file());
-    let quiet = stale.is_empty() && !told_secrets;
+    let quiet = stale.is_empty() && !told_secrets && !unreadable;
     if quiet && watch.is_some_and(|w| w.unchanged(&remote)) {
         return Ok(format!("sem novidade em {remote}"));
     }

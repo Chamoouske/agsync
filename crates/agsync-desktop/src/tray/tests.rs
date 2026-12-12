@@ -350,6 +350,19 @@ fn an_empty_pending_json_is_ignored() {
 }
 
 #[test]
+fn a_pending_json_of_a_future_format_is_ignored() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    pending(
+        &dirs,
+        r#""format":2,"kind":"changes","agents":{"claude":{"added":["mcp a"],"changed":[],"removed":[],"conflicts":[]}},"builds":[]"#,
+    );
+    let view = load(&dirs, &cli(false));
+    assert_eq!(view.icon, Icon::UpToDate);
+    assert_eq!(view.title, "Em dia");
+    assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
+}
+
+#[test]
 fn a_corrupt_update_json_is_no_news() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     std::fs::write(dirs.update_file(), "garbage").unwrap();
