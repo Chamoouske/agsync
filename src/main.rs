@@ -141,7 +141,7 @@ enum SecretCmd {
 
 impl Cmd {
     /// Commands that print the pending line on stderr first: all but the ones that
-    /// handle `pending.json` or `update.json` themselves.
+    /// handle `pending.json` themselves.
     fn warns_pending(&self) -> bool {
         !matches!(
             self,

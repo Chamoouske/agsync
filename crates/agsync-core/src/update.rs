@@ -1,14 +1,10 @@
-//! New agsync releases: `agsync check` reads the release tags, records a newer version
-//! in `update.json` and notifies once per version. `agsync hook` prints it, offline.
+//! agsync releases: the `vX.Y.Z` tags of the release repo, read by `agsync update`. The
+//! desktop app learns of a new version from its own updater.
 
 use std::fmt;
-use std::path::Path;
 
 use anyhow::Context;
-use serde::{Deserialize, Serialize};
-
-use crate::notify;
-use crate::paths::Dirs;
+use serde::Serialize;
 
 /// Git repo whose `vX.Y.Z` tags are the releases.
 const RELEASES_URL: &str = "https://github.com/Chamoouske/agsync";
@@ -59,15 +55,6 @@ impl fmt::Display for Version {
     }
 }
 
-/// Content of `update.json`.
-#[derive(Serialize, Deserialize)]
-struct Saved {
-    version: String,
-    /// False while no notification for `version` was shown; the next check retries.
-    #[serde(default)]
-    notified: bool,
-}
-
 /// Highest `vX.Y.Z` tag of the release repo.
 pub fn latest() -> anyhow::Result<Version> {
     let url = std::env::var(RELEASES_VAR).unwrap_or_else(|_| RELEASES_URL.to_string());
@@ -86,100 +73,9 @@ fn highest_tag(ls_remote: &str) -> Option<Version> {
         .max()
 }
 
-/// Run by `agsync check`: records or clears `update.json` and notifies a new version
-/// until one notification is shown. Never fails; the returned text goes to `check.log`.
-pub fn refresh(dirs: &Dirs) -> String {
-    let latest = match latest() {
-        Ok(version) => version,
-        Err(e) => return format!("versao nova do agsync: consulta falhou: {e:#}"),
-    };
-    record(dirs, latest).unwrap_or_else(|e| format!("versao nova do agsync: {e:#}"))
-}
-
-fn record(dirs: &Dirs, latest: Version) -> anyhow::Result<String> {
-    let current = Version::current();
-    if latest <= current {
-        clear(dirs)?;
-        return Ok(format!("agsync {current} e a ultima versao"));
-    }
-    let file = dirs.update_file();
-    let notified = load(&file).is_some_and(|s| s.notified && s.version == latest.to_string());
-    if notified {
-        return Ok(format!("agsync {latest} disponivel (ja avisado)"));
-    }
-    save(&file, latest, false)?;
-    let message = line(latest);
-    if let Err(e) = notify::for_this_machine().notify("agsync", &message) {
-        return Ok(format!("{message} (notificacao nao mostrada: {e:#})"));
-    }
-    save(&file, latest, true)?;
-    Ok(format!("{message} (notificado)"))
-}
-
-fn save(file: &Path, version: Version, notified: bool) -> anyhow::Result<()> {
-    let saved = Saved {
-        version: version.to_string(),
-        notified,
-    };
-    let text = serde_json::to_string_pretty(&saved)?;
-    crate::atomic::write_atomic(file, text.as_bytes())
-}
-
-/// The version in `update.json` while it is newer than this binary.
-pub fn recorded(dirs: &Dirs) -> Option<Version> {
-    recorded_over(dirs, Version::current())
-}
-
-/// The version in `update.json` while it is newer than `current`: the desktop app asks it of
-/// the CLI next to it, whose version can differ from its own after an `agsync update`.
-pub fn recorded_over(dirs: &Dirs, current: Version) -> Option<Version> {
-    let saved = load(&dirs.update_file())?;
-    Version::parse(&saved.version).filter(|v| *v > current)
-}
-
-fn load(file: &Path) -> Option<Saved> {
-    let text = std::fs::read_to_string(file).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-/// Deletes `update.json`; a missing file is fine.
-pub fn clear(dirs: &Dirs) -> anyhow::Result<()> {
-    let file = dirs.update_file();
-    match std::fs::remove_file(&file) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(e).with_context(|| format!("apagar {}", file.display()))
-        }
-        _ => Ok(()),
-    }
-}
-
-/// The line printed by `agsync hook` and sent as notification.
-pub fn line(newer: Version) -> String {
-    format!(
-        "agsync {newer} disponivel (atual {}): rode `agsync update`",
-        Version::current()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_recorded_version_is_news_only_over_the_version_given() {
-        let tmp = crate::tmp::TempDir::new("agsync-update-over").unwrap();
-        let dirs = Dirs {
-            config: tmp.path().join("config"),
-            data: tmp.path().to_path_buf(),
-        };
-        std::fs::write(dirs.update_file(), r#"{"version":"5.0.0","notified":true}"#).unwrap();
-        assert_eq!(
-            recorded_over(&dirs, Version(4, 9, 9)),
-            Some(Version(5, 0, 0))
-        );
-        assert_eq!(recorded_over(&dirs, Version(5, 0, 0)), None);
-        assert_eq!(recorded_over(&dirs, Version(5, 0, 1)), None);
-    }
 
     #[test]
     fn parses_only_three_numbers() {

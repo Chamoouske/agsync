@@ -103,7 +103,7 @@ function loadingView() {
   const box = el("div", { className: "banner info" },
     el("div", { className: "spin", attrs: { role: "status", "aria-label": "Carregando" } }),
     el("div", { className: "grow stack" },
-      el("div", { className: "t" }, "Lendo a bandeja: machine.toml, pending.json e update.json"),
+      el("div", { className: "t" }, "Lendo a bandeja: machine.toml e pending.json"),
       view.slow ? el("p", { className: "muted", textContent: "Ainda lendo… a leitura segue rodando em segundo plano." }) : ""));
   const skeleton = el("div", { className: "panel" },
     el("div", { className: "body stack" }, ...["72%", "54%", "86%"].map((w) => el("div", { className: "sk", style: `width:${w}` }))));
@@ -187,7 +187,7 @@ function iconsPanel(data) {
     el("header", {}, el("h2", { textContent: "Estados do ícone" })),
     el("div", { className: "body stack" },
       el("ul", { className: "row tray-icons" }, ...list),
-      el("p", { className: "muted" }, "A bandeja não notifica: só troca o ícone quando pending.json ou update.json mudam. Quem notifica é o ", el("code", {}, "agsync check"), ", uma vez por novidade.")));
+      el("p", { className: "muted" }, "A bandeja não notifica: só troca o ícone quando o pending.json muda ou o app acha versão nova no latest.json da release. Quem notifica é o ", el("code", {}, "agsync check"), ", uma vez por novidade.")));
 }
 
 /** @param {import("./ipc.js").TrayView} data */

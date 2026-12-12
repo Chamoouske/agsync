@@ -1,5 +1,5 @@
-//! End to end for the new version notice: a local git repo with `vX.Y.Z` tags stands
-//! in for the release repo.
+//! End to end for `agsync update`, and for `check` and `hook` saying nothing of new
+//! versions: a local git repo with `vX.Y.Z` tags stands in for the release repo.
 
 mod common;
 
@@ -55,70 +55,39 @@ fn update_notices(env: &Env) -> Vec<String> {
 }
 
 #[test]
-fn check_records_a_new_version_and_notifies_once() {
+fn check_neither_records_nor_notifies_a_new_version() {
     let mut env = setup();
-    let repo = releases(
-        &env,
-        "releases",
-        &["v0.0.1", "v99.0.0", "v99.1.0-rc1", "nightly"],
-    );
+    let repo = releases(&env, "releases", &["v0.0.1", "v99.0.0"]);
     use_releases(&mut env, &repo);
 
     env.ok(&["check"]);
-    let saved = std::fs::read_to_string(env.data.join("update.json")).unwrap();
-    assert!(saved.contains("\"99.0.0\""), "{saved}");
-    let line = format!("agsync 99.0.0 disponivel (atual {CURRENT}): rode `agsync update`");
-    assert_eq!(update_notices(&env).len(), 1);
-    assert!(update_notices(&env)[0].contains(&line));
-
-    env.ok(&["check"]);
-    assert_eq!(update_notices(&env).len(), 1, "same version notified twice");
-    assert!(
-        env.check_log().contains("(ja avisado)"),
-        "{}",
-        env.check_log()
-    );
-
-    let out = env.ok(&["hook"]);
-    assert!(out.contains(&line), "{out}");
-    let status = env.ok(&["status"]);
-    assert!(status.contains(&line), "{status}");
-    let doctor = env.agsync(&["doctor"]).1;
-    assert!(
-        doctor.contains(&format!("info    agsync {CURRENT}")),
-        "{doctor}"
-    );
-
-    git(&repo, &["tag", "v99.0.1"]);
-    env.ok(&["check"]);
-    assert_eq!(update_notices(&env).len(), 2);
-
-    let old = releases(&env, "old-releases", &["v0.0.1"]);
-    use_releases(&mut env, &old);
-    env.ok(&["check"]);
-    assert!(!env.data.join("update.json").exists());
-    assert!(!env.ok(&["hook"]).contains("disponivel"));
+    assert!(update_notices(&env).is_empty(), "{:?}", env.notifications());
+    assert!(env.pending().is_some(), "config check did not run");
+    let log = env.check_log();
+    assert!(!log.contains("versao nova do agsync"), "{log}");
+    assert!(!log.contains("disponivel"), "{log}");
 }
 
 #[test]
-fn hook_ignores_a_recorded_version_that_is_not_newer() {
+fn a_leftover_update_json_is_ignored_by_hook_status_and_doctor() {
     let env = setup();
-    let text = format!("{{\"version\": \"{CURRENT}\"}}");
-    std::fs::write(env.data.join("update.json"), text).unwrap();
-    assert!(!env.ok(&["hook"]).contains("disponivel"));
-}
-
-#[test]
-fn unreachable_release_repo_is_logged_and_check_goes_on() {
-    let env = setup();
-    env.ok(&["check"]);
-    assert!(
-        env.check_log().contains("consulta falhou"),
-        "{}",
-        env.check_log()
-    );
-    assert!(env.pending().is_some());
-    assert!(!env.data.join("update.json").exists());
+    for text in [
+        "{\"version\": \"99.0.0\", \"notified\": true}",
+        "{not json",
+        "",
+    ] {
+        std::fs::write(env.data.join("update.json"), text).unwrap();
+        let hook = env.ok(&["hook"]);
+        assert!(!hook.contains("disponivel"), "{text}: {hook}");
+        let status = env.ok(&["status"]);
+        assert!(!status.contains("disponivel"), "{text}: {status}");
+        let (_, doctor) = env.agsync(&["doctor"]);
+        assert!(
+            doctor.contains(&format!("info    agsync {CURRENT}")),
+            "{doctor}"
+        );
+        assert!(!doctor.contains("disponivel"), "{text}: {doctor}");
+    }
 }
 
 #[cfg(windows)]
@@ -209,7 +178,7 @@ fn set_var(env: &mut Env, key: &str, value: &str) {
 }
 
 #[test]
-fn update_from_scoop_prints_the_scoop_command_and_keeps_the_notice() {
+fn update_from_scoop_prints_the_scoop_command() {
     let mut env = setup();
     let exe = agsync_copy(&env);
     let repo = releases(&env, "releases", &["v99.0.0"]);
@@ -218,14 +187,11 @@ fn update_from_scoop_prints_the_scoop_command_and_keeps_the_notice() {
     set_var(&mut env, "FAKE_SCOOP_EXIT", "3");
     let scoop_root = exe.parent().unwrap().to_string_lossy().to_string();
     set_var(&mut env, "SCOOP", &scoop_root);
-    env.ok(&["check"]);
-    assert!(env.data.join("update.json").exists());
     let before = std::fs::read(&exe).unwrap();
 
     let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
     assert_eq!(code, Some(0), "scoop was run: {out}");
     assert!(out.contains("scoop update agsync"), "{out}");
-    assert!(env.data.join("update.json").exists());
     assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
@@ -245,8 +211,6 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
         b"x",
         &agsync_core::hash::hash_bytes(b"x"),
     );
-    env.ok(&["check"]);
-    assert!(env.data.join("update.json").exists());
     let before = std::fs::read(&exe).unwrap();
 
     let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
@@ -254,7 +218,6 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     assert!(out.contains("instalado com o app agsync-desktop"), "{out}");
     assert!(out.contains("Atualizar agsync na bandeja"), "{out}");
     assert!(out.contains("deb novo da release"), "{out}");
-    assert!(env.data.join("update.json").exists());
     assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
@@ -306,58 +269,14 @@ fn update_at_the_latest_version_does_nothing() {
     );
 }
 
-fn stale_update_file(env: &Env) {
-    let text = "{\"version\": \"99.0.0\", \"notified\": true}";
-    std::fs::write(env.data.join("update.json"), text).unwrap();
-}
-
 #[test]
-fn the_current_version_as_latest_clears_update_json() {
-    let mut env = setup();
-    let repo = releases(&env, "releases", &["v0.0.1", &format!("v{CURRENT}")]);
-    use_releases(&mut env, &repo);
-
-    stale_update_file(&env);
-    env.ok(&["check"]);
-    assert!(!env.data.join("update.json").exists(), "check kept it");
-
-    stale_update_file(&env);
-    env.ok(&["update", "--yes"]);
-    assert!(!env.data.join("update.json").exists(), "update kept it");
-    assert!(update_notices(&env).is_empty());
-}
-
-#[test]
-fn release_repo_without_version_tags_records_nothing() {
+fn update_from_a_release_repo_without_version_tags_says_so() {
     let mut env = setup();
     let repo = releases(&env, "releases", &["nightly", "v1.2", "release-9.9.9"]);
     use_releases(&mut env, &repo);
-    env.ok(&["check"]);
-    assert!(!env.data.join("update.json").exists());
-    assert!(
-        env.check_log().contains("nenhuma tag vX.Y.Z"),
-        "{}",
-        env.check_log()
-    );
-    assert!(env.pending().is_some(), "config check did not run");
-}
-
-#[test]
-fn corrupt_update_json_is_ignored_by_hook_and_doctor() {
-    let env = setup();
-    for text in [
-        "{not json",
-        "{\"version\": 7}",
-        "{\"version\": \"99.x.0\"}",
-        "",
-    ] {
-        std::fs::write(env.data.join("update.json"), text).unwrap();
-        let out = env.ok(&["hook"]);
-        assert!(!out.contains("disponivel"), "{text}: {out}");
-        let (_, doctor) = env.agsync(&["doctor"]);
-        assert!(!doctor.contains("disponivel"), "{text}: {doctor}");
-        assert!(!doctor.contains("panicked"), "{text}: {doctor}");
-    }
+    let (ok, out) = env.agsync(&["update", "--yes"]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("nenhuma tag vX.Y.Z"), "{out}");
 }
 
 #[test]
@@ -395,13 +314,10 @@ fn update_swaps_in_the_checked_binary() {
     let new = std::fs::read(env!("CARGO_BIN_EXE_agsync")).unwrap();
     let hash = agsync_core::hash::hash_bytes(&new);
     publish(&mut env, "99.0.0", &new, &hash.to_uppercase());
-    env.ok(&["check"]);
-    assert!(env.data.join("update.json").exists());
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(ok, "{out}");
     assert!(out.contains("agsync atualizado para 99.0.0"), "{out}");
-    assert!(!env.data.join("update.json").exists());
     assert_eq!(
         agsync_core::hash::hash_bytes(&std::fs::read(&exe).unwrap()),
         hash
@@ -416,35 +332,6 @@ fn update_swaps_in_the_checked_binary() {
     let (ok, hook) = run(&env, &exe, &["hook"]);
     assert!(ok, "{hook}");
     assert!(!hook.contains("disponivel"), "{hook}");
-}
-
-#[test]
-fn failed_notification_is_retried_by_the_next_check() {
-    let mut env = setup();
-    let repo = releases(&env, "releases", &["v99.0.0"]);
-    use_releases(&mut env, &repo);
-    let blocked = env.root.path().join("notify-is-a-dir");
-    std::fs::create_dir_all(&blocked).unwrap();
-    env.vars.push((
-        "AGSYNC_TEST_NOTIFY_LOG".to_string(),
-        blocked.to_string_lossy().to_string(),
-    ));
-
-    env.ok(&["check"]);
-    assert!(
-        env.check_log().contains("notificacao nao mostrada"),
-        "{}",
-        env.check_log()
-    );
-    let saved = std::fs::read_to_string(env.data.join("update.json")).unwrap();
-    assert!(saved.contains("\"notified\": false"), "{saved}");
-    assert!(env.ok(&["hook"]).contains("agsync 99.0.0 disponivel"));
-
-    env.vars.retain(|(key, _)| key != "AGSYNC_TEST_NOTIFY_LOG");
-    env.ok(&["check"]);
-    assert_eq!(update_notices(&env).len(), 1);
-    env.ok(&["check"]);
-    assert_eq!(update_notices(&env).len(), 1, "notified twice");
 }
 
 #[test]
@@ -479,7 +366,6 @@ fn update_to_a_binary_that_does_not_run_restores_the_old_one() {
         b"x",
         &agsync_core::hash::hash_bytes(b"x"),
     );
-    env.ok(&["check"]);
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(!ok, "{out}");
@@ -488,11 +374,10 @@ fn update_to_a_binary_that_does_not_run_restores_the_old_one() {
     assert_eq!(std::fs::read(&exe).unwrap(), before);
     assert_eq!(names(exe.parent().unwrap()).len(), 1);
     assert!(run(&env, &exe, &["--version"]).0);
-    assert!(env.data.join("update.json").exists());
 }
 
 #[test]
-fn update_next_to_the_desktop_app_at_the_latest_version_says_so_and_clears_the_notice() {
+fn update_next_to_the_desktop_app_at_the_latest_version_says_so() {
     let mut env = setup();
     let exe = agsync_copy(&env);
     let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
@@ -520,8 +405,53 @@ fn update_with_a_folder_named_like_the_app_is_not_left_to_the_installer() {
         b"x",
         &agsync_core::hash::hash_bytes(b"x"),
     );
-    env.ok(&["check"]);
 
     let (_, out) = run_code(&env, &exe, &["update", "--yes"]);
     assert!(!out.contains("instalado com o app"), "{out}");
+}
+
+#[test]
+fn check_with_a_leftover_update_json_leaves_it_alone_and_stays_quiet() {
+    let mut env = setup();
+    let repo = releases(&env, "releases", &["v0.0.1", "v99.0.0"]);
+    use_releases(&mut env, &repo);
+    let leftover = env.data.join("update.json");
+    let text = "{\"version\": \"99.0.0\", \"notified\": false}";
+    std::fs::write(&leftover, text).unwrap();
+
+    env.ok(&["check"]);
+    assert!(update_notices(&env).is_empty(), "{:?}", env.notifications());
+    assert_eq!(std::fs::read_to_string(&leftover).unwrap(), text);
+}
+
+#[test]
+fn update_with_a_leftover_update_json_swaps_and_leaves_it_alone() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let new = std::fs::read(env!("CARGO_BIN_EXE_agsync")).unwrap();
+    let hash = agsync_core::hash::hash_bytes(&new);
+    publish(&mut env, "99.0.0", &new, &hash);
+    let leftover = env.data.join("update.json");
+    let text = "{not json";
+    std::fs::write(&leftover, text).unwrap();
+
+    let (ok, out) = run(&env, &exe, &["update", "--yes"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("agsync atualizado para 99.0.0"), "{out}");
+    assert_eq!(std::fs::read_to_string(&leftover).unwrap(), text);
+}
+
+#[test]
+fn update_at_the_latest_version_with_a_leftover_update_json_does_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let repo = releases(&env, "releases", &[&format!("v{CURRENT}")]);
+    use_releases(&mut env, &repo);
+    std::fs::write(env.data.join("update.json"), "").unwrap();
+    let before = std::fs::read(&exe).unwrap();
+
+    let (ok, out) = run(&env, &exe, &["update", "--yes"]);
+    assert!(ok, "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+    assert_eq!(names(exe.parent().unwrap()).len(), 1);
 }

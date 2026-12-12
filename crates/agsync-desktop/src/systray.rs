@@ -1,7 +1,8 @@
 //! The tray icon of the app, in the Windows notification area and the Linux tray. It shows
 //! [`crate::tray::TrayView`]: reads local files again every few seconds and redraws when they
-//! changed. It never notifies (the `agsync check` does), never uses the network and never
-//! applies: its items open a screen of the window, and only "Sair" closes the app.
+//! or the version found by the app's updater changed. It never notifies (the `agsync check`
+//! does), never uses the network itself and never applies: its items open a screen of the
+//! window, and only "Sair" closes the app.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -53,7 +54,7 @@ pub fn install(app: &AppHandle) -> anyhow::Result<()> {
 }
 
 /// Reads the files again and redraws the tray when what it shows changed. The background
-/// thread and `update_cli` both call it; the lock is held from the read to the redraw, so an
+/// thread, the updater's watch and `update_cli` call it; the lock is held from the read to the redraw, so an
 /// older read never draws over a newer one.
 pub fn refresh(app: &AppHandle) {
     let mut last = shown();
@@ -76,7 +77,11 @@ pub fn refresh(app: &AppHandle) {
 
 /// The view the tray draws, for the Bandeja screen.
 pub fn read() -> anyhow::Result<TrayView> {
-    Ok(tray::load(&Dirs::from_env()?, &crate::cli_info()))
+    Ok(tray::load(
+        &Dirs::from_env()?,
+        &crate::cli_info(),
+        crate::app_update::found(),
+    ))
 }
 
 fn shown() -> std::sync::MutexGuard<'static, Option<TrayView>> {

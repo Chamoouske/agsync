@@ -474,8 +474,8 @@ async fn rollback(
     Ok(done)
 }
 
-/// What the tray icon and its menu show now: `machine.toml`, `pending.json` and `update.json`
-/// only, no network. See `tray::load`.
+/// What the tray icon and its menu show now: `machine.toml`, `pending.json` and the version the
+/// app's updater found last, no network. See `tray::load`.
 #[tauri::command]
 async fn tray() -> Result<tray::TrayView, String> {
     tauri::async_runtime::spawn_blocking(systray::read)
@@ -486,7 +486,7 @@ async fn tray() -> Result<tray::TrayView, String> {
 
 /// "Atualizar agsync": `agsync update --yes` of the CLI next to the app, after the window asked
 /// the user. Installed by Scoop or shipped by the app's installer it runs nothing, as
-/// `agsync update` would only tell to run `scoop update agsync` or the new installer. Returns what the CLI printed; the tray reads `update.json` again.
+/// `agsync update` would only tell to run `scoop update agsync` or the new installer. Returns what the CLI printed; the tray asks the CLI's version again.
 #[tauri::command]
 async fn update_cli(app: AppHandle) -> Result<String, String> {
     if UPDATING.swap(true, Ordering::SeqCst) {
@@ -750,6 +750,10 @@ fn main() {
                 Err(_) => applog::error(
                     "bandeja indisponível (sem libayatana-appindicator3?), fechar a janela fecha o app",
                 ),
+            }
+            let in_tray = IN_TRAY.load(Ordering::SeqCst);
+            if in_tray && tray::updates_itself(tauri::utils::platform::bundle_type()) {
+                app_update::watch(handle.clone());
             }
             show_at_start(&handle);
             Ok(())

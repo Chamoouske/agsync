@@ -5,12 +5,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::paths::Dirs;
 use crate::plan::Action;
 use crate::report::Report;
 use crate::resolved::Watched;
 use crate::secret::stale::Stale;
-use crate::update::Version;
 
 /// Version of the `pending.json` format this binary writes and reads; a file without
 /// `format` is version 1. See `docs/src/referencia/pending-json.md`.
@@ -250,30 +248,6 @@ struct OnDisk<'a> {
     format: u32,
     #[serde(flatten)]
     pending: &'a Pending,
-}
-
-/// What the last `check` left for the user: its news and a newer agsync release. Read
-/// from `pending.json` and `update.json` only, never from the network.
-#[derive(Debug, Serialize)]
-pub struct Notices {
-    pub pending: Option<Pending>,
-    pub newer: Option<Version>,
-}
-
-impl Notices {
-    pub fn load(dirs: &Dirs) -> Notices {
-        Notices {
-            pending: Pending::load(&dirs.pending_file()),
-            newer: crate::update::recorded(dirs),
-        }
-    }
-
-    /// The lines `agsync hook` prints, pending first.
-    pub fn lines(&self) -> Vec<String> {
-        let pending = self.pending.as_ref().map(Pending::line);
-        let newer = self.newer.map(crate::update::line);
-        pending.into_iter().chain(newer).collect()
-    }
 }
 
 /// `secret A alterado (claude: mcp x)`, one part per secret, names only.

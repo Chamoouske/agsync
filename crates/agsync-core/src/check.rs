@@ -26,8 +26,8 @@ pub enum Outcome {
     Done(String),
 }
 
-/// Runs one check: first a new agsync release, then the config repo. A busy lock exits
-/// at once, in silence; an unreachable remote is logged and is not an error.
+/// Runs one check of the config repo. A busy lock exits at once, in silence; an
+/// unreachable remote is logged and is not an error.
 pub fn check() -> anyhow::Result<()> {
     check_outcome().map(|_| ())
 }
@@ -41,7 +41,6 @@ fn check_in(dirs: &Dirs) -> anyhow::Result<Outcome> {
     let Some(_lock) = Lock::try_take(dirs)? else {
         return Ok(Outcome::Busy);
     };
-    checklog::write(dirs, &crate::update::refresh(dirs));
     match run(dirs) {
         Ok(text) => {
             let text = crate::secret::redact(&text);
