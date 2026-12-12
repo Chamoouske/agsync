@@ -36,6 +36,7 @@ fn check_records_news_once_and_apply_clears_it() {
 
     env.ok(&["check"]);
     let pending = env.pending().expect("pending.json after a new commit");
+    assert_eq!(pending["format"], 1);
     assert_eq!(pending["commit"], head.as_str());
     assert_eq!(pending["kind"], "changes");
     assert_eq!(pending["agents"]["codex"]["added"][0], "mcp echo");
