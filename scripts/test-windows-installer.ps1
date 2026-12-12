@@ -22,7 +22,8 @@ With RunCli, the version agsync --version must print: the app version of Setup a
 .PARAMETER NewSetup
 A newer NSIS *-setup.exe: install Setup, then run NewSetup in update mode (/UPDATE, as the app
 updater does, but silent and without relaunching the app), which must replace the CLI and keep a
-single Path entry.
+single Path entry. Then the same with NewSetup run with only /S, as winget upgrade runs the
+nullsoft installer of packaging/winget.
 
 .PARAMETER NewMsi
 A newer MSI: install Msi, then upgrade to NewMsi with msiexec /i (the app updater's major
@@ -214,31 +215,31 @@ function Get-MsiEntries {
     @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'agsync' -and $_.WindowsInstaller -eq 1 })
 }
 
-function Test-NsisUpdate {
+function Test-NsisUpdate($updateArgs, $label) {
     $before = Get-UserPath
     $machineBefore = Get-MachinePath
     Write-Data
     Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
     $oldVersion = Get-NsisVersion
-    Set-OldCli $userDir 'nsis update'
-    Start-Process -FilePath $NewSetup -ArgumentList '/S', '/UPDATE' -Wait
+    Set-OldCli $userDir $label
+    Start-Process -FilePath $NewSetup -ArgumentList $updateArgs -Wait
     $newVersion = Get-NsisVersion
-    Check 'nsis update installs a different app version' ($newVersion -and ($newVersion -ne $oldVersion)) "[$oldVersion] -> [$newVersion]"
-    Check 'nsis update keeps the app' (Test-Path (Join-Path $userDir 'agsync-desktop.exe'))
-    Test-CliReplaced $userDir 'nsis update'
+    Check "$label installs a different app version" ($newVersion -and ($newVersion -ne $oldVersion)) "[$oldVersion] -> [$newVersion]"
+    Check "$label keeps the app" (Test-Path (Join-Path $userDir 'agsync-desktop.exe'))
+    Test-CliReplaced $userDir $label
     $after = Get-UserPath
-    Check 'nsis update keeps the install folder on the user Path once' ((Measure-Entry $after $userDir) -eq 1) "[$after]"
-    Check 'nsis update leaves the machine Path alone' ("$(Get-MachinePath)" -ceq "$machineBefore")
+    Check "$label keeps the install folder on the user Path once" ((Measure-Entry $after $userDir) -eq 1) "[$after]"
+    Check "$label leaves the machine Path alone" ("$(Get-MachinePath)" -ceq "$machineBefore")
     Test-AgsyncOnPath $userDir
-    Test-Data 'the nsis update'
+    Test-Data "the $label"
 
     Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
-    Check 'uninstall after the nsis update removes the CLI' (-not (Test-Path (Join-Path $userDir 'agsync.exe')))
-    Check 'uninstall after the nsis update removes the app' (-not (Test-Path (Join-Path $userDir 'agsync-desktop.exe')))
+    Check "uninstall after the $label removes the CLI" (-not (Test-Path (Join-Path $userDir 'agsync.exe')))
+    Check "uninstall after the $label removes the app" (-not (Test-Path (Join-Path $userDir 'agsync-desktop.exe')))
     $restored = Get-UserPath
-    Check 'uninstall after the nsis update restores the user Path' ("$restored" -ceq "$before") "[$before] -> [$restored]"
-    Check 'uninstall after the nsis update leaves the machine Path alone' ("$(Get-MachinePath)" -ceq "$machineBefore")
-    Test-Data 'the uninstall after the nsis update'
+    Check "uninstall after the $label restores the user Path" ("$restored" -ceq "$before") "[$before] -> [$restored]"
+    Check "uninstall after the $label leaves the machine Path alone" ("$(Get-MachinePath)" -ceq "$machineBefore")
+    Test-Data "the uninstall after the $label"
     Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
 }
 
@@ -309,7 +310,10 @@ if ($RunCli) {
     Test-InstalledCli
     Test-InstalledCli -OtherOwner
 }
-if ($NewSetup) { Test-NsisUpdate }
+if ($NewSetup) {
+    Test-NsisUpdate @('/S', '/UPDATE') 'nsis update'
+    Test-NsisUpdate @('/S') 'nsis upgrade as winget'
+}
 if ($NewMsi) { Test-MsiUpgrade }
 
 if ($script:failures -gt 0) {
