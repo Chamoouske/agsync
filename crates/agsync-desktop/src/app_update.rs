@@ -1,8 +1,57 @@
 //! "Atualizar" for the app itself: the new app from the release's `latest.json`, signed with the
-//! key whose public half is in `tauri.conf.json`, with the CLI inside it.
+//! key whose public half is in `tauri.conf.json`, with the CLI inside it. The same `latest.json`
+//! tells the tray of a newer version, asked at start and every [`LOOK_EVERY`].
 
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use agsync_core::update::Version;
 use serde::Serialize;
-use tauri_plugin_updater::{Error, Update, Updater};
+use tauri::AppHandle;
+use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
+
+use crate::applog;
+
+/// How often the app asks `latest.json` for a newer version.
+pub const LOOK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// The newer version the updater found last; `None` before the first answer or with none.
+static FOUND: Mutex<Option<Version>> = Mutex::new(None);
+
+/// The newer version the updater found last, for the tray.
+pub fn found() -> Option<Version> {
+    *FOUND.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Asks `latest.json` for a newer app now and every [`LOOK_EVERY`], in the background, and
+/// redraws the tray with the answer. A failed ask is logged and keeps the last answer.
+pub fn watch(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            look(&app);
+            std::thread::sleep(LOOK_EVERY);
+        }
+    });
+}
+
+fn look(app: &AppHandle) {
+    match ask(app) {
+        Ok(version) => {
+            if let Some(v) = version {
+                applog::info(&format!("versão nova do app: {v} no latest.json"));
+            }
+            *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = version;
+        }
+        Err(e) => applog::error(&format!("versão nova do app: consulta falhou: {e:#}")),
+    }
+    crate::systray::refresh(app);
+}
+
+fn ask(app: &AppHandle) -> anyhow::Result<Option<Version>> {
+    let updater = app.updater()?;
+    let checked = tauri::async_runtime::block_on(updater.check())?;
+    Ok(checked.and_then(|update| Version::parse(&update.version)))
+}
 
 /// A step of the app's update, sent to the window as it happens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

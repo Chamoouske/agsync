@@ -1,11 +1,11 @@
-//! What the tray icon shows, read from local files only: `machine.toml` for the header,
-//! `pending.json` and `update.json` for the state. No network and nothing applied: the
-//! periodic `agsync check` finds the news and notifies; the tray only changes its icon.
+//! What the tray icon shows: `machine.toml` for the header, `pending.json` for the state and
+//! the newer release the app's updater found, if any. No network and nothing applied here:
+//! the periodic `agsync check` finds the news and notifies; the tray only changes its icon.
 
 use agsync_core::machine::Machine;
 use agsync_core::paths::Dirs;
 use agsync_core::pending::{Found, Pending};
-use agsync_core::update::{self, Version};
+use agsync_core::update::Version;
 use serde::Serialize;
 use tauri::utils::config::BundleType;
 
@@ -48,7 +48,7 @@ pub struct TrayView {
     pub items: Vec<Item>,
     /// Version of agsync now.
     pub current: String,
-    /// Newer release recorded by `check`.
+    /// Newer release found by the app's updater.
     pub newer: Option<String>,
     /// Scoop installed the CLI: the update is `scoop update agsync`, run by the user.
     pub scoop: bool,
@@ -121,9 +121,10 @@ pub fn updates_itself(bundle: Option<BundleType>) -> bool {
     )
 }
 
-/// The state of this machine for the tray.
-pub fn load(dirs: &Dirs, cli: &Cli) -> TrayView {
-    let newer = update::recorded_over(dirs, cli.version);
+/// The state of this machine for the tray. `found` is the release the app's updater last
+/// found; it is news only while newer than the CLI next to the app.
+pub fn load(dirs: &Dirs, cli: &Cli, found: Option<Version>) -> TrayView {
+    let newer = found.filter(|v| *v > cli.version);
     let (icon, title, first, repo, configured) = situation(dirs);
     let shown_icon = match (icon, newer) {
         (Icon::UpToDate, Some(_)) => Icon::Update,
