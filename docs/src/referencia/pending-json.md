@@ -1,6 +1,6 @@
 # pending.json
 
-O que o último `agsync check` achou que o `agsync apply` mudaria. Fica na pasta de dados (veja [Arquivos e pastas](arquivos.md)). A CLI escreve; o `agsync hook`, os outros comandos e o app desktop leem. Não edite à mão.
+O que o último `agsync check` achou que o `agsync apply` mudaria. Fica na pasta de dados (veja [Arquivos e pastas](arquivos.md)). A CLI escreve (o `check` e o `agsync secret set`, que anota os segredos alterados); o `agsync hook`, os outros comandos e o app desktop leem. Não edite à mão.
 
 Sem novidade, o arquivo não existe. O `apply` o apaga.
 
@@ -75,4 +75,5 @@ Com `kind` = `invalid`:
 
 - A CLI grava num arquivo temporário na mesma pasta e o renomeia por cima do `pending.json`: quem lê vê o arquivo antigo ou o novo inteiro, nunca pela metade. O `agsync.lock` deixa um só `check` ou `apply` escrever por vez.
 - Quem lê trata arquivo ausente, ilegível, corrompido ou com `format` diferente de `1` como "sem novidade": a bandeja fica em dia e o hook não imprime nada. O próximo `check` regrava o arquivo no formato que conhece.
-- Campos desconhecidos são ignorados. Acrescentar campo opcional não muda `format`; mudar ou tirar campo, ou mudar o sentido de um, sobe `format`.
+- Campos desconhecidos são ignorados na leitura e não sobrevivem a uma regravação: quem regrava o arquivo escreve só os campos que conhece. Acrescentar campo opcional não muda `format`; mudar ou tirar campo, ou mudar o sentido de um, sobe `format`.
+- Um `agsync` mais antigo que encontra `format` maior regrava o arquivo no formato dele (no próximo `check` ou num `secret set`); o que só o formato novo dizia se perde até o próximo `check` do `agsync` novo com o remoto em outro commit.
