@@ -396,3 +396,22 @@ fn check_replaces_a_future_or_corrupt_pending_file_with_a_format_1_file() {
         assert_eq!(env.notifications().len(), 1, "{text}");
     }
 }
+
+#[test]
+fn a_check_at_the_same_commit_rewrites_an_unreadable_pending_file() {
+    let env = setup();
+    let head = git(&env.remote, &["rev-parse", "HEAD"]);
+    env.ok(&["check"]);
+    for text in [
+        r#"{"format":2,"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#,
+        "{ corrupt",
+    ] {
+        std::fs::write(env.data.join("pending.json"), text).unwrap();
+        env.ok(&["check"]);
+        let raw = std::fs::read_to_string(env.data.join("pending.json")).unwrap();
+        let pending: serde_json::Value = serde_json::from_str(&raw).expect(&raw);
+        assert_eq!(pending["format"], 1, "{text}");
+        assert_eq!(pending["commit"], head.as_str());
+        assert_eq!(pending["kind"], "changes");
+    }
+}
