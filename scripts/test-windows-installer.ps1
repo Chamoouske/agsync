@@ -19,7 +19,8 @@ must remove them. Needs the real CLI as the sidecar.
 param(
     [Parameter(Mandatory = $true)][string]$Setup,
     [Parameter(Mandatory = $true)][string]$Msi,
-    [switch]$RunCli
+    [switch]$RunCli,
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -82,6 +83,9 @@ function Test-AgsyncOnPath($dir) {
         $out = powershell.exe -NoProfile -NonInteractive -Command '(Get-Command agsync).Source; agsync --version; exit $LASTEXITCODE'
         $exit = $LASTEXITCODE
         Check "a new shell runs agsync --version from $dir by name" (($exit -eq 0) -and ("$($out[0])" -like "$dir\*") -and ("$($out[1])" -like 'agsync *')) "exit $exit [$($out -join ' | ')]"
+        if ($Version) {
+            Check "agsync --version from $dir shows the app version $Version" ("$($out[1])" -ceq "agsync $Version") "[$($out[1])]"
+        }
     }
 }
 
