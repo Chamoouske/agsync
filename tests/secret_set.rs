@@ -144,3 +144,34 @@ fn a_user_edited_by_hand_is_left_for_apply() {
     assert!(!out.contains("atualizado"), "{out}");
     assert_eq!(codex_config(&env), edited);
 }
+
+const FUTURE: &str =
+    r#"{"format":2,"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#;
+
+#[test]
+fn an_unreadable_pending_file_is_replaced_by_a_format_1_file_without_a_tty() {
+    for text in [FUTURE, "{ corrupt"] {
+        let env = setup();
+        std::fs::write(env.data.join("pending.json"), text).unwrap();
+        let out = set(&env, &["AGSYNC_SET_DB"], NEW);
+        assert!(
+            out.contains("nao reaplicado; agsync: secret AGSYNC_SET_DB alterado"),
+            "{out}"
+        );
+        let pending = env.pending().expect("a format 1 file was written");
+        assert_eq!(pending["format"], 1, "{pending}");
+        assert_eq!(pending["secrets"][0]["name"], "AGSYNC_SET_DB");
+    }
+}
+
+#[test]
+fn yes_with_an_unreadable_pending_file_still_reapplies_the_secret() {
+    for text in [FUTURE, "{ corrupt"] {
+        let env = setup();
+        std::fs::write(env.data.join("pending.json"), text).unwrap();
+        let out = set(&env, &["AGSYNC_SET_DB", "--yes"], NEW);
+        assert!(out.contains("atualizado: codex: mcp echo\n"), "{out}");
+        let config = codex_config(&env);
+        assert!(config.contains(NEW) && !config.contains(OLD), "{config}");
+    }
+}

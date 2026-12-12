@@ -377,3 +377,22 @@ fn a_changed_secret_on_an_entry_edited_by_hand_stays_manual_drift() {
     assert!(out.contains("mcp echo: desvio manual"), "{out}");
     assert!(!out.contains("secret alterado, reaplicar"), "{out}");
 }
+
+#[test]
+fn check_replaces_a_future_or_corrupt_pending_file_with_a_format_1_file() {
+    for text in [
+        r#"{"format":2,"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#,
+        "{ corrupt",
+        "",
+    ] {
+        let env = setup();
+        let head = git(&env.remote, &["rev-parse", "HEAD"]);
+        std::fs::write(env.data.join("pending.json"), text).unwrap();
+        env.ok(&["check"]);
+        let pending = env.pending().expect("check rewrote pending.json");
+        assert_eq!(pending["format"], 1, "{text}");
+        assert_eq!(pending["commit"], head.as_str());
+        assert_eq!(pending["kind"], "changes");
+        assert_eq!(env.notifications().len(), 1, "{text}");
+    }
+}
