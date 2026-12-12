@@ -15,7 +15,8 @@ O passo do updater precisa de duas releases publicadas: a VM instala a **anterio
 
 - Releases: <https://github.com/Chamoouske/agsync/releases>.
 - Anterior: a página `https://github.com/Chamoouske/agsync/releases/tag/v<N-1>`.
-- A última precisa ter o `latest.json` e os `.sig` dos instaladores. Sem eles o app não acha a versão nova (veja [Releases](releases.md)).
+- A última precisa ter o `latest.json` e os `.sig` dos instaladores. Abra `https://github.com/Chamoouske/agsync/releases/latest/download/latest.json` e confira que o `version` é `N` e que há as entradas `windows-x86_64-nsis`, `windows-x86_64-msi` e `linux-x86_64-appimage`. Se a assinatura falhou, a release leva o `latest.json` da anterior, e o app não acha a versão nova (veja [Releases](releases.md)).
+- `vN` precisa ser a maior tag `vX.Y.Z` do repo: a bandeja e a notificação leem a versão nova das tags (`git ls-remote`), não da release. Uma tag mais nova sem release faz a bandeja oferecer uma versão que o updater não instala.
 
 Anote as versões:
 
@@ -68,7 +69,7 @@ No commit A, só a linha `smoke-a`. Cada skill é uma pasta com um `SKILL.md`. F
 ### VM Linux
 
 1. Ubuntu 22.04 ou 24.04 desktop x64 (GNOME do Ubuntu, que mostra o ícone da bandeja), recém-instalado, com rede.
-2. `sudo apt update && sudo apt install -y git`, e um agente (por exemplo o Claude Code).
+2. `sudo apt update && sudo apt install -y git curl`, e um agente (por exemplo o Claude Code). Para o AppImage, instale também o FUSE 2: `libfuse2` no 22.04, `libfuse2t64` no 24.04. Sem ele o AppImage não abre ("AppImages require FUSE to run").
 3. Num terminal novo, confira `git --version` e o executável do agente.
 4. Confira que não há agsync: `command -v agsync` não acha nada, e `~/.config/agsync` e `~/.local/share/agsync` não existem.
 5. Tire um snapshot **limpa**.
@@ -113,7 +114,7 @@ No commit A, só a linha `smoke-a`. Cada skill é uma pasta com um `SKILL.md`. F
 ### W6. Primeiro uso: agendamento e hook
 
 - **Ação:** no passo **Agendamento**, use **Agendar check**. No passo **Hook de shell**, marque o PowerShell e use **Instalar hook**.
-- **Esperado:** os dois passos dizem que deu certo. `schtasks /query /tn agsync-check /v /fo list` mostra a tarefa com a ação `conhost.exe --headless "<pasta do app>\agsync.exe" check`. O perfil do PowerShell (`$PROFILE`) tem o bloco `# >>> agsync hook >>>`, e o backup do perfil fica em `%LOCALAPPDATA%\agsync\backups`. Num terminal novo, `agsync doctor` não acusa problema no agendamento.
+- **Esperado:** os dois passos dizem que deu certo. `schtasks /query /tn agsync-check /v /fo list` mostra a tarefa com a ação `C:\Windows\System32\conhost.exe --headless "<pasta do app>\agsync.exe" check`. O perfil do PowerShell (`$PROFILE`) tem o bloco `# >>> agsync hook >>>`, e o backup do perfil fica em `%LOCALAPPDATA%\agsync\backups`. Num terminal novo, `agsync doctor` não acusa problema no agendamento.
 - **Print:**
 - **Resultado:** [ ] passou [ ] falhou
 
@@ -140,15 +141,16 @@ No commit A, só a linha `smoke-a`. Cada skill é uma pasta com um `SKILL.md`. F
 
 ### W10. Voltar ao commit B
 
-- **Ação:** pelo **Painel**, revise e aplique de novo o commit B.
-- **Esperado:** a skill `smoke-b` volta, e o painel diz "Em dia. Nada a revisar.".
+- **Ação:** no **Painel**, use **Verificar agora**; depois **Revisar 1 mudança**, **Aplicar 1 mudança** e confirme.
+- **Esperado:** logo depois do rollback o painel ainda diz "Em dia. Nada a revisar." (o `pending.json` só volta no próximo check). Depois do **Verificar agora**, o painel e a bandeja mostram 1 mudança pendente com o commit B. Depois do apply, a skill `smoke-b` volta e o painel diz "Em dia. Nada a revisar.".
 - **Print:**
 - **Resultado:** [ ] passou [ ] falhou
 
 ### W11. Ver a versão nova
 
 - **Ação:** no **Painel**, use **Verificar agora** (ou rode `agsync check` num terminal) e espere até 15 s.
-- **Esperado:** o sistema mostra uma notificação da versão `N`. O ícone da bandeja passa para o de versão nova, com o título "agsync `N` disponível (atual `N-1`)", e o menu ganha **Atualizar agsync para `N`…**.
+- **Esperado:** o ícone da bandeja passa para o de versão nova, com o título "agsync `N` disponível (atual `N-1`)", e o menu ganha **Atualizar agsync para `N`…**.
+- **Nota:** a notificação da versão `N` sai uma vez por versão, no primeiro check que a viu (o **Verificar agora** do W8 ou o agendado), não aqui. Ela manda rodar `agsync update`; com a CLI do app, o `agsync update` recusa e manda atualizar pelo app. Isso é esperado.
 - **Print:**
 - **Resultado:** [ ] passou [ ] falhou
 
@@ -229,8 +231,8 @@ Os passos usam o AppImage. Na rodada do deb, os passos que mudam dizem o que faz
 
 ### L6. Agendamento e hook
 
-- **Ação:** AppImage: no passo **Agendamento** o app avisa que não tem a CLI ao lado; use **Pular**, também no **Hook de shell**, e rode num terminal `agsync schedule install` e `agsync hook install`. deb: use **Agendar check** e, com o bash marcado, **Instalar hook**.
-- **Esperado:** `agsync schedule status` mostra o agendamento com o `agsync` do PATH (`systemctl --user list-timers` lista o `agsync-check.timer`, ou `crontab -l` tem a linha do agsync). O `~/.bashrc` tem o bloco `# >>> agsync hook >>>`, com backup em `~/.local/share/agsync/backups`. `agsync doctor` não acusa problema no agendamento.
+- **Ação:** AppImage: no passo **Agendamento**, use **Agendar check** e depois **Continuar**; no **Hook de shell**, use **Pular**. Num terminal, rode `agsync schedule install` e `agsync hook install`. deb: use **Agendar check** e, com o bash marcado, **Instalar hook**.
+- **Esperado:** AppImage: o **Agendar check** falha com "o AppImage leva a CLI agsync só para dentro dele; instale o deb ou o binário avulso e rode agsync init no terminal", e o assistente segue. Nos dois: `agsync schedule status` mostra o agendamento com o `agsync` do PATH (`systemctl --user list-timers` lista o `agsync-check.timer`, ou `crontab -l` tem a linha do agsync). O `~/.bashrc` tem o bloco `# >>> agsync hook >>>`, com backup em `~/.local/share/agsync/backups`. `agsync doctor` não acusa problema no agendamento.
 - **Print:**
 - **Resultado:** [ ] passou [ ] falhou
 
