@@ -28,6 +28,7 @@
   - [Ajuda da CLI (gerada)](referencia/cli-help.md)
 - [agsync.yaml](referencia/agsync-yaml.md)
 - [machine.toml](referencia/machine-toml.md)
+- [pending.json](referencia/pending-json.md)
 - [Variáveis de ambiente](referencia/variaveis-de-ambiente.md)
 - [Códigos de saída](referencia/codigos-de-saida.md)
 - [Arquivos e pastas](referencia/arquivos.md)
