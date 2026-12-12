@@ -15,6 +15,12 @@ use crate::applog;
 /// How often the app asks `latest.json` for a newer version.
 pub const LOOK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// How soon the app asks again after a failed ask, as when it opens before the network is up.
+const RETRY_AFTER: Duration = Duration::from_secs(15 * 60);
+
+/// How long one ask may take before it counts as failed.
+const ASK_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// The newer version the updater found last; `None` before the first answer or with none.
 static FOUND: Mutex<Option<Version>> = Mutex::new(None);
 
@@ -23,19 +29,32 @@ pub fn found() -> Option<Version> {
     *FOUND.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Asks `latest.json` for a newer app now and every [`LOOK_EVERY`], in the background, and
-/// redraws the tray with the answer. A failed ask is logged and keeps the last answer.
+/// Asks `latest.json` for a newer app now and again every [`LOOK_EVERY`], in the background,
+/// and redraws the tray with the answer. A failed ask is logged, keeps the last answer and is
+/// asked again after [`RETRY_AFTER`].
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
-            look(&app);
-            std::thread::sleep(LOOK_EVERY);
+            let answered = look(&app);
+            std::thread::sleep(next_look(answered));
         }
     });
 }
 
-fn look(app: &AppHandle) {
-    match ask(app) {
+/// The wait before the next ask, after one that `answered` or failed.
+fn next_look(answered: bool) -> Duration {
+    if answered { LOOK_EVERY } else { RETRY_AFTER }
+}
+
+fn look(app: &AppHandle) -> bool {
+    let asked = app
+        .updater_builder()
+        .timeout(ASK_TIMEOUT)
+        .build()
+        .map_err(anyhow::Error::from)
+        .and_then(|updater| tauri::async_runtime::block_on(newer(&updater)));
+    let answered = asked.is_ok();
+    match asked {
         Ok(version) => {
             if let Some(v) = version {
                 applog::info(&format!("versão nova do app: {v} no latest.json"));
@@ -45,12 +64,25 @@ fn look(app: &AppHandle) {
         Err(e) => applog::error(&format!("versão nova do app: consulta falhou: {e:#}")),
     }
     crate::systray::refresh(app);
+    answered
 }
 
-fn ask(app: &AppHandle) -> anyhow::Result<Option<Version>> {
-    let updater = app.updater()?;
-    let checked = tauri::async_runtime::block_on(updater.check())?;
-    Ok(checked.and_then(|update| Version::parse(&update.version)))
+/// The version `latest.json` announces when it is newer than this app.
+pub async fn newer(updater: &Updater) -> anyhow::Result<Option<Version>> {
+    let checked = updater
+        .check()
+        .await
+        .map_err(|e| anyhow::anyhow!("não deu para ler o latest.json da release ({e})"))?;
+    let Some(update) = checked else {
+        return Ok(None);
+    };
+    match Version::parse(&update.version) {
+        Some(version) => Ok(Some(version)),
+        None => anyhow::bail!(
+            "o latest.json anuncia a versão {}, que não é X.Y.Z",
+            update.version
+        ),
+    }
 }
 
 /// A step of the app's update, sent to the window as it happens.

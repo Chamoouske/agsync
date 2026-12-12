@@ -751,7 +751,8 @@ fn main() {
                     "bandeja indisponível (sem libayatana-appindicator3?), fechar a janela fecha o app",
                 ),
             }
-            if tray::updates_itself(tauri::utils::platform::bundle_type()) {
+            let in_tray = IN_TRAY.load(Ordering::SeqCst);
+            if in_tray && tray::updates_itself(tauri::utils::platform::bundle_type()) {
                 app_update::watch(handle.clone());
             }
             show_at_start(&handle);
