@@ -4,6 +4,31 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.22.0] - 2026-12-12
+
+### Adicionado
+
+- Instância única e início com o login (PER-75) (#200)
+- Retenção de backups/ e logs/build-*.log (PER-103) (#203)
+
+### Alterado
+
+- Zerar println/eprintln no core e travar no CI (PER-67) (#206)
+
+### Corrigido
+
+- Painel mostra a última tentativa de check mesmo quando falhou (PER-88) (#199)
+- Write_atomic não deixa .tmp órfão quando falha (PER-104) (#201)
+- Textos da recusa do apply e ajustes visuais da revisão (PER-85) (#202)
+- Rótulo "aplicado em" na hora do último apply no Painel (PER-89) (#204)
+- Textos do Painel sem repetição e nota do check até a próxima recarga (PER-90) (#205)
+- Barra de título e repo do Painel com title mascarado e "dados ocultos" no leitor de tela (PER-91) (#207)
+- Borda dos campos com contraste 3:1 no token --field-line (PER-116) (#208)
+- Acessibilidade do Primeiro uso e da Saúde e um nome para seguir com erro (PER-92) (#209)
+- Saúde traduz a falha do Reinstalar, lista agendamento não verificado e diz Rodado agora (PER-93) (#210)
+
+[0.22.0]: https://github.com/Chamoouske/agsync/compare/v0.21.1...v0.22.0
+
 ## [0.21.1] - 2026-12-10
 
 ### Corrigido
