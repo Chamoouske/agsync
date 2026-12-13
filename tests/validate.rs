@@ -39,7 +39,7 @@ fn a_valid_agsync_yaml_in_the_current_dir_exits_zero_without_machine_or_agents()
     let (ok, out) = validate_in(&env, &repo, &[]);
 
     assert!(ok, "{out}");
-    assert_eq!(out, "agsync.yaml valido\n");
+    assert_eq!(out, "agsync.yaml válido\n");
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn the_pending_line_is_not_printed() {
     .unwrap();
     let (_, status) = env.agsync(&["status"]);
     assert!(
-        status.contains("agsync.yaml invalido no commit"),
+        status.contains("agsync.yaml inválido no commit"),
         "fixture must yield a pending line: {status}"
     );
     std::fs::write(env.tmp.join("agsync.yaml"), "version: 1\n").unwrap();
@@ -159,7 +159,7 @@ fn the_pending_line_is_not_printed() {
     let (ok, out) = validate_in(&env, &env.tmp, &[]);
 
     assert!(ok, "{out}");
-    assert_eq!(out, "agsync.yaml valido\n");
+    assert_eq!(out, "agsync.yaml válido\n");
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn a_relative_path_in_a_subdir_looks_for_skills_next_to_the_file() {
     let (ok, out) = validate_in(&env, &env.tmp, &["cfg/agsync.yaml"]);
 
     assert!(ok, "{out}");
-    assert_eq!(out, "cfg/agsync.yaml valido\n");
+    assert_eq!(out, "cfg/agsync.yaml válido\n");
 }
 
 #[test]
@@ -284,7 +284,7 @@ fn an_unsupported_version_is_refused() {
     let (ok, out) = validate_in(&env, &env.tmp, &[]);
 
     assert!(!ok, "{out}");
-    assert!(out.contains("version 2 nao suportada"), "{out}");
+    assert!(out.contains("version 2 não suportada"), "{out}");
 }
 
 #[test]
@@ -338,7 +338,7 @@ fn a_folder_given_as_path_checks_its_agsync_yaml() {
     let (ok, out) = validate_in(&env, &env.tmp, &["repo"]);
 
     assert!(ok, "{out}");
-    assert!(out.contains("valido"), "{out}");
+    assert!(out.contains("válido"), "{out}");
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn an_error_in_a_file_with_another_name_starts_with_its_path() {
 
     assert!(!ok, "{out}");
     assert!(
-        out.contains("erro: prod.yaml: agsync.yaml: version 2 nao suportada"),
+        out.contains("erro: prod.yaml: agsync.yaml: version 2 não suportada"),
         "{out}"
     );
 }

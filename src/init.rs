@@ -20,7 +20,7 @@ pub fn init(
     };
     let profiles = if profiles.is_empty() {
         split_profiles(&crate::prompt::ask(
-            "Perfis desta maquina (separados por virgula)",
+            "Perfis desta máquina (separados por vírgula)",
         )?)
     } else {
         profiles
@@ -85,7 +85,7 @@ fn print_access(machine: &Machine, access: &Access) {
         Access::Unreachable { reason, hint } => {
             let hint = hint.map(|h| format!("; {h}")).unwrap_or_default();
             eprintln!(
-                "repo inacessivel: {}",
+                "repo inacessível: {}",
                 agsync_core::secret::redact(&format!("{reason}{hint}"))
             );
         }
@@ -97,7 +97,7 @@ fn print_schedule(schedule: &Scheduling) {
         Scheduling::Scheduled(scheduled) => scheduled.print(),
         Scheduling::Failed { reason } => {
             eprintln!(
-                "aviso: agendamento nao registrado: {}",
+                "aviso: agendamento não registrado: {}",
                 agsync_core::secret::redact(reason)
             );
             eprintln!("o `agsync hook` dispara o check quando o shell abre");
@@ -123,7 +123,7 @@ fn print_apply(apply: &FirstApply) {
     match apply {
         FirstApply::Applied => {}
         FirstApply::Unreachable => {
-            println!("pulado: repo inacessivel; corrija e rode `agsync apply`");
+            println!("pulado: repo inacessível; corrija e rode `agsync apply`");
         }
         FirstApply::NoTty => println!("pulado (sem TTY): rode `agsync apply --yes`"),
         FirstApply::Failed { reason } => eprintln!("apply falhou: {reason}"),

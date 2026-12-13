@@ -53,7 +53,7 @@ pub fn missing_requires(requires: &[String]) -> Vec<String> {
         .iter()
         .filter(|name| crate::which::find(name).is_none())
         .map(|name| match crate::which::foreign(name) {
-            Some(_) => format!("{name} (achado so no Windows, interop, ignorado)"),
+            Some(_) => format!("{name} (achado só no Windows, interop, ignorado)"),
             None => name.clone(),
         })
         .collect()

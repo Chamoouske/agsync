@@ -102,7 +102,7 @@ fn servers(env: &Env) -> serde_json::Map<String, Value> {
 #[test]
 fn opencode_end_to_end() {
     if agsync_core::which::find("opencode").is_none() {
-        eprintln!("SKIP opencode_end_to_end: `opencode` nao esta no PATH");
+        eprintln!("SKIP opencode_end_to_end: `opencode` não está no PATH");
         return;
     }
     let real = Untouched::snapshot(&real_files());
@@ -145,11 +145,11 @@ fn opencode_end_to_end() {
     assert!(status.contains("opencode:\n"), "{status}");
     assert!(status.contains("mcp plain: adicionar"), "{status}");
     assert!(status.contains("skill hello: adicionar"), "{status}");
-    let warning = "aviso: skill hello-codex fica visivel no opencode mesmo fora de agents: ele le as skills de codex";
+    let warning = "aviso: skill hello-codex fica visível no opencode mesmo fora de agents: ele lê as skills de codex";
     assert_eq!(status.matches(warning).count(), 1, "{status}");
     assert_eq!(env.ok(&["diff"]).matches(warning).count(), 1);
     assert!(
-        status.contains("claude: claude nao encontrado no PATH"),
+        status.contains("claude: claude não encontrado no PATH"),
         "{status}"
     );
 

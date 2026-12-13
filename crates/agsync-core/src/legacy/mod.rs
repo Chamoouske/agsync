@@ -141,7 +141,7 @@ fn print_commands(commands: &[String]) {
     if commands.is_empty() {
         return;
     }
-    crate::say::out!("o agsync nao desinstala programas; rode voce mesmo:");
+    crate::say::out!("o agsync não desinstala programas; rode você mesmo:");
     for command in commands {
         crate::say::out!("  {command}");
     }

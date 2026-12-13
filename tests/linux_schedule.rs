@@ -111,7 +111,7 @@ fn real_check_absent() {
 #[test]
 fn systemd_user_timer_is_installed_runs_and_is_removed() {
     if !systemctl(&["show-environment"]).0 {
-        eprintln!("SKIP systemd: `systemctl --user` nao responde");
+        eprintln!("SKIP systemd: `systemctl --user` não responde");
         return;
     }
     real_check_absent();
@@ -162,7 +162,7 @@ fn systemd_user_timer_is_installed_runs_and_is_removed() {
 #[test]
 fn cron_line_is_added_and_removed_next_to_other_lines() {
     if agsync_core::which::find("crontab").is_none() {
-        eprintln!("SKIP cron: `crontab` nao esta no PATH");
+        eprintln!("SKIP cron: `crontab` não está no PATH");
         return;
     }
     let env = Env::new();

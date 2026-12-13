@@ -259,7 +259,7 @@ fn an_item_of_an_agent_that_is_gone_is_skipped_with_the_reason() {
     );
     let agents = vec![
         agent("claude", None),
-        agent("codex", Some("codex nao encontrado no PATH")),
+        agent("codex", Some("codex não encontrado no PATH")),
     ];
     let view = load_with(&dirs, agents).unwrap();
     assert_eq!(view.items.len(), 2);
@@ -271,7 +271,7 @@ fn an_item_of_an_agent_that_is_gone_is_skipped_with_the_reason() {
     assert_eq!(skipped.agents, ["codex"]);
     assert_eq!(
         skipped.reason.as_deref(),
-        Some("codex nao encontrado no PATH")
+        Some("codex não encontrado no PATH")
     );
 }
 
@@ -307,7 +307,7 @@ fn an_invalid_agsync_yaml_is_pending_with_no_changes() {
 fn an_unreadable_machine_toml_is_an_error_naming_the_file() {
     let tmp = TempDir::new("agsync-panel").unwrap();
     let dirs = dirs(&tmp);
-    std::fs::write(dirs.machine_file(), "repo = [isto nao e toml").unwrap();
+    std::fs::write(dirs.machine_file(), "repo = [isto não é toml").unwrap();
     let err = format!("{:#}", load_with(&dirs, all_here()).unwrap_err());
     assert!(err.contains("machine.toml"), "{err}");
 }

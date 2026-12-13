@@ -8,15 +8,15 @@ use common::{Env, fake_bin, git, path_with};
 
 const DOCTOR: &str = "ok      git version <VERSION>
 info    agsync <VERSION>
-info    agente claude: claude nao encontrado no PATH
+info    agente claude: claude não encontrado no PATH
 ok      agente codex detectado
-info    agente opencode: opencode nao encontrado no PATH
-info    agente hermes: hermes nao encontrado no PATH
-info    agente antigravity: agy nao encontrado no PATH
-info    <ROOT>/config/secrets.env nao existe
+info    agente opencode: opencode não encontrado no PATH
+info    agente hermes: hermes não encontrado no PATH
+info    agente antigravity: agy não encontrado no PATH
+info    <ROOT>/config/secrets.env não existe
 AVISO   agendamento ausente; o `agsync hook` dispara o check quando o shell abre; rode `agsync schedule install`
 ok      repo de config: <REMOTE> (main = <HEAD>)
-ok      agsync.yaml valido
+ok      agsync.yaml válido
 ok      mcp found: segredo E2E_DOCTOR_FOUND (env)
 PROBLEMA mcp missing: segredo E2E_DOCTOR_MISSING ausente; defina com `agsync secret set E2E_DOCTOR_MISSING` ou exporte E2E_DOCTOR_MISSING
 1 problema(s)

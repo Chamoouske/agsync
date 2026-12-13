@@ -15,7 +15,7 @@ use crate::prompt::TerminalYesByDefault;
 /// then offers to reapply the MCPs that use it; `yes` reapplies without asking.
 pub fn secret_set(name: &str, yes: bool) -> anyhow::Result<()> {
     if !secret::valid_name(name) {
-        anyhow::bail!("nome '{name}' invalido (use letras, numeros e _)");
+        anyhow::bail!("nome '{name}' inválido (use letras, números e _)");
     }
     let dirs = Dirs::from_env()?;
     let value = if std::io::stdin().is_terminal() {
@@ -35,7 +35,7 @@ pub fn secret_set(name: &str, yes: bool) -> anyhow::Result<()> {
         Ok(planned) => reapply_users(name, planned, yes),
         Err(e) => {
             let e = secret::redact_with(&format!("{e:#}"), &[value]);
-            eprintln!("aviso: nao deu para ver quem usa {name}: {e}; rode `agsync apply`");
+            eprintln!("aviso: não deu para ver quem usa {name}: {e}; rode `agsync apply`");
             Ok(())
         }
     }
@@ -47,13 +47,13 @@ fn reapply_users(name: &str, planned: Option<reapply::Planned>, yes: bool) -> an
         println!("nenhum agente ou MCP aplicado usa {name}");
         return Ok(());
     };
-    println!("{name} e usado por:");
+    println!("{name} é usado por:");
     for item in &planned.users {
         println!("  {item}");
     }
     if !planned.left.is_empty() {
         let left = planned.left.join(", ");
-        println!("com outras mudancas, ficam para `agsync apply`: {left}");
+        println!("com outras mudanças, ficam para `agsync apply`: {left}");
     }
     if planned.outdated.is_empty() {
         println!("nada a reaplicar");
@@ -63,7 +63,7 @@ fn reapply_users(name: &str, planned: Option<reapply::Planned>, yes: bool) -> an
     let confirm = yes_or(yes, &TerminalYesByDefault);
     match planned.apply(confirm, &mut print_event)? {
         Outcome::Declined { line } => {
-            println!("nao reaplicado; {line}");
+            println!("não reaplicado; {line}");
             Ok(())
         }
         Outcome::Applied { applied, rewritten } => {
@@ -73,7 +73,7 @@ fn reapply_users(name: &str, planned: Option<reapply::Planned>, yes: bool) -> an
             if !rewritten.is_empty() {
                 println!("atualizado: {}", rewritten.join(", "));
                 println!(
-                    "Reinicie ou reconecte o MCP nos agentes ja abertos para usar o valor novo."
+                    "Reinicie ou reconecte o MCP nos agentes já abertos para usar o valor novo."
                 );
             }
             applied.check()
@@ -93,6 +93,6 @@ pub fn secret_list() -> anyhow::Result<()> {
 /// Checks the `agsync.yaml` at `path` and says it is valid; errors go back to `main`.
 pub fn validate(path: &Path) -> anyhow::Result<()> {
     agsync_core::validate::validate(path)?;
-    println!("{} valido", path.display());
+    println!("{} válido", path.display());
     Ok(())
 }

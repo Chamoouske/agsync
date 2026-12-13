@@ -41,7 +41,7 @@ fn check_records_news_once_and_apply_clears_it() {
     assert_eq!(pending["kind"], "changes");
     assert_eq!(pending["agents"]["codex"]["added"][0], "mcp echo");
     assert_eq!(env.notifications().len(), 1);
-    assert!(env.notifications()[0].contains("1 mudanca pendente; rode `agsync apply`"));
+    assert!(env.notifications()[0].contains("1 mudança pendente; rode `agsync apply`"));
 
     env.ok(&["check"]);
     assert_eq!(env.notifications().len(), 1, "same commit notified twice");
@@ -71,7 +71,7 @@ fn check_records_news_once_and_apply_clears_it() {
     assert!(bad["reason"].as_str().unwrap().contains("bogus"), "{bad}");
     assert!(bad.get("agents").is_none());
     assert_eq!(env.notifications().len(), 3);
-    assert!(env.notifications()[2].contains("agsync.yaml invalido no commit"));
+    assert!(env.notifications()[2].contains("agsync.yaml inválido no commit"));
     env.ok(&["check"]);
     assert_eq!(env.notifications().len(), 3);
 }
@@ -87,7 +87,7 @@ fn unreachable_remote_is_logged_and_exits_zero() {
     std::fs::write(env.config.join("machine.toml"), text).unwrap();
     env.ok(&["check"]);
     assert!(
-        env.check_log().contains("remoto inacessivel"),
+        env.check_log().contains("remoto inacessível"),
         "{}",
         env.check_log()
     );
@@ -177,7 +177,7 @@ fn manual_install_with_the_same_name_is_reported_then_replaced_with_adopt() {
 
     let diff = env.ok(&["diff"]);
     assert!(
-        diff.contains("mcp echo: conflito com instalacao manual"),
+        diff.contains("mcp echo: conflito com instalação manual"),
         "{diff}"
     );
     assert!(
@@ -188,7 +188,7 @@ fn manual_install_with_the_same_name_is_reported_then_replaced_with_adopt() {
 
     let kept = env.ok(&["apply", "--yes"]);
     assert!(
-        !kept.contains("INSTALACOES MANUAIS que serao substituidas"),
+        !kept.contains("INSTALAÇÕES MANUAIS que serão substituídas"),
         "{kept}"
     );
     assert!(
@@ -200,7 +200,7 @@ fn manual_install_with_the_same_name_is_reported_then_replaced_with_adopt() {
 
     let adopted = env.ok(&["apply", "--yes", "--adopt"]);
     assert!(
-        adopted.contains("INSTALACOES MANUAIS que serao substituidas pela definicao do agsync.yaml:\n  codex: mcp echo"),
+        adopted.contains("INSTALAÇÕES MANUAIS que serão substituídas pela definição do agsync.yaml:\n  codex: mcp echo"),
         "{adopted}"
     );
     let text = std::fs::read_to_string(&config).unwrap();

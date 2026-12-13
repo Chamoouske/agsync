@@ -16,7 +16,7 @@ pub fn uninstall(confirm: &dyn crate::prompt::Confirm, purge: bool) -> anyhow::R
     let dirs = Dirs::from_env()?;
     let exe = crate::paths::current_exe()?;
     print_plan(&dirs, purge);
-    let question = "Desinstalar o agsync desta maquina?";
+    let question = "Desinstalar o agsync desta máquina?";
     if !crate::prompt::confirm(confirm, question, "agsync uninstall")? {
         return Ok(true);
     }
@@ -51,7 +51,7 @@ pub fn uninstall(confirm: &dyn crate::prompt::Confirm, purge: bool) -> anyhow::R
         );
     }
     crate::say::out!(
-        "o binario continua em {}; apague-o a mao e tire a pasta dele do PATH",
+        "o binário continua em {}; apague-o a mão e tire a pasta dele do PATH",
         exe.display()
     );
     Ok(entries_ok && schedule_ok && hook_ok)
@@ -65,7 +65,7 @@ fn print_plan(dirs: &Dirs, purge: bool) {
     if purge {
         crate::say::out!("");
         crate::say::out!(
-            "!!! --purge: apaga tambem {} e {}, com secrets.env, cache e TODOS OS BACKUPS !!!",
+            "!!! --purge: apaga também {} e {}, com secrets.env, cache e TODOS OS BACKUPS !!!",
             dirs.config.display(),
             dirs.data.display()
         );

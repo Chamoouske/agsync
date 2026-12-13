@@ -45,7 +45,7 @@ pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
         }
         fallback.get_or_insert_with(|| sha.to_string());
     }
-    fallback.with_context(|| format!("ref '{git_ref}' nao encontrada em {url}"))
+    fallback.with_context(|| format!("ref '{git_ref}' não encontrada em {url}"))
 }
 
 /// Shallow checkout of exactly `sha` into `dest` (created; must not hold a repo yet).
@@ -119,10 +119,10 @@ fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result
 /// runs a command).
 fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
     if url.starts_with('-') {
-        anyhow::bail!("url git '{url}' comeca com -; recusada");
+        anyhow::bail!("url git '{url}' começa com -; recusada");
     }
     if git_ref.starts_with('-') {
-        anyhow::bail!("ref '{git_ref}' comeca com -; recusada");
+        anyhow::bail!("ref '{git_ref}' começa com -; recusada");
     }
     Ok(())
 }
@@ -244,7 +244,7 @@ pub fn ssh_hint(error: &str) -> Option<&'static str> {
     if text.contains("permission denied (publickey") {
         return Some(
             "o agsync roda o ssh sem prompt (BatchMode=yes): se a chave tem passphrase, carregue-a \
-             no ssh-agent (`ssh-add <chave>`); se nao, confira se a chave publica esta cadastrada \
+             no ssh-agent (`ssh-add <chave>`); se não, confira se a chave publica está cadastrada \
              no servidor; teste com `ssh -o BatchMode=yes -T <host>`",
         );
     }
@@ -343,7 +343,7 @@ fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<S
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let out = cmd.output().context("executar git (esta no PATH?)")?;
+    let out = cmd.output().context("executar git (está no PATH?)")?;
     if !out.status.success() {
         let command = args
             .iter()
@@ -566,7 +566,7 @@ profiles: []
             resolve("https://x/r.git", "--upload-pack=x").unwrap_err(),
         ];
         for e in errors {
-            assert!(e.to_string().contains("comeca com -"), "{e}");
+            assert!(e.to_string().contains("começa com -"), "{e}");
         }
         assert!(!mark.exists());
         assert!(!tmp.path().join("co").exists());

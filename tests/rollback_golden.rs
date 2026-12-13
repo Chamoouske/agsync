@@ -12,10 +12,10 @@ const NO_TTY: &str = "rollback: <SECOND> -> <FIRST>
 codex:
   mcp plain: atualizar [stdio: node v1.js]
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 erro: sem TTY: nada feito; rode `agsync rollback --yes`
 ";
 
@@ -23,14 +23,14 @@ const YES: &str = "rollback: <SECOND> -> <FIRST>
 codex:
   mcp plain: atualizar [stdio: node v1.js]
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 codex: mcp plain: ok (atualizar)
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 aplicado o commit anterior <FIRST>
-o `agsync check` volta a acusar o commit remoto como pendente; isso e esperado. Para voltar a ele: `agsync apply`
+o `agsync check` volta a acusar o commit remoto como pendente; isso é esperado. Para voltar a ele: `agsync apply`
 ";
 
 fn manifest(arg: &str) -> String {

@@ -446,7 +446,7 @@ mod tests {
             used.contains(&"valor-so-do-arquivo-91".to_string()),
             "{used:?}"
         );
-        assert!(!used.iter().any(String::is_empty), "valor vazio nao entra");
+        assert!(!used.iter().any(String::is_empty), "valor vazio não entra");
     }
 
     /// Makes `from_env` and `from_file` known to [`used_values`], the way a `substitute` does.
@@ -500,7 +500,7 @@ mod tests {
     #[test]
     fn redact_leaves_short_resolved_values_alone_but_masks_a_short_file_value() {
         resolve("12", "ab", "AGSYNC_TEST_REDACT_4");
-        assert_eq!(redact("nivel 12, flag ab"), "nivel 12, flag ab");
+        assert_eq!(redact("nível 12, flag ab"), "nível 12, flag ab");
         assert_eq!(
             redact_with("a xy b", &["xy".into(), String::new()]),
             "a *** b"
@@ -514,7 +514,7 @@ mod tests {
         let cut: String = redact(&line).chars().take(12).collect();
         assert_eq!(
             cut, "aaaaaaaaaa**",
-            "a mascara inteira entra no corte; o valor nao"
+            "a mascara inteira entra no corte; o valor não"
         );
         let unsafe_cut: String = line.chars().take(16).collect();
         assert_eq!(

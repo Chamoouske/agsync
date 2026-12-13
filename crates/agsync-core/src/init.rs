@@ -237,7 +237,7 @@ pub fn probe(dirs: &Dirs, machine: &Machine) -> Probe {
 pub fn save_new(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
     if dirs.machine_file().is_file() {
         anyhow::bail!(
-            "esta maquina ja tem machine.toml; para configurar de novo, rode `agsync init` no terminal"
+            "a máquina já tem machine.toml; para configurar de novo, rode `agsync init` no terminal"
         );
     }
     if options.url.trim().is_empty() {
@@ -251,7 +251,7 @@ pub fn save_new(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
         .iter()
         .find(|p| p.is_empty() || p.contains(|c: char| c.is_whitespace() || c == ','))
     {
-        anyhow::bail!("perfil '{bad}' invalido: sem espacos nem virgulas");
+        anyhow::bail!("perfil '{bad}' inválido: sem espaços nem vírgulas");
     }
     save(dirs, options)
 }

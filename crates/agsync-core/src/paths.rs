@@ -113,6 +113,6 @@ fn default_data() -> anyhow::Result<PathBuf> {
 }
 
 fn env_dir(var: &str) -> anyhow::Result<PathBuf> {
-    let value = std::env::var_os(var).with_context(|| format!("variavel {var} nao definida"))?;
+    let value = std::env::var_os(var).with_context(|| format!("variável {var} não definida"))?;
     Ok(PathBuf::from(value))
 }

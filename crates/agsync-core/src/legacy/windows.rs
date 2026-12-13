@@ -38,7 +38,7 @@ impl System for Windows {
         match user_var(&name) {
             Ok(Some(value)) => found.push(Box::new(UserVar { name, value })),
             Ok(None) => {}
-            Err(e) => crate::say::err!("aviso: ler a variavel de usuario {name} falhou: {e:#}"),
+            Err(e) => crate::say::err!("aviso: ler a variável de usuário {name} falhou: {e:#}"),
         }
         found
     }
@@ -49,7 +49,7 @@ impl System for Windows {
             .join("apm");
         dir.is_dir().then(|| {
             format!(
-                "Remove-Item -Recurse -Force '{}'  (e tire essa pasta do PATH do usuario)",
+                "Remove-Item -Recurse -Force '{}'  (e tire essa pasta do PATH do usuário)",
                 dir.display()
             )
         })
@@ -94,7 +94,7 @@ struct UserVar {
 
 impl Leftover for UserVar {
     fn category(&self) -> &'static str {
-        "variavel de ambiente de usuario"
+        "variável de ambiente de usuário"
     }
 
     fn describe(&self) -> String {

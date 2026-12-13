@@ -27,7 +27,7 @@ fn schedule_commands_use_the_test_scheduler() {
     let (ok, out) = env.agsync(&["schedule", "status"]);
     assert!(!ok);
     assert!(
-        out.contains("aponta para outro binario (C:/old/agsync.exe)"),
+        out.contains("aponta para outro binário (C:/old/agsync.exe)"),
         "{out}"
     );
     assert!(

@@ -71,7 +71,7 @@ fn status_and_diff_serialize_to_json() {
     assert_eq!(status["agents"], json!([codex]));
     assert_eq!(status["builds"], json!([]));
     let skipped = status["skipped"].as_array().unwrap();
-    assert!(skipped.contains(&json!("claude: claude nao encontrado no PATH")));
+    assert!(skipped.contains(&json!("claude: claude não encontrado no PATH")));
 
     let diff = serde_json::to_value(agsync_core::report::diff_view().unwrap()).unwrap();
     assert_eq!(diff["agents"], json!([codex]));

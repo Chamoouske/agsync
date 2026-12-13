@@ -138,7 +138,7 @@ impl Fake {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         if !fake.started {
-            eprintln!("SKIP processo do 1mcp serve: a tarefa nao iniciou nesta sessao");
+            eprintln!("SKIP processo do 1mcp serve: a tarefa não iniciou nesta sessão");
         }
         fake
     }

@@ -82,13 +82,13 @@ fn init_confirm(
         return (true, None);
     }
     if (silent || silent_update) && imported_build {
-        let note = "build de mcp importado: a atualizacao silenciosa nao vale, confirme o apply";
+        let note = "build de mcp importado: a atualização silenciosa não vale, confirme o apply";
         return (false, Some(note));
     }
     if silent {
         return (
             true,
-            Some("atualizacao silenciosa: aplicando sem perguntar"),
+            Some("atualização silenciosa: aplicando sem perguntar"),
         );
     }
     if silent_update {
@@ -124,7 +124,7 @@ pub fn run(
         mcp_written: false,
         hints: Vec::new(),
     };
-    let question = "Aplicar estas mudancas?";
+    let question = "Aplicar estas mudanças?";
     if pending && !crate::prompt::answer(confirm, question, command)? {
         report.snapshot.close()?;
         applied.confirmed = false;
@@ -142,7 +142,7 @@ pub fn run(
     };
     let mut state = report.state.clone();
     let key = secret_key(&report).unwrap_or_else(|e| {
-        let line = format!("{e:#}; impressoes de segredo nao gravadas neste apply");
+        let line = format!("{e:#}; impressões de segredo não gravadas neste apply");
         applied.skipped.push(line);
         None
     });
@@ -215,7 +215,7 @@ pub fn ensure_reviewed(
 ) -> anyhow::Result<()> {
     if remote != reviewed {
         anyhow::bail!(
-            "o repo mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+            "o repo mudou desde a revisão ({} -> {}): nada foi aplicado; revise de novo",
             short(reviewed),
             short(remote)
         );
@@ -223,17 +223,17 @@ pub fn ensure_reviewed(
     for build in builds {
         match reviewed_builds.iter().find(|r| r.name == build.name) {
             None => anyhow::bail!(
-                "o build {} nao estava na revisao: nada foi aplicado; revise de novo",
+                "o build {} não estava na revisão: nada foi aplicado; revise de novo",
                 build.name
             ),
             Some(seen) if seen.sha != build.sha => anyhow::bail!(
-                "o build {} mudou desde a revisao ({} -> {}): nada foi aplicado; revise de novo",
+                "o build {} mudou desde a revisão ({} -> {}): nada foi aplicado; revise de novo",
                 build.name,
                 short(&seen.sha),
                 short(&build.sha)
             ),
             Some(seen) if seen.commands_digest != build.commands_digest => anyhow::bail!(
-                "os comandos do build {} mudaram desde a revisao: nada foi aplicado; revise de novo",
+                "os comandos do build {} mudaram desde a revisão: nada foi aplicado; revise de novo",
                 build.name
             ),
             Some(_) => {}
@@ -241,10 +241,10 @@ pub fn ensure_reviewed(
     }
     if !builds.is_empty() && !third_party_ok {
         let what = match builds.len() {
-            1 => "1 build executa codigo".to_string(),
-            n => format!("{n} builds executam codigo"),
+            1 => "1 build executa código".to_string(),
+            n => format!("{n} builds executam código"),
         };
-        anyhow::bail!("{what} de terceiros e nao foi confirmado: nada foi aplicado");
+        anyhow::bail!("{what} de terceiros e não foi confirmado: nada foi aplicado");
     }
     Ok(())
 }

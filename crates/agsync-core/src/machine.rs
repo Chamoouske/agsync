@@ -35,7 +35,7 @@ impl Machine {
                 path.display()
             )
         })?;
-        toml::from_str(&text).with_context(|| format!("{} invalido", path.display()))
+        toml::from_str(&text).with_context(|| format!("{} inválido", path.display()))
     }
 
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {

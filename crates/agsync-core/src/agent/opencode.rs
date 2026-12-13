@@ -95,7 +95,7 @@ impl OpenCode {
             };
             let cut_v2 = keep_v2 != Some(file.as_path());
             if let Some(edited) = without_entry(&text, name, cut_v2)
-                .with_context(|| format!("{} invalido", file.display()))?
+                .with_context(|| format!("{} inválido", file.display()))?
             {
                 crate::atomic::write_atomic(&file, edited.as_bytes())?;
             }
@@ -173,7 +173,7 @@ impl Adapter for OpenCode {
         cli::run(cmd, "opencode mcp add", false)?;
         self.cut(name, Some(&target))?;
         if self.written_hash(name)?.as_deref() != Some(spec.hash().as_str()) {
-            anyhow::bail!("opencode nao gravou o mcp '{name}' como esperado");
+            anyhow::bail!("opencode não gravou o mcp '{name}' como esperado");
         }
         Ok(())
     }
@@ -204,7 +204,7 @@ impl Adapter for OpenCode {
             "opencode plugin --help",
         )
         .map(|_| ())
-        .map_err(|e| format!("`opencode plugin` indisponivel: {e:#}"))
+        .map_err(|e| format!("`opencode plugin` indisponível: {e:#}"))
     }
 
     fn plugin_installed(&self, spec: &PluginSpec) -> anyhow::Result<Option<String>> {
@@ -230,7 +230,7 @@ impl Adapter for OpenCode {
             false,
         )?;
         if !self.plugin_present(&package)? {
-            anyhow::bail!("opencode nao gravou o plugin '{package}' como esperado");
+            anyhow::bail!("opencode não gravou o plugin '{package}' como esperado");
         }
         Ok(package)
     }
@@ -252,8 +252,8 @@ impl Adapter for OpenCode {
 
     fn reload_hint(&self) -> Option<&'static str> {
         Some(
-            "opencode: rode `opencode reload` ou reinicie o servico \
-             (`opencode service restart`) para carregar as mudancas",
+            "opencode: rode `opencode reload` ou reinicie o serviço \
+             (`opencode service restart`) para carregar as mudanças",
         )
     }
 }
@@ -277,7 +277,7 @@ fn read(file: &Path) -> anyhow::Result<Option<Value>> {
         Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
     };
     let root = CstRootNode::parse(&text, &ParseOptions::default())
-        .map_err(|e| anyhow::anyhow!("{} invalido: {e}", file.display()))?;
+        .map_err(|e| anyhow::anyhow!("{} inválido: {e}", file.display()))?;
     Ok(root.to_serde_value())
 }
 

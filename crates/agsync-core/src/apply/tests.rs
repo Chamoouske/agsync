@@ -366,7 +366,7 @@ fn silent_update_never_skips_confirming_an_imported_build() {
         assert!(init_confirm(false, silent, silent_update, false).0);
     }
     let (skip, note) = init_confirm(false, true, false, false);
-    assert!(skip && note.unwrap().contains("atualizacao silenciosa"));
+    assert!(skip && note.unwrap().contains("atualização silenciosa"));
     let (skip, note) = init_confirm(false, false, true, false);
     assert!(skip && note.unwrap().contains("silentUpdate"));
     assert_eq!(init_confirm(false, false, false, true), (false, None));
@@ -678,7 +678,7 @@ fn builds_need_the_third_party_ok() {
     let err = ensure_reviewed("8d41e07", "8d41e07", &one, &one, false)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("1 build executa codigo"), "{err}");
+    assert!(err.contains("1 build executa código"), "{err}");
     ensure_reviewed("8d41e07", "8d41e07", &now, &now, true).unwrap();
 }
 
@@ -812,7 +812,7 @@ fn a_build_the_review_never_showed_is_refused_naming_it() {
     let err = ensure_reviewed("8d41e07", "8d41e07", &now, &[], true)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("o build novo nao estava na revisao"), "{err}");
+    assert!(err.contains("o build novo não estava na revisão"), "{err}");
 }
 
 #[test]

@@ -48,7 +48,7 @@ impl Host for Wsl {
 
     fn notifier(&self) -> Box<dyn Notifier> {
         Box::new(TerminalOnly(
-            "WSL: so aviso no terminal (`agsync hook`, `agsync status`)",
+            "WSL: só aviso no terminal (`agsync hook`, `agsync status`)",
         ))
     }
 
@@ -58,7 +58,7 @@ impl Host for Wsl {
             .map(|h| h.display().to_string())
             .unwrap_or_else(|_| "$HOME".to_string());
         Some(format!(
-            "WSL ({distro}): as configs dos agentes sao as do home Linux ({home}), nao as do Windows; o Windows precisa de instalacao propria do agsync",
+            "WSL ({distro}): as configs dos agentes são as do home Linux ({home}), não as do Windows; o Windows precisa de instalação própria do agsync",
         ))
     }
 }
@@ -119,7 +119,7 @@ mod tests {
         let note = wsl("/mnt/").doctor_note().unwrap();
         assert!(note.starts_with("WSL (Ubuntu): "), "{note}");
         assert!(note.contains("home Linux"), "{note}");
-        assert!(note.contains("instalacao propria do agsync"), "{note}");
+        assert!(note.contains("instalação própria do agsync"), "{note}");
     }
 
     #[test]

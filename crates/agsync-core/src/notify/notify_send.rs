@@ -11,9 +11,9 @@ pub struct NotifySend;
 impl Notifier for NotifySend {
     fn notify(&self, title: &str, text: &str) -> anyhow::Result<()> {
         if !graphical(&var("DISPLAY"), &var("WAYLAND_DISPLAY")) {
-            anyhow::bail!("sem sessao grafica (DISPLAY/WAYLAND_DISPLAY ausentes)");
+            anyhow::bail!("sem sessão gráfica (DISPLAY/WAYLAND_DISPLAY ausentes)");
         }
-        let exe = crate::which::find("notify-send").context("notify-send nao esta no PATH")?;
+        let exe = crate::which::find("notify-send").context("notify-send não está no PATH")?;
         let status = crate::process::command(exe)
             .args(["--app-name=agsync", title, text])
             .stdin(Stdio::null())

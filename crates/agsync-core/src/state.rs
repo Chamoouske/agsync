@@ -85,7 +85,7 @@ impl State {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::default()),
             Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
         };
-        serde_json::from_str(&text).with_context(|| format!("{} invalido", path.display()))
+        serde_json::from_str(&text).with_context(|| format!("{} inválido", path.display()))
     }
 
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {

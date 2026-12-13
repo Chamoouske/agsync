@@ -187,7 +187,7 @@ fn items(state: &State, pending: Option<&Pending>, agents: &[AgentView]) -> Vec<
             .map(|a| {
                 a.reason
                     .clone()
-                    .unwrap_or_else(|| format!("{agent} nao detectado"))
+                    .unwrap_or_else(|| format!("{agent} não detectado"))
             });
         let summary = summaries.get(agent.as_str());
         for (kind, name) in tracked(written) {

@@ -114,7 +114,7 @@ fn references(dirs: &Dirs) -> Option<BTreeMap<String, Vec<String>>> {
 /// before replacing one. Nothing here echoes the value, not even in an error.
 pub fn set(dirs: &Dirs, name: &str, value: &str) -> anyhow::Result<()> {
     if !valid_name(name) {
-        anyhow::bail!("nome invalido (use letras, numeros e _)");
+        anyhow::bail!("nome inválido (use letras, números e _)");
     }
     if value.is_empty() {
         anyhow::bail!("valor vazio; nada gravado");

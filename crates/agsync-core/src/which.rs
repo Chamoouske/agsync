@@ -54,10 +54,10 @@ pub fn require(name: &str) -> Result<PathBuf, String> {
     }
     match foreign(name) {
         Some(exe) => Err(format!(
-            "{name} achado so no Windows (interop), ignorado: {}",
+            "{name} achado só no Windows (interop), ignorado: {}",
             exe.display()
         )),
-        None => Err(format!("{name} nao encontrado no PATH")),
+        None => Err(format!("{name} não encontrado no PATH")),
     }
 }
 

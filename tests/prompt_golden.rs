@@ -8,21 +8,21 @@ use common::{Env, fake_bin, git, path_with};
 const PLAN: &str = "codex:
   mcp plain: adicionar [stdio: node v1.js]
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 ";
 
 const APPLY_NO_TTY: &str = "erro: sem TTY: nada feito; rode `agsync apply --yes`
 ";
 
 const APPLY_YES: &str = "codex: mcp plain: ok (adicionar)
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 ";
 
 const HOOK_NO_TTY: &str =
-    "sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`\n";
+    "sem TTY: hook de shell não instalado; rode `agsync hook install --yes`\n";
 
 const UNINSTALL_NO_TTY: &str = "agsync uninstall vai:
   remover dos agentes cada mcp, skill e plugin do state.json

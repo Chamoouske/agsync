@@ -18,35 +18,35 @@ commit aplicado: nenhum
 commit remoto:   <HEAD>
 codex:
   mcp built: adicionar [stdio: node <DIR>/out.txt]
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
   mcp plain: adicionar [stdio: node v1.js; env: MODE]
   skill hello: adicionar
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 
-!!! BUILDS: estes comandos executam codigo de terceiros nesta maquina !!!
+!!! BUILDS: estes comandos executam código de terceiros nesta máquina !!!
   mcp built: <SOURCE> @ <SOURCE_SHA> (v1)
     $ echo built> out.txt
     $ echo second step
 
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 ";
 
 const DIFF: &str = "codex:
   mcp built: adicionar [stdio: node <DIR>/out.txt]
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
   mcp plain: adicionar [stdio: node v1.js; env: MODE]
   skill hello: adicionar
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 
-!!! BUILDS: estes comandos executam codigo de terceiros nesta maquina !!!
+!!! BUILDS: estes comandos executam código de terceiros nesta máquina !!!
   mcp built: <SOURCE> @ <SOURCE_SHA> (v1)
     $ echo built> out.txt
     $ echo second step

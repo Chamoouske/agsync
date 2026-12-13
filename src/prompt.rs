@@ -105,7 +105,7 @@ mod tests {
         ] {
             let mut out = Vec::new();
             let answer = yes_no(
-                "Aplicar estas mudancas?",
+                "Aplicar estas mudanças?",
                 false,
                 &mut line.as_bytes(),
                 &mut out,
@@ -114,7 +114,7 @@ mod tests {
             assert_eq!(answer, expected, "{line:?}");
             assert_eq!(
                 String::from_utf8(out).unwrap(),
-                "Aplicar estas mudancas? [s/N] "
+                "Aplicar estas mudanças? [s/N] "
             );
         }
     }
@@ -136,7 +136,7 @@ mod tests {
 ", false,
             ),
             (
-                "nao
+                "não
 ", false,
             ),
         ] {

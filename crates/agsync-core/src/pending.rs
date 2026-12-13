@@ -185,7 +185,7 @@ impl Pending {
                 format!("{what}; {hint}")
             }
             Found::Invalid { .. } => format!(
-                "agsync.yaml invalido no commit {}; veja `agsync status`",
+                "agsync.yaml inválido no commit {}; veja `agsync status`",
                 self.short()
             ),
         }
@@ -264,17 +264,17 @@ fn secrets_text(secrets: &[Stale]) -> Option<String> {
 
 fn changes_text(count: usize) -> String {
     if count == 1 {
-        "1 mudanca pendente".to_string()
+        "1 mudança pendente".to_string()
     } else {
-        format!("{count} mudancas pendentes")
+        format!("{count} mudanças pendentes")
     }
 }
 
 fn manual_text(count: usize) -> String {
     if count == 1 {
-        "1 instalacao manual com o mesmo nome no agsync.yaml".to_string()
+        "1 instalação manual com o mesmo nome no agsync.yaml".to_string()
     } else {
-        format!("{count} instalacoes manuais com o mesmo nome no agsync.yaml")
+        format!("{count} instalações manuais com o mesmo nome no agsync.yaml")
     }
 }
 
@@ -317,17 +317,17 @@ mod tests {
     fn lines_for_changes_and_errors() {
         assert_eq!(
             changes(3, 1).line(),
-            "agsync: 3 mudancas pendentes (abcdef1); rode `agsync apply`"
+            "agsync: 3 mudanças pendentes (abcdef1); rode `agsync apply`"
         );
         assert_eq!(
             changes(1, 0).message(),
-            "1 mudanca pendente; rode `agsync apply`"
+            "1 mudança pendente; rode `agsync apply`"
         );
         assert_eq!(changes(0, 2).count(), 2);
         let bad = Pending::invalid("abcdef1234", "agsync.yaml linha 4: mcp 'x': y", "t".into());
         assert_eq!(
             bad.line(),
-            "agsync: agsync.yaml invalido no commit abcdef1; veja `agsync status`"
+            "agsync: agsync.yaml inválido no commit abcdef1; veja `agsync status`"
         );
         assert_eq!(bad.count(), 0);
     }
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(only_manual.manual(), 2);
         assert_eq!(
             only_manual.line(),
-            "agsync: 2 instalacoes manuais com o mesmo nome no agsync.yaml (abcdef1); `agsync apply --adopt` substitui"
+            "agsync: 2 instalações manuais com o mesmo nome no agsync.yaml (abcdef1); `agsync apply --adopt` substitui"
         );
 
         let mut both = changes(1, 0);
@@ -354,7 +354,7 @@ mod tests {
         agents.get_mut("claude").unwrap().conflicts = vec!["plugin p".into()];
         assert_eq!(
             both.message(),
-            "1 mudanca pendente e 1 instalacao manual com o mesmo nome no agsync.yaml; rode `agsync apply` (`--adopt` substitui as manuais)"
+            "1 mudança pendente e 1 instalação manual com o mesmo nome no agsync.yaml; rode `agsync apply` (`--adopt` substitui as manuais)"
         );
     }
 
@@ -365,7 +365,7 @@ mod tests {
             line_of("agsync.yaml: unknown field `x` at line 5 column 3"),
             Some(5)
         );
-        assert_eq!(line_of("agsync.yaml: version 2 nao suportada"), None);
+        assert_eq!(line_of("agsync.yaml: version 2 não suportada"), None);
     }
 
     #[test]
@@ -432,7 +432,7 @@ mod tests {
         p.secrets = vec![stale("DB", &["claude: mcp x"])];
         assert_eq!(
             p.message(),
-            "2 mudancas pendentes, secret DB alterado (claude: mcp x); rode `agsync apply`"
+            "2 mudanças pendentes, secret DB alterado (claude: mcp x); rode `agsync apply`"
         );
     }
 

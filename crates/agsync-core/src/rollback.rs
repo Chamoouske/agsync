@@ -80,7 +80,7 @@ pub fn ensure_reviewed(planned: (&str, &str), reviewed: (&str, &str)) -> anyhow:
     let short = |c: &str| c.get(..7).unwrap_or(c).to_string();
     if planned != reviewed {
         anyhow::bail!(
-            "o historico mudou desde a revisao ({} -> {} virou {} -> {}): nada foi aplicado; revise de novo",
+            "o histórico mudou desde a revisão ({} -> {} virou {} -> {}): nada foi aplicado; revise de novo",
             short(reviewed.0),
             short(reviewed.1),
             short(planned.0),
@@ -117,7 +117,7 @@ pub fn run_reviewed(
     };
     if from.trim().is_empty() || to.trim().is_empty() {
         return Ok(refused(anyhow::anyhow!(
-            "a revisao nao mandou os commits do rollback: nada foi aplicado; revise de novo"
+            "a revisão não mandou os commits do rollback: nada foi aplicado; revise de novo"
         )));
     }
     let planned = match target().and_then(Target::plan) {
@@ -131,7 +131,7 @@ pub fn run_reviewed(
     if let Err(e) = checked {
         let e = match planned.report.snapshot.close() {
             Ok(()) => e,
-            Err(close) => e.context(format!("e o snapshot nao foi fechado: {close:#}")),
+            Err(close) => e.context(format!("e o snapshot não foi fechado: {close:#}")),
         };
         return Ok(refused(e));
     }

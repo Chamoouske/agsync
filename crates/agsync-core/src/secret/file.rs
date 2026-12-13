@@ -10,10 +10,10 @@ use super::{parse, parse_line, valid_name};
 /// Sets `name=value` in the file, keeping every other line as it was.
 pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
     if !valid_name(name) {
-        anyhow::bail!("nome '{name}' invalido (use letras, numeros e _)");
+        anyhow::bail!("nome '{name}' inválido (use letras, números e _)");
     }
     if value.contains('\n') || value.contains('\r') {
-        anyhow::bail!("o valor nao pode ter quebra de linha");
+        anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let old = match std::fs::read_to_string(path) {
         Ok(text) => text,
