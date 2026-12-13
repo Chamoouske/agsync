@@ -19,6 +19,7 @@ class FakeElement {
     this.disabled = false;
     this.hidden = false;
     this.value = "";
+    this.listeners = new Map();
   }
 
   get parentNode() {
@@ -90,7 +91,9 @@ class FakeElement {
     this.attributes.delete(name);
   }
 
-  addEventListener() {}
+  addEventListener(type, listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
 
   contains(node) {
     for (let at = node; at; at = at.parentElement) {
@@ -120,8 +123,12 @@ class FakeElement {
     this.open = true;
   }
 
-  close() {
+  close(value = "") {
     this.open = false;
+    this.returnValue = value;
+    for (const listener of this.listeners.get("close") ?? []) {
+      listener();
+    }
   }
 
   click() {

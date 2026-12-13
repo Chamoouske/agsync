@@ -27,7 +27,7 @@ test("waiting closes the dialog and the app goes on", async () => {
   askQuit();
   buttonNamed(shown()[0], "Esperar").click();
   await settle();
-  assert.equal(shown().length, 0);
+  assert.equal(document.body.querySelectorAll(".dlg").length, 0, "the closed dialog leaves the page");
   assert.deepEqual(calls, []);
 });
 
@@ -68,8 +68,8 @@ test("the app is told to quit only when Sair is clicked, not when the dialog ope
 test("the dialog is modal, labelled and offers Sair and Esperar", () => {
   askQuit();
   const [dialog] = shown();
-  assert.equal(dialog.getAttribute("aria-labelledby"), "dlg-title");
-  assert.equal(dialog.querySelector("#dlg-title").textContent, "Sair do agsync?");
+  assert.equal(dialog.getAttribute("aria-labelledby"), "sair-title");
+  assert.equal(dialog.querySelector("#sair-title").textContent, "Sair do agsync?");
   assert.deepEqual(dialog.querySelectorAll("button").map((b) => b.textContent), ["Sair", "Esperar"]);
   buttonNamed(dialog, "Esperar").click();
 });

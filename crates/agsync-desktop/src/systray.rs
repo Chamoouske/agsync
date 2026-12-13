@@ -174,13 +174,22 @@ fn quit(app: &AppHandle) {
 }
 
 /// Shows the window asking whether to quit during an apply (`sair.js`), waiting being the default.
+/// Without a window to ask in, "Sair" still works: the app exits when the apply ends.
 pub fn ask_quit(app: &AppHandle) {
     applog::info("Sair: aplicação em andamento, perguntando");
-    show(
+    let asked = show(
         app,
         "window.dispatchEvent(new CustomEvent('agsync:sair'))",
         "perguntar ao sair",
     );
+    if asked {
+        return;
+    }
+    if APPLYING.confirm_quit() == Quit::Now {
+        app.exit(0);
+    } else {
+        applog::info("Sair: sem janela para perguntar, o app fecha quando a aplicação terminar");
+    }
 }
 
 /// Shows the window on `screen` (a location hash without `#`). The page stays loaded while the
@@ -193,18 +202,23 @@ pub fn open(app: &AppHandle, screen: &str) {
     show(app, &script, &format!("abrir {screen}"));
 }
 
-/// Runs `script` in the page and brings the window up; `what` names it in the log.
-fn show(app: &AppHandle, script: &str, what: &str) {
+/// Runs `script` in the page and brings the window up; `what` names it in the log. False when
+/// the script could not run.
+fn show(app: &AppHandle, script: &str, what: &str) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         applog::error("bandeja: janela principal não encontrada");
-        return;
+        return false;
     };
+    if let Err(e) = window.eval(script) {
+        applog::error(&format!("bandeja: {what}: {e}"));
+        return false;
+    }
     let shown = window
-        .eval(script)
-        .and_then(|()| window.unminimize())
+        .unminimize()
         .and_then(|()| window.show())
         .and_then(|()| window.set_focus());
     if let Err(e) = shown {
         applog::error(&format!("bandeja: {what}: {e}"));
     }
+    true
 }

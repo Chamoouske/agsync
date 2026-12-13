@@ -19,9 +19,9 @@ export function askQuit() {
     dialog.close("quit");
     invoke("quit_confirmed").catch((error) => reportFailure("sair", error));
   });
-  const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "dlg-title", "aria-describedby": "dlg-text" } },
-    el("h2", { id: "dlg-title", textContent: "Sair do agsync?" }),
-    el("div", { id: "dlg-text", className: "stack" },
+  const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "sair-title", "aria-describedby": "sair-text" } },
+    el("h2", { id: "sair-title", textContent: "Sair do agsync?" }),
+    el("div", { id: "sair-text", className: "stack" },
       el("p", {}, "Uma aplicação está em andamento. Parar agora deixaria a configuração pela metade."),
       el("p", {}, "Sair fecha o app quando a aplicação terminar. Esperar deixa o app aberto.")),
     el("div", { className: "actions" }, quit, wait));

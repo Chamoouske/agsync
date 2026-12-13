@@ -196,7 +196,6 @@ window.addEventListener("agsync:status", (event) => {
   setConfigured({ ok: true, unconfigured: false }[status.state]);
 });
 
-// "Sair" in the tray during an apply: the app shows the window and asks here.
 window.addEventListener("agsync:sair", () => askQuit());
 
 window.addEventListener("agsync:wizard", (event) => {
