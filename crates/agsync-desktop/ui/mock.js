@@ -649,6 +649,9 @@ async function autostartSet({ enabled }) {
  * @param {(step: import("./ipc.js").UpdateStep) => void} [onEvent]
  */
 async function updateApp(_args, onEvent) {
+  if (trayScenario === "scoop") {
+    throw new Error("este app não se atualiza sozinho; use o instalador ou o pacote novo da página de releases");
+  }
   const total = 8_400_000;
   for (let part = 1; part <= 4; part += 1) {
     await sleep(trayScenario === "lento" ? 1250 : 300);
