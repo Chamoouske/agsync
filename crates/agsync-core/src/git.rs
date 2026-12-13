@@ -244,7 +244,7 @@ pub fn ssh_hint(error: &str) -> Option<&'static str> {
     if text.contains("permission denied (publickey") {
         return Some(
             "o agsync roda o ssh sem prompt (BatchMode=yes): se a chave tem passphrase, carregue-a \
-             no ssh-agent (`ssh-add <chave>`); se não, confira se a chave publica está cadastrada \
+             no ssh-agent (`ssh-add <chave>`); se não, confira se a chave pública está cadastrada \
              no servidor; teste com `ssh -o BatchMode=yes -T <host>`",
         );
     }

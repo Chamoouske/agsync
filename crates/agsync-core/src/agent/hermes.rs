@@ -147,7 +147,7 @@ fn legacy_home(windows: bool) -> Option<String> {
     let native = home_dir().ok()?;
     Some(format!(
         "{} existe, mas o Hermes nativo do Windows usa {}; o agsync não escreve em {}. \
-         Se essa e a pasta em uso, defina HERMES_HOME",
+         Se essa é a pasta em uso, defina HERMES_HOME",
         legacy.display(),
         native.display(),
         legacy.display()
