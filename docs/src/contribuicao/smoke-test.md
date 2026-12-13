@@ -170,7 +170,7 @@ No commit A, só a linha `smoke-a`. Cada skill é uma pasta com um `SKILL.md`. F
 
 ### W14. (Opcional, pendente) Instalar pelo WinGet ou pelo Scoop
 
-O manifest do WinGet já instala o app (PER-117), mas o pacote só chega ao `winget install` depois que o job `winget` da release estiver ligado e o PR no `microsoft/winget-pkgs` for aceito; o Scoop ainda instala só a CLI (PER-118). Com o pacote publicado, troque o W2 por `winget install Chamoouske.agsync` numa rodada à parte e repita a partir do W3.
+O manifest do WinGet já instala o app (PER-117), mas o pacote só chega ao `winget install` depois que o job `winget` da release estiver ligado e o PR no `microsoft/winget-pkgs` for aceito. O Scoop já instala o app com a CLI (PER-118): numa rodada à parte, troque o W2 por `scoop install https://github.com/Chamoouske/agsync/releases/latest/download/agsync.json` e repita a partir do W3. Com o pacote do WinGet publicado, troque o W2 por `winget install Chamoouske.agsync` numa rodada à parte e repita a partir do W3.
 
 - **Ação:** —
 - **Esperado:** —

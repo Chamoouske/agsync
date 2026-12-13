@@ -41,7 +41,7 @@ Só a CLI no Linux x86_64 (instala em `~/.local/bin`):
 curl -fsSL https://raw.githubusercontent.com/Chamoouske/agsync/master/install.sh | sh
 ```
 
-O NSIS instala para o usuário e o MSI para a máquina; os dois põem a pasta do app no PATH. O deb instala os comandos `agsync` e `agsync-desktop`. O AppImage leva a CLI dentro, mas não a põe no PATH. Com o app instalado, o `agsync update` não troca a CLI: só diz para atualizar pelo app, pelo deb novo ou pelo Scoop. Os scripts conferem o SHA256 com o `SHA256SUMS` da release.
+O NSIS instala para o usuário e o MSI para a máquina; os dois põem a pasta do app no PATH. O deb instala os comandos `agsync` e `agsync-desktop`. O AppImage leva a CLI dentro, mas não a põe no PATH. O `agsync update` não troca a CLI que veio com o app: só diz para atualizar pelo app (ou pelo deb novo); instalado pelo Scoop, diz para rodar `scoop update agsync`. Uma CLI avulsa que vem antes no PATH continua se atualizando pelo `agsync update`. Os scripts conferem o SHA256 com o `SHA256SUMS` da release.
 
 Detalhes, versão específica, Cargo e mirror em [Instalação](docs/src/primeiros-passos/instalacao.md); cada caminho de atualização em [Atualizar o agsync](docs/src/guias/atualizar.md).
 

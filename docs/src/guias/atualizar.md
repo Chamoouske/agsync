@@ -18,7 +18,7 @@ Com o app instalado, o app e a CLI andam juntos, na mesma versão, e se atualiza
 
 A CLI não avisa versão nova: o `check`, o `hook` e o `doctor` não procuram nem mostram. Para saber, rode `agsync update`, que lê as tags `vX.Y.Z` do repo do agsync com `git ls-remote` e diz se há versão mais nova.
 
-O app desktop pergunta ao `latest.json` da release ao abrir e a cada 6 horas. Achando versão mais nova, a bandeja troca o ícone e mostra **Atualizar agsync para X…**; instalado pelo Scoop, mostra o `scoop update agsync` no lugar. Instalado pelo deb, ou com o app montado à mão, a bandeja não avisa versão nova. A bandeja só vê a versão que o `latest.json` da release anuncia: uma release sem o app desktop deixa a bandeja na versão anterior. Se a consulta falha (sem rede ao abrir, por exemplo), o app tenta de novo em 15 minutos.
+O app desktop pergunta ao `latest.json` da release ao abrir e a cada 6 horas. Achando versão mais nova, a bandeja troca o ícone e mostra **Atualizar agsync para X…**; instalado pelo Scoop, mostra o `scoop update agsync` no lugar. Instalado pelo deb, ou com o app montado à mão, a bandeja não avisa versão nova. A bandeja só vê a versão que o `latest.json` da release anuncia: uma release sem o app desktop deixa a bandeja na versão anterior. Se a consulta falha (sem rede ao abrir, por exemplo), o app tenta de novo em 15 minutos. Sem o ícone na bandeja, o app não procura versão nova.
 
 ## Scoop
 
@@ -58,7 +58,7 @@ Em qualquer outra instalação, o `update` não troca nada e só diz o caminho c
 
 ## Mais de um `agsync` no PATH
 
-Com mais de um `agsync` no PATH (o do app e um do Scoop, por exemplo), o `agsync doctor` e a tela Saúde do app avisam qual é o ativo e mostram o comando para remover o outro. Nada é removido sozinho.
+Com mais de um `agsync` no PATH (o do app e um do Scoop, por exemplo), o `agsync doctor` e a tela Saúde do app avisam qual é o ativo e mostram o comando para remover o outro. Nada é removido sozinho. Uma CLI do `install.ps1` ou do `install.sh` se remove apagando o binário em `%LOCALAPPDATA%\agsync\bin` ou em `~/.local/bin`.
 
 ## Depois de atualizar
 
