@@ -30,7 +30,7 @@ Atualiza o app e a CLI juntos. O Scoop não atualiza com o app aberto: feche o a
 
 ## NSIS, MSI e AppImage: updater do app
 
-No app, **Atualizar agsync para X…** no menu da bandeja pergunta antes e, confirmado, baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova, com a CLI junto. Sem o `latest.json` na release ou com a assinatura errada, mostra o erro e não troca nada.
+No app, **Atualizar agsync para X…** no menu da bandeja pergunta antes e, confirmado, baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova, com a CLI junto. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo. Sem o `latest.json` na release ou com a assinatura errada, mostra o erro e não troca nada. No Linux, sem o ícone da bandeja (falta a `libayatana-appindicator3`), o app não procura versão nova: atualize baixando o AppImage novo da release.
 
 ## deb
 
