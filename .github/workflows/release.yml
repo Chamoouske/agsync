@@ -427,6 +427,11 @@ jobs:
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
+          $manifest = (Select-String -Path winget/Chamoouske.agsync.installer.yaml -Pattern '^PackageVersion: (.+)$').Matches[0].Groups[1].Value.Trim()
+          if ($manifest -ne $env:VERSION) {
+            echo "::warning::v$env:VERSION has no desktop installer; the WinGet manifests stay on $manifest and nothing was submitted to microsoft/winget-pkgs."
+            exit 0
+          }
           if (-not $env:WINGET_TOKEN) {
             echo "::warning::WINGET_TOKEN is not set; v$env:VERSION was not submitted to microsoft/winget-pkgs. Submit packaging/winget by hand with wingetcreate submit."
             exit 0
