@@ -89,7 +89,7 @@ enum Cmd {
         #[arg(long)]
         purge: bool,
     },
-    /// Replace this binary with the latest release (installed by Scoop: tells to run `scoop update agsync`).
+    /// Replace this binary with the latest release, for the CLI on its own (with Scoop, WinGet or the desktop app: tells how to update there).
     Update {
         /// Update without asking; required when stdin is not a terminal.
         #[arg(long)]

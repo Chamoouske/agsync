@@ -97,7 +97,12 @@ const ASSET: &str = "agsync-x86_64-unknown-linux-musl";
 
 /// A copy of the agsync under test, so that an update never touches cargo's binary.
 fn agsync_copy(env: &Env) -> PathBuf {
-    let dir = env.root.path().join("bin");
+    agsync_copy_in(env, "bin")
+}
+
+/// A copy of the agsync binary under `dir`, relative to the test root.
+fn agsync_copy_in(env: &Env, dir: &str) -> PathBuf {
+    let dir = env.root.path().join(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_agsync"), &exe).unwrap();
@@ -218,12 +223,37 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     assert!(out.contains("instalado com o app agsync-desktop"), "{out}");
     assert!(out.contains("Atualizar agsync na bandeja"), "{out}");
     assert!(out.contains("deb novo da release"), "{out}");
+    assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
     assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
         "the app's CLI was replaced"
     );
     assert_eq!(common::count(exe.parent().unwrap()), 2);
+}
+
+#[test]
+fn update_from_winget_prints_the_winget_command_and_changes_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "WinGet/Packages/Chamoouske.agsync");
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("instalado pelo WinGet"), "{out}");
+    assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
+    assert_eq!(
+        std::fs::read(&exe).unwrap(),
+        before,
+        "the WinGet install was replaced"
+    );
+    assert_eq!(common::count(exe.parent().unwrap()), 1);
 }
 
 #[test]

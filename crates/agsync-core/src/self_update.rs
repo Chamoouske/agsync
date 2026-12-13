@@ -1,7 +1,9 @@
 //! `agsync update`: replaces this binary with the latest release after checking its
-//! SHA256, or tells to run `scoop update agsync` when Scoop installed it: Scoop does not
-//! update an app that is running, and this process is. Installed with the desktop app, it
-//! tells to update through the app's installer, which ships both.
+//! SHA256, but only in the CLI-only channel (`install.ps1`, `install.sh` or the release
+//! binary downloaded by hand). Installed by Scoop it tells to run `scoop update agsync`:
+//! Scoop does not update an app that is running, and this process is. Installed by
+//! WinGet it tells to run `winget upgrade`. Installed with the desktop app, it tells to
+//! update through the app or WinGet, which ship both.
 
 use std::io::Write;
 use std::path::Path;
@@ -18,6 +20,9 @@ const INSTALL_BASE_URL: &str = "https://github.com/Chamoouske/agsync/releases";
 /// README section on Defender and SmartScreen blocking the Windows binary.
 const DEFENDER_GUIDE: &str =
     "https://github.com/Chamoouske/agsync#microsoft-defender-e-smartscreen";
+
+/// Updates whatever WinGet installed as `Chamoouske.agsync`.
+const WINGET_UPGRADE: &str = "winget upgrade Chamoouske.agsync";
 
 /// Release binary for `os` and `arch` (as in `std::env::consts`); releases only have
 /// Windows and Linux x86_64.
@@ -44,9 +49,15 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         );
         return Ok(true);
     }
+    if installed_by_winget(&exe) {
+        crate::say::out!(
+            "agsync {current} -> {latest}: instalado pelo WinGet; rode `{WINGET_UPGRADE}`"
+        );
+        return Ok(true);
+    }
     if installed_with_app(&exe) {
         crate::say::out!(
-            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release), para a CLI e o app ficarem na mesma versao"
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release) ou, se veio pelo WinGet, com `{WINGET_UPGRADE}`, para a CLI e o app ficarem na mesma versao"
         );
         return Ok(true);
     }
@@ -78,6 +89,12 @@ fn scoop_roots() -> Vec<String> {
 /// `scoop update agsync`, and so does the desktop app for the CLI next to it.
 pub fn installed_by_scoop(exe: &Path) -> bool {
     from_scoop(exe, &scoop_roots())
+}
+
+/// True when WinGet installed `exe` on its own, under a `WinGet` folder (`Packages` or
+/// `Links`), ignoring case and slash direction.
+pub fn installed_by_winget(exe: &Path) -> bool {
+    normalize(&exe.to_string_lossy()).contains("\\winget\\")
 }
 
 /// True when the desktop app installed `exe`: `agsync-desktop` sits next to it. The app's
@@ -385,6 +402,23 @@ mod tests {
         assert!(!installed_by_scoop(Path::new(
             r"C:\Users\x\scooper\apps2\agsync.exe"
         )));
+    }
+
+    #[test]
+    fn winget_paths_are_found_in_any_case() {
+        let found = |path: &str| installed_by_winget(Path::new(path));
+        assert!(found(
+            r"C:\Users\x\AppData\Local\Microsoft\WinGet\Packages\Chamoouske.agsync_x\agsync.exe"
+        ));
+        assert!(found(
+            r"C:\Users\x\AppData\Local\Microsoft\WinGet\Links\agsync.exe"
+        ));
+        assert!(found(
+            "/c/Users/x/AppData/Local/Microsoft/winget/Links/agsync.exe"
+        ));
+        assert!(!found(r"C:\Users\x\AppData\Local\agsync\bin\agsync.exe"));
+        assert!(!found(r"C:\Users\x\wingetish\agsync.exe"));
+        assert!(!found("/home/x/.local/bin/agsync"));
     }
 
     #[test]
