@@ -11,29 +11,39 @@ O agsync aplica MCP servers, skills e plugins de um repositório git de configur
 
 ## Instalação
 
-Requisito: `git` no PATH.
+Requisito: `git` no PATH. Há o app desktop (prévia), que leva a CLI junto, e a CLI sozinha, para Windows x86_64 e Linux x86_64. Os arquivos estão na [release](https://github.com/Chamoouske/agsync/releases/latest); confira o SHA256 de cada um com o `SHA256SUMS`.
 
-Windows (PowerShell, sem admin; instala em `%LOCALAPPDATA%\agsync\bin`):
+| Onde | Como instalar | Como atualizar |
+| --- | --- | --- |
+| Windows | Scoop | `scoop update agsync` (o updater do app fica desligado) |
+| Windows | instalador NSIS (`agsync-desktop-x86_64-setup.exe`) ou MSI (`agsync-desktop-x86_64.msi`) | updater do app, pela bandeja |
+| Linux | AppImage (`agsync-desktop-x86_64.AppImage`) | updater do app, pela bandeja |
+| Linux | deb (`agsync-desktop-amd64.deb`) | deb novo da release com `sudo apt install ./agsync-desktop-amd64.deb` |
+| Windows e Linux | só a CLI: `install.ps1`, `install.sh` ou binário avulso | `agsync update` |
 
-```powershell
-irm https://raw.githubusercontent.com/Chamoouske/agsync/master/install.ps1 | iex
-```
+O pacote `Chamoouske.agsync` do WinGet ainda não foi publicado no catálogo do WinGet, então o `winget install` não acha o agsync.
 
-Scoop:
+Scoop (app com a CLI; feche o app em **Sair**, na bandeja, antes do `scoop update agsync`):
 
 ```powershell
 scoop install https://github.com/Chamoouske/agsync/releases/latest/download/agsync.json
 ```
 
-Linux x86_64 (instala em `~/.local/bin`):
+Só a CLI no Windows (PowerShell, sem admin; instala em `%LOCALAPPDATA%\agsync\bin`):
+
+```powershell
+irm https://raw.githubusercontent.com/Chamoouske/agsync/master/install.ps1 | iex
+```
+
+Só a CLI no Linux x86_64 (instala em `~/.local/bin`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Chamoouske/agsync/master/install.sh | sh
 ```
 
-App desktop (prévia): baixe da [release](https://github.com/Chamoouske/agsync/releases/latest) o instalador `agsync-desktop-x86_64-setup.exe` (NSIS) ou `agsync-desktop-x86_64.msi` no Windows, e `agsync-desktop-x86_64.AppImage` ou `agsync-desktop-amd64.deb` no Linux. Confira o SHA256 com a linha do arquivo no `SHA256SUMS`. O app traz a CLI junto. No Windows, o NSIS instala para o usuário em `%LOCALAPPDATA%\Programs\agsync` e o MSI para a máquina em `C:\Program Files\agsync`; os dois põem a pasta no PATH (do usuário ou da máquina) e a tiram ao desinstalar, sem mexer nos dados do agsync em `%LOCALAPPDATA%\agsync` nem numa CLI instalada pelo Scoop ou WinGet (no NSIS a pasta vai no fim do PATH do usuário, então um `agsync` do Scoop/WinGet continua na frente; no MSI ela vai no PATH da máquina, que o Windows lê antes do PATH do usuário, então o `agsync` do MSI passa na frente). Abra um terminal novo depois de instalar. O deb instala os comandos `agsync` e `agsync-desktop`. O AppImage leva a CLI dentro, mas não a põe no PATH; para usá-la no terminal, instale o deb ou o binário avulso, ou extraia com `./agsync-desktop-x86_64.AppImage --appimage-extract` (fica em `squashfs-root/usr/bin/agsync`).
+O NSIS instala para o usuário e o MSI para a máquina; os dois põem a pasta do app no PATH. O deb instala os comandos `agsync` e `agsync-desktop`. O AppImage leva a CLI dentro, mas não a põe no PATH. Com o app instalado, o `agsync update` não troca a CLI: só diz para atualizar pelo app, pelo deb novo ou pelo Scoop. Os scripts conferem o SHA256 com o `SHA256SUMS` da release.
 
-Os scripts conferem o SHA256 com o `SHA256SUMS` da release. Versão específica, Cargo e mirror: veja [Instalação](docs/src/primeiros-passos/instalacao.md).
+Detalhes, versão específica, Cargo e mirror em [Instalação](docs/src/primeiros-passos/instalacao.md); cada caminho de atualização em [Atualizar o agsync](docs/src/guias/atualizar.md).
 
 ## Exemplo mínimo
 
