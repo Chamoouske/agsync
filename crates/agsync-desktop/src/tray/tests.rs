@@ -426,6 +426,12 @@ fn an_app_scoop_installed_leaves_updates_to_scoop_even_from_the_msi() {
     assert!(!installs_updates(Some(BundleType::Nsis), true));
     assert!(installs_updates(Some(BundleType::Msi), false));
     assert!(!installs_updates(None, false));
+    assert!(!installs_updates(Some(BundleType::AppImage), true));
+    assert!(installs_updates(Some(BundleType::Nsis), false));
+    assert!(installs_updates(Some(BundleType::AppImage), false));
+    assert!(!installs_updates(Some(BundleType::Deb), false));
+    assert!(!installs_updates(Some(BundleType::Deb), true));
+    assert!(!installs_updates(None, true));
 }
 
 #[test]

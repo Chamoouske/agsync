@@ -150,3 +150,15 @@ test("the download never reads over 100% when the server miscounts", () => {
 test("the app's update warns that the MSI asks for administrator rights", () => {
   assert.match(updateDialog(view({ installer: true, app_update: true })).text, /MSI.*administrador/);
 });
+
+test("installed by Scoop, the dialog never runs anything and wins over the app updater", () => {
+  const dialog = updateDialog(view({ scoop: true, app_update: true, installer: true }));
+  assert.equal(dialog.run, false);
+  assert.equal(dialog.command, "scoop update agsync");
+  assert.equal(dialog.invoke, undefined);
+  assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
+});
+
+test("installed by Scoop with nothing newer, there is no dialog", () => {
+  assert.equal(updateDialog(view({ scoop: true, newer: null })), null);
+});
