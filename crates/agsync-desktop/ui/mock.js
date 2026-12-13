@@ -710,6 +710,9 @@ const commands = {
     console.info("mock: abriria a pasta de backups");
     return "~/.local/share/agsync/backups";
   },
+  quit_confirmed: async () => {
+    console.info("mock: o app fecharia quando a aplicação terminasse");
+  },
   open_logs: async () => {
     console.info("mock: abriria o log do app");
     return "~/.local/share/agsync/logs/app.log";

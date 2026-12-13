@@ -2,7 +2,7 @@
 //! [`crate::tray::TrayView`]: reads local files again every few seconds and redraws when they
 //! or the version found by the app's updater changed. It never notifies (the `agsync check`
 //! does), never uses the network itself and never applies: its items open a screen of the
-//! window, and only "Sair" closes the app.
+//! window, and only "Sair" closes the app, asking first while an apply writes.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -14,6 +14,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::applog;
+use crate::quit::{APPLYING, Quit};
 use crate::tray::{self, Action, Icon, TrayView};
 
 const TRAY_ID: &str = "agsync";
@@ -152,10 +153,7 @@ fn menu(app: &AppHandle, view: &TrayView) -> tauri::Result<Menu<Wry>> {
 
 fn on_item(app: &AppHandle, id: &str) {
     match Action::from_id(id) {
-        Some(Action::Quit) => {
-            applog::info("bandeja: Sair");
-            app.exit(0);
-        }
+        Some(Action::Quit) => quit(app),
         Some(action) => {
             if let Some(screen) = action.screen() {
                 open(app, screen);
@@ -165,23 +163,48 @@ fn on_item(app: &AppHandle, id: &str) {
     }
 }
 
+/// "Sair": the app exits, unless an apply is writing; then the window asks first.
+fn quit(app: &AppHandle) {
+    if APPLYING.on_quit() == Quit::Now {
+        applog::info("bandeja: Sair");
+        app.exit(0);
+    } else {
+        ask_quit(app);
+    }
+}
+
+/// Shows the window asking whether to quit during an apply (`sair.js`), waiting being the default.
+pub fn ask_quit(app: &AppHandle) {
+    applog::info("Sair: aplicação em andamento, perguntando");
+    show(
+        app,
+        "window.dispatchEvent(new CustomEvent('agsync:sair'))",
+        "perguntar ao sair",
+    );
+}
+
 /// Shows the window on `screen` (a location hash without `#`). The page stays loaded while the
 /// window is hidden, so it only changes its hash; the same hash is read again, as a fresh visit.
 pub fn open(app: &AppHandle, screen: &str) {
-    let Some(window) = app.get_webview_window("main") else {
-        applog::error("bandeja: janela principal não encontrada");
-        return;
-    };
     let hash = format!("#{screen}");
     let script = format!(
         "if (location.hash === {hash:?}) {{ window.dispatchEvent(new HashChangeEvent('hashchange')); }} else {{ location.hash = {hash:?}; }}"
     );
+    show(app, &script, &format!("abrir {screen}"));
+}
+
+/// Runs `script` in the page and brings the window up; `what` names it in the log.
+fn show(app: &AppHandle, script: &str, what: &str) {
+    let Some(window) = app.get_webview_window("main") else {
+        applog::error("bandeja: janela principal não encontrada");
+        return;
+    };
     let shown = window
-        .eval(&script)
+        .eval(script)
         .and_then(|()| window.unminimize())
         .and_then(|()| window.show())
         .and_then(|()| window.set_focus());
     if let Err(e) = shown {
-        applog::error(&format!("bandeja: abrir {screen}: {e}"));
+        applog::error(&format!("bandeja: {what}: {e}"));
     }
 }

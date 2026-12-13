@@ -1,6 +1,7 @@
 /**
  * Just enough of a browser for `node --test` to draw a screen: elements with text, attributes
- * and children, `querySelector` by `#id`, `.class` or `[attr]`, buttons a test can click, and a
+ * and children, `querySelector` by `#id`, `.class` or `[attr]`, buttons a test can click, dialogs
+ * that open and close, and a
  * window whose events a test can fire. Like a browser, the focus only goes to an element in the
  * page (under `document.body`) that is not disabled, and an element that leaves the page or is
  * disabled loses it to the body. Not a test file itself: a test installs it before importing the
@@ -113,6 +114,14 @@ class FakeElement {
     if (this.isConnected && !this.disabled) {
       globalThis.document.focused = this;
     }
+  }
+
+  showModal() {
+    this.open = true;
+  }
+
+  close() {
+    this.open = false;
   }
 
   click() {
