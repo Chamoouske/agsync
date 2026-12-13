@@ -265,6 +265,23 @@ mod tests {
     }
 
     #[test]
+    fn an_accented_event_is_written_as_utf8_and_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write(
+            &dirs,
+            "remoto inacessível, nada mudou: não há conexão\núltima tentativa",
+        );
+        let text = std::fs::read_to_string(path(&dirs)).unwrap();
+        assert!(
+            text.contains(" remoto inacessível, nada mudou: não há conexão\n  última tentativa\n"),
+            "{text}"
+        );
+        assert!(is_utc(&text[..20]), "{text}");
+        assert_eq!(last_event(&dirs).as_deref(), Some(&text[..20]));
+    }
+
+    #[test]
     fn a_crlf_log_gives_the_time_of_the_last_event() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         let dirs = test_dirs(&tmp);

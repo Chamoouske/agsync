@@ -82,6 +82,22 @@ mod tests {
     }
 
     #[test]
+    fn xml_keeps_portuguese_accents_untouched() {
+        let xml = toast_xml(
+            "agsync: ação necessária",
+            "remoto inacessível, nada mudou & não há mudanças",
+        );
+        assert!(
+            xml.contains("<text>agsync: ação necessária</text>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<text>remoto inacessível, nada mudou &amp; não há mudanças</text>"),
+            "{xml}"
+        );
+    }
+
+    #[test]
     fn hstring_tag_roundtrips_through_to_string_lossy() {
         assert_eq!(HSTRING::from(TAG).to_string_lossy(), TAG);
     }
