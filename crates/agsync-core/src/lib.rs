@@ -47,5 +47,6 @@ pub mod state;
 pub mod tmp;
 pub mod uninstall;
 pub mod update;
+pub mod validate;
 pub mod watch;
 pub mod which;

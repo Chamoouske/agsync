@@ -1,6 +1,7 @@
-//! `secret` commands.
+//! `secret` and `validate` commands.
 
 use std::io::{BufRead, IsTerminal};
+use std::path::Path;
 
 use agsync_core::paths::Dirs;
 use agsync_core::prompt::yes_or;
@@ -86,5 +87,12 @@ pub fn secret_list() -> anyhow::Result<()> {
     for entry in secret::file::list(&secret::file_path(&dirs.config))? {
         println!("{}", entry.name);
     }
+    Ok(())
+}
+
+/// Checks the `agsync.yaml` at `path` and says it is valid; errors go back to `main`.
+pub fn validate(path: &Path) -> anyhow::Result<()> {
+    agsync_core::validate::validate(path)?;
+    println!("{} valido", path.display());
     Ok(())
 }
