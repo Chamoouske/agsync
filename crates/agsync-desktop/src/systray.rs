@@ -55,7 +55,7 @@ pub fn install(app: &AppHandle) -> anyhow::Result<()> {
 }
 
 /// Reads the files again and redraws the tray when what it shows changed. The background
-/// thread, the updater's watch and `update_cli` call it; the lock is held from the read to the redraw, so an
+/// thread and the updater's watch call it; the lock is held from the read to the redraw, so an
 /// older read never draws over a newer one.
 pub fn refresh(app: &AppHandle) {
     let mut last = shown();

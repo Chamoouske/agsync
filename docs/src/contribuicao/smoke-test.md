@@ -273,8 +273,8 @@ Os passos usam o AppImage. Na rodada do deb, os passos que mudam dizem o que faz
 
 ### L12. Atualizar pelo updater do app
 
-- **Ação:** AppImage: como no W12. deb: use **Atualizar agsync para `N`…** e leia a tela; baixe o `agsync-desktop-amd64.deb` da release `N` e rode `sudo apt install ./agsync-desktop-amd64.deb`.
-- **Esperado:** AppImage: o app baixa, troca o próprio arquivo `.AppImage` e reabre na versão `N`. deb: a tela não oferece atualizar sozinho; aponta para a página de releases e para o `sudo apt install ./agsync-desktop-amd64.deb`, e o `apt` instala a versão `N` por cima.
+- **Ação:** AppImage: como no W12. deb: confira que a bandeja não oferece **Atualizar agsync**; baixe o `agsync-desktop-amd64.deb` da release `N` e rode `sudo apt install ./agsync-desktop-amd64.deb`.
+- **Esperado:** AppImage: o app baixa, troca o próprio arquivo `.AppImage` e reabre na versão `N`. deb: a bandeja não avisa versão nova nem oferece atualizar, e o `apt` instala a versão `N` por cima.
 - **Print:**
 - **Resultado:** [ ] passou [ ] falhou
 

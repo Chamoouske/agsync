@@ -203,9 +203,8 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?, in_appimage)
 }
 
-/// The CLI next to the app as the tray sees it, asked once and again after an update: its
-/// version (the app's own without the CLI), whether Scoop installed it (the app, without it) and
-/// whether the app's installer shipped it.
+/// The CLI next to the app as the tray sees it, asked once: its version (the app's own without
+/// the CLI), whether Scoop installed it (the app, without it) and whether the app updates itself.
 static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
 
 fn cli_info() -> tray::Cli {
@@ -215,23 +214,15 @@ fn cli_info() -> tray::Cli {
     *known.get_or_insert_with(ask_cli)
 }
 
-/// Asks the CLI again on the next [`cli_info`]: `agsync update` just replaced it.
-fn forget_cli() {
-    *CLI.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-}
-
 fn ask_cli() -> tray::Cli {
     let by_scoop = |exe: &std::path::Path| agsync_core::self_update::installed_by_scoop(exe);
     let app_by_scoop = agsync_core::paths::current_exe().is_ok_and(|exe| by_scoop(&exe));
     let exe = cli().or_else(|_| agsync_core::paths::current_exe());
     let scoop = app_by_scoop || exe.as_ref().is_ok_and(|exe| by_scoop(exe));
-    let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
-        installer,
         app_update: tray::installs_updates(tauri::utils::platform::bundle_type(), app_by_scoop),
     }
 }
@@ -518,28 +509,7 @@ async fn tray() -> Result<tray::TrayView, String> {
         .map_err(|e| failed("tray", format!("{e:#}")))
 }
 
-/// "Atualizar agsync": `agsync update --yes` of the CLI next to the app, after the window asked
-/// the user. Installed by Scoop or shipped by the app's installer it runs nothing, as
-/// `agsync update` would only tell to run `scoop update agsync` or the new installer. Returns what the CLI printed; the tray asks the CLI's version again.
-#[tauri::command]
-async fn update_cli(app: AppHandle) -> Result<String, String> {
-    if UPDATING.swap(true, Ordering::SeqCst) {
-        return Err("uma atualização já está rodando; espere ela terminar".to_string());
-    }
-    applog::info("atualizar agsync: iniciado pelo usuário");
-    let done = tauri::async_runtime::spawn_blocking(run_update).await;
-    UPDATING.store(false, Ordering::SeqCst);
-    forget_cli();
-    let _ = tauri::async_runtime::spawn_blocking(move || systray::refresh(&app)).await;
-    let output = done
-        .map_err(|e| failed("update_cli", e.to_string()))?
-        .map_err(|e| failed("update_cli", format!("{e:#}")))?;
-    applog::info(&format!("atualizar agsync: {output}"));
-    Ok(output)
-}
-
-/// An `agsync update` or the app's update runs: a second one would swap the same binaries at
-/// the same time.
+/// The app's update runs: a second one would swap the same binaries at the same time.
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
 /// "Atualizar agsync" in an app that updates itself (Windows installers, AppImage): downloads
@@ -586,38 +556,6 @@ async fn install_app(
         .install(&new.bytes)
         .map_err(|e| anyhow::anyhow!("a instalação do app {} falhou: {e}", new.version))?;
     Ok(new.version)
-}
-
-/// What the CLI printed goes out masked with the values of `secrets.env` too: the CLI resolved
-/// them in its own process, which this one never saw.
-fn run_update() -> anyhow::Result<String> {
-    let exe = cli()?;
-    if agsync_core::self_update::installed_by_scoop(&exe) {
-        anyhow::bail!(
-            "o agsync foi instalado pelo Scoop, que não atualiza um agsync em execução: rode `scoop update agsync` no terminal"
-        );
-    }
-    if agsync_core::self_update::installed_with_app(&exe) {
-        anyhow::bail!(
-            "a CLI agsync veio com o app: atualize pelo app, que atualiza os dois juntos (no deb, pelo pacote novo da página de releases)"
-        );
-    }
-    let mut command = agsync_core::process::command(&exe);
-    command
-        .args(["update", "--yes"])
-        .stdin(std::process::Stdio::null());
-    let out = command.output()?;
-    let printed = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let known = secret::file_values(&Dirs::from_env()?.config);
-    let text = secret::redact_with(printed.trim(), &known);
-    if !out.status.success() {
-        anyhow::bail!("agsync update saiu com {}: {text}", out.status);
-    }
-    Ok(text)
 }
 
 /// Opens the app log with the system's program for it and returns its path, to show. The path
@@ -828,7 +766,6 @@ fn main() {
             open_logs,
             log_ui_error,
             tray,
-            update_cli,
             update_app,
             autostart,
             autostart_set

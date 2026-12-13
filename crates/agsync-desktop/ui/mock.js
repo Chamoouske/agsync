@@ -581,13 +581,11 @@ async function rollbackRun(args, onEvent) {
 }
 
 /**
- * Bandeja: `?bandeja=` picks what the tray shows. `normal` has changes pending and a newer agsync;
- * `em-dia` has nothing; `versao` only the newer agsync; `problema` an agsync.yaml that does not
- * validate; `vazio` a machine with no machine.toml; `scoop` is `normal` installed by Scoop (the
- * update only shows the command); `instalador` is `normal` shipped by the app's installer (the
- * update only points to the new deb); `app` is `normal` in an app that updates itself; `erro` fails to
- * read; `lento` takes 5 s to read and to update; `falha-update` fails the update with the output of
- * agsync update; `falha-app` fails the app's update on a bad signature.
+ * Bandeja: `?bandeja=` picks what the tray shows. `normal` has changes pending and a newer agsync
+ * in an app that updates itself; `em-dia` has nothing; `versao` only the newer agsync; `problema`
+ * an agsync.yaml that does not validate; `vazio` a machine with no machine.toml; `scoop` is
+ * `normal` installed by Scoop (the update only shows the command); `erro` fails to read; `lento`
+ * takes 5 s to read and to update; `falha-app` fails the app's update on a bad signature.
  */
 const trayScenario = new URLSearchParams(globalThis.location?.search).get("bandeja") ?? "normal";
 let trayUpdated = false;
@@ -621,8 +619,7 @@ function trayView() {
     current: trayUpdated ? "0.20.0" : "0.19.1",
     newer,
     scoop: trayScenario === "scoop",
-    installer: ["instalador", "app", "falha-app"].includes(trayScenario),
-    app_update: ["app", "falha-app"].includes(trayScenario),
+    app_update: trayScenario !== "scoop",
   };
 }
 
@@ -634,21 +631,6 @@ async function tray() {
     throw new Error("C:\\Users\\voce\\AppData\\Roaming\\agsync\\machine.toml invalido: TOML parse error at line 1, column 8");
   }
   return trayView();
-}
-
-async function updateCli() {
-  await sleep(trayScenario === "lento" ? 5000 : 1200);
-  if (trayScenario === "scoop") {
-    throw new Error("o agsync foi instalado pelo Scoop: rode scoop update agsync no terminal");
-  }
-  if (trayScenario === "instalador") {
-    throw new Error("a CLI agsync veio com o app: atualize pelo app (no deb, pelo pacote novo da página de releases)");
-  }
-  if (trayScenario === "falha-update") {
-    throw new Error("agsync update saiu com código 1: release v0.20.0 ainda sem binarios em https://github.com/Chamoouske/agsync/releases/download/v0.20.0; tente mais tarde. Nada foi trocado");
-  }
-  trayUpdated = true;
-  return "agsync atualizado para 0.20.0";
 }
 
 /** "Iniciar com o sistema": off until turned on, as in a new install. */
@@ -698,7 +680,6 @@ const commands = {
   apply,
   history,
   tray,
-  update_cli: updateCli,
   update_app: updateApp,
   autostart: async () => autostartOn,
   autostart_set: autostartSet,

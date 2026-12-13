@@ -7,7 +7,6 @@ const { mock } = await import("./mock.js");
 test("falha-app offers the app's own update, like an NSIS, MSI or AppImage install", async () => {
   const view = await mock("tray");
   assert.equal(view.app_update, true);
-  assert.equal(view.installer, true);
   assert.equal(view.newer, "0.20.0");
 });
 
