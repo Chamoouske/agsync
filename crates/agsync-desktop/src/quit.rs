@@ -67,7 +67,11 @@ impl Applying {
     fn end(&self) -> bool {
         let mut state = self.state();
         state.running -= 1;
-        state.quit_when_done && state.running == 0
+        let due = state.quit_when_done && state.running == 0;
+        if due {
+            state.quit_when_done = false;
+        }
+        due
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

@@ -46,3 +46,30 @@ test("a second Sair while the dialog is open does not stack another", () => {
   assert.equal(shown().length, 1);
   buttonNamed(shown()[0], "Esperar").click();
 });
+
+test("after waiting, a later Sair asks again", async () => {
+  askQuit();
+  buttonNamed(shown()[0], "Esperar").click();
+  await settle();
+  askQuit();
+  assert.equal(shown().length, 1);
+  buttonNamed(shown()[0], "Esperar").click();
+});
+
+test("the app is told to quit only when Sair is clicked, not when the dialog opens", async () => {
+  calls.length = 0;
+  askQuit();
+  assert.deepEqual(calls, []);
+  buttonNamed(shown()[0], "Sair").click();
+  await settle();
+  assert.deepEqual(calls, ["quit_confirmed"]);
+});
+
+test("the dialog is modal, labelled and offers Sair and Esperar", () => {
+  askQuit();
+  const [dialog] = shown();
+  assert.equal(dialog.getAttribute("aria-labelledby"), "dlg-title");
+  assert.equal(dialog.querySelector("#dlg-title").textContent, "Sair do agsync?");
+  assert.deepEqual(dialog.querySelectorAll("button").map((b) => b.textContent), ["Sair", "Esperar"]);
+  buttonNamed(dialog, "Esperar").click();
+});
