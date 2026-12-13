@@ -115,8 +115,7 @@ fn read_remote(import: &Import, sha: &str, cache: &Path) -> anyhow::Result<Manif
     let snapshot = Snapshot::fetch(&import.git, import.git_ref(), sha)?;
     let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"))
         .map_err(|_| anyhow::anyhow!("agsync.yaml nao encontrado"))?;
-    let manifest = Manifest::parse(&text)?;
-    manifest.check_skill_dirs(snapshot.path())?;
+    let manifest = Manifest::load(&text, snapshot.path())?;
     snapshot.close()?;
     if let Err(e) = import_cache::save(cache, &import.git, sha, &text) {
         crate::say::err!(

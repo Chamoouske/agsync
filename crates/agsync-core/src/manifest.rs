@@ -145,6 +145,14 @@ impl Manifest {
         Ok(manifest)
     }
 
+    /// Parses `text` and checks the local skill folders against `root`: the rules `apply`
+    /// uses for the `agsync.yaml` of the config repo.
+    pub fn load(text: &str, root: &Path) -> anyhow::Result<Manifest> {
+        let manifest = Manifest::parse(text)?;
+        manifest.check_skill_dirs(root)?;
+        Ok(manifest)
+    }
+
     /// Checks that every local skill folder exists in `root` and has a `SKILL.md`.
     pub fn check_skill_dirs(&self, root: &Path) -> anyhow::Result<()> {
         for skill in &self.skills {
