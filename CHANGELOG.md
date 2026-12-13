@@ -4,6 +4,20 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.23.0] - 2026-12-13
+
+### Adicionado
+
+- Instalador do Windows testado com a CLI na versão do app e atualizada pelo updater (PER-78) (#215)
+- Contrato do pending.json com versão de formato (PER-77) (#216)
+- Versão nova pelo updater do app, sem update.json (PER-77) (#217)
+
+### Documentação
+
+- Checklist do smoke test de release em VM limpa (PER-79) (#218)
+
+[0.23.0]: https://github.com/Chamoouske/agsync/compare/v0.22.0...v0.23.0
+
 ## [0.22.0] - 2026-12-12
 
 ### Adicionado
