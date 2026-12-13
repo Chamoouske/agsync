@@ -24,16 +24,22 @@ sha_of() {
 }
 
 cli_hash=$(sha_of "$cli")
-setup_hash=$(sha_of "$setup")
 cli_url="$base/v$version/$cli"
-setup_url="$base/v$version/$setup"
-setup_upper=$(tr a-f A-F <<< "$setup_hash")
 
 sed -i -E \
   -e "s|^    \"version\": .*|    \"version\": \"$version\",|" \
   -e "s|^( *)\"url\": \"[^\"$]*\",?\r?$|\1\"url\": \"$cli_url#/agsync.exe\",|" \
   -e "s|^( *)\"hash\": .*|\1\"hash\": \"$cli_hash\"|" \
   "$dir/scoop/agsync.json"
+
+echo "Scoop em $dir aponta para v$version ($cli_hash)"
+
+if ! setup_hash=$(sha_of "$setup"); then
+  echo "::warning::release v$version sem o instalador do app: o WinGet fica na versao anterior"
+  exit 0
+fi
+setup_url="$base/v$version/$setup"
+setup_upper=$(tr a-f A-F <<< "$setup_hash")
 
 for f in "$dir"/winget/*.yaml; do
   sed -i -E "s|^PackageVersion: .*|PackageVersion: $version|" "$f"
@@ -44,4 +50,4 @@ sed -i -E \
   -e "s|^( *)InstallerSha256: .*|\1InstallerSha256: $setup_upper|" \
   "$dir/winget/Chamoouske.agsync.installer.yaml"
 
-echo "manifests em $dir apontam para v$version (Scoop $cli_hash, WinGet $setup_hash)"
+echo "WinGet em $dir aponta para v$version ($setup_hash)"

@@ -82,18 +82,33 @@ expect "scoop hash diverges from SHA256SUMS" fail "$scripts/check-manifests.sh" 
 printf 'tampered' > "$work/releases/v9.8.7/$setup"
 expect "winget hash diverges from the published setup" fail "$scripts/check-manifests.sh" --remote
 
+printf 'fake setup' > "$work/releases/v9.8.7/$setup"
 (cd "$work/releases/v9.8.7" && sha256sum "$asset" "$setup" > "$work/SHA256SUMS")
 reset
 printf 'tampered' > "$work/releases/v9.8.7/$asset"
 expect "scoop hash diverges from the published CLI" fail "$scripts/check-manifests.sh" --remote
 
+printf 'fake binary' > "$work/releases/v9.8.7/$asset"
+expect "restored CLI passes the remote check" pass "$scripts/check-manifests.sh" --remote
 rm "$work/releases/v9.8.7/$setup"
 expect "published setup is missing" fail "$scripts/check-manifests.sh" --remote
+printf 'fake setup' > "$work/releases/v9.8.7/$setup"
 
 grep -E "[ *]$asset\$" "$work/SHA256SUMS" > "$work/CLI_ONLY"
 grep -E "[ *]$setup\$" "$work/SHA256SUMS" > "$work/SETUP_ONLY"
 expect "SHA256SUMS without the CLI" fail "$scripts/update-manifests.sh" 1.0.0 "$work/SETUP_ONLY"
-expect "SHA256SUMS without the setup" fail "$scripts/update-manifests.sh" 1.0.0 "$work/CLI_ONLY"
+
+reset
+mkdir -p "$work/releases/v9.8.8"
+printf 'fake binary 9.8.8' > "$work/releases/v9.8.8/$asset"
+(cd "$work/releases/v9.8.8" && sha256sum "$asset" > "$work/CLI_ONLY_NEXT")
+expect "SHA256SUMS without the setup still updates Scoop" pass "$scripts/update-manifests.sh" 9.8.8 "$work/CLI_ONLY_NEXT"
+expect "scoop moves to the release without the app" pass grep -q '"version": "9.8.8"' "$work/packaging/scoop/agsync.json"
+expect "winget stays on the last release with the app" pass grep -qx "PackageVersion: 9.8.7" "$installer"
+expect "winget left behind passes against the sums of its release" pass "$scripts/check-manifests.sh" "$work/CLI_ONLY_NEXT"
+expect "winget left behind passes against the published files" pass "$scripts/check-manifests.sh" --remote
+sed -i 's/^PackageVersion: .*/PackageVersion: 9.8.8/' "$work/packaging/winget/Chamoouske.agsync.yaml"
+expect "winget files of different versions" fail "$scripts/check-manifests.sh"
 
 printf 'fake binary' > "$work/releases/v9.8.7/$asset"
 printf 'fake setup' > "$work/releases/v9.8.7/$setup"
