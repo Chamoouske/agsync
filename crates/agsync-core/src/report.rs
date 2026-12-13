@@ -167,9 +167,7 @@ impl Inputs {
 pub fn read_manifest(snapshot: &Snapshot) -> anyhow::Result<Manifest> {
     let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"))
         .map_err(|e| anyhow::anyhow!("agsync.yaml nao encontrado no repo: {e}"))?;
-    let manifest = Manifest::parse(&text)?;
-    manifest.check_skill_dirs(snapshot.path())?;
-    Ok(manifest)
+    Manifest::load(&text, snapshot.path())
 }
 
 impl Report {
