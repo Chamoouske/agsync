@@ -20,7 +20,7 @@ Visão de cada comando. A saída exata de `--help` de cada um está em [Ajuda da
 | `agsync secret list` | lista os nomes do `secrets.env`, nunca os valores |
 | `agsync validate [<caminho>]` | confere um `agsync.yaml` com as regras do `apply`, sem aplicar; não precisa de `machine.toml`, `secrets.env`, agentes nem rede |
 | `agsync doctor` | confere git, repo, agentes, `requires`, segredos, permissões, agendamento e repos de fonte |
-| `agsync update [--yes]` | troca o binário pela última release; instalado pelo Scoop, só diz para rodar `scoop update agsync` |
+| `agsync update [--yes]` | troca o binário pela última release, para a CLI instalada sozinha; instalado pelo Scoop ou com o app desktop, só diz como atualizar por lá (veja [Atualizar o agsync](../guias/atualizar.md)) |
 | `agsync migrate-legacy [--yes]` | backup e remoção do sistema antigo (APM, 1MCP, agent-config) |
 | `agsync uninstall [--yes] [--purge]` | tira dos agentes tudo o que está no state, remove agendamento e hooks e apaga `state.json` e `pending.json` |
 
