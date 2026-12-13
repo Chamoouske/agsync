@@ -42,7 +42,7 @@ export function updateDialog(view) {
       title,
       run: false,
       command: "scoop update agsync",
-      text: "O agsync foi instalado pelo Scoop, que não atualiza um agsync em execução. Rode no terminal:",
+      text: "O agsync foi instalado pelo Scoop, que atualiza o app e a CLI juntos, mas não com o app aberto. Feche o app em Sair, na bandeja, rode no terminal o comando abaixo e abra o agsync de novo pelo menu Iniciar:",
     };
   }
   if (view.app_update) {

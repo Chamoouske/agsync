@@ -34,7 +34,9 @@ scoop install https://github.com/Chamoouske/agsync/releases/latest/download/agsy
 
 O manifest de `packaging/scoop` não está no formato de bucket, então o Scoop instala direto pela URL. O manifest de `master` (`https://raw.githubusercontent.com/Chamoouske/agsync/master/packaging/scoop/agsync.json`) também funciona, mas só aponta para a versão nova depois do merge do PR de manifests (veja [Releases](../contribuicao/releases.md)).
 
-Instalado pelo Scoop, atualize com `scoop update agsync`; o `agsync update` só avisa isso.
+O Scoop instala o app desktop com a CLI, na mesma versão: tira o `agsync-desktop` e o `agsync` de dentro do MSI da release (`agsync-desktop-x86_64.msi`), põe o `agsync` no PATH e o app no menu Iniciar (pasta **Scoop Apps**). O MSI não roda: o Scoop só extrai os arquivos.
+
+Instalado pelo Scoop, atualize com `scoop update agsync`; o `agsync update` só avisa isso, e o app não se atualiza sozinho. O Scoop não atualiza com o app aberto: feche o app em **Sair**, na bandeja, rode `scoop update agsync` e abra o app de novo pelo menu Iniciar. O **Iniciar com o sistema** aponta para a pasta `current` do Scoop e segue valendo depois da atualização. Quem instalou só a CLI pelo Scoop, antes do app entrar no pacote, recebe o app no próximo `scoop update agsync`. Se você já usa o app pelo instalador NSIS ou MSI e a CLI pelo Scoop, esse `scoop update` traz um segundo app: fique com um só, desinstalando o app pelo Windows ou rodando `scoop uninstall agsync`.
 
 ## Linux
 

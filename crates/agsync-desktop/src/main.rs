@@ -222,17 +222,17 @@ fn forget_cli() {
 }
 
 fn ask_cli() -> tray::Cli {
+    let by_scoop = |exe: &std::path::Path| agsync_core::self_update::installed_by_scoop(exe);
+    let app_by_scoop = agsync_core::paths::current_exe().is_ok_and(|exe| by_scoop(&exe));
     let exe = cli().or_else(|_| agsync_core::paths::current_exe());
-    let scoop = exe
-        .as_ref()
-        .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
+    let scoop = app_by_scoop || exe.as_ref().is_ok_and(|exe| by_scoop(exe));
     let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
         installer,
-        app_update: tray::updates_itself(tauri::utils::platform::bundle_type()),
+        app_update: tray::installs_updates(tauri::utils::platform::bundle_type(), app_by_scoop),
     }
 }
 
@@ -717,7 +717,8 @@ fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
 }
 
 /// What the login entry starts: the `.AppImage` itself when the app runs from one (its
-/// `current_exe` is a temporary mount), else this executable.
+/// `current_exe` is a temporary mount), else this executable, under Scoop's `current` folder
+/// when Scoop installed it.
 fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     #[cfg(target_os = "linux")]
     if let Some(image) = app.env().appimage {
@@ -725,7 +726,7 @@ fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     }
     #[cfg(not(target_os = "linux"))]
     let _ = app;
-    Ok(std::env::current_exe()?)
+    Ok(login::login_exe(&std::env::current_exe()?))
 }
 
 /// The window starts hidden (`tauri.conf.json`) and shows here, unless the login started the app

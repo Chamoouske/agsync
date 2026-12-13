@@ -121,6 +121,13 @@ pub fn updates_itself(bundle: Option<BundleType>) -> bool {
     )
 }
 
+/// Whether the app's updater installs the new release: only for an app [`updates_itself`]
+/// that Scoop did not install. Scoop extracts the MSI, so its app still carries the MSI bundle,
+/// but Scoop owns that folder: an installer run there would make a second install.
+pub fn installs_updates(bundle: Option<BundleType>, by_scoop: bool) -> bool {
+    !by_scoop && updates_itself(bundle)
+}
+
 /// The state of this machine for the tray. `found` is the release the app's updater last
 /// found; it is news only while newer than the CLI next to the app.
 pub fn load(dirs: &Dirs, cli: &Cli, found: Option<Version>) -> TrayView {

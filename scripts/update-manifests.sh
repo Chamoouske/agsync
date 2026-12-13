@@ -8,9 +8,11 @@ fi
 
 version=$1
 sums=$2
+scripts="$(cd "$(dirname "$0")" && pwd)"
 dir=${AGSYNC_PACKAGING_DIR:-packaging}
 base=${AGSYNC_RELEASE_BASE_URL:-https://github.com/Chamoouske/agsync/releases/download}
 cli=agsync-x86_64-pc-windows-msvc.exe
+msi=agsync-desktop-x86_64.msi
 setup=agsync-desktop-x86_64-setup.exe
 
 if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -28,16 +30,14 @@ sha_of() {
   echo "$hash"
 }
 
-cli_hash=$(sha_of "$cli")
-cli_url="$base/v$version/$cli"
+sha_of "$cli" > /dev/null
 
-sed -i -E \
-  -e "s|^    \"version\": .*|    \"version\": \"$version\",|" \
-  -e "s|^( *)\"url\": \"[^\"$]*\",?\r?$|\1\"url\": \"$cli_url#/agsync.exe\",|" \
-  -e "s|^( *)\"hash\": .*|\1\"hash\": \"$cli_hash\"|" \
-  "$dir/scoop/agsync.json"
-
-echo "Scoop em $dir aponta para v$version ($cli_hash)"
+if msi_hash=$(sha_of "$msi"); then
+  "$scripts/scoop-manifest.sh" "$version" "$msi_hash" "$base/v$version/$msi" > "$dir/scoop/agsync.json"
+  echo "Scoop em $dir aponta para v$version ($msi_hash)"
+else
+  echo "::warning::release v$version sem o MSI do app: o Scoop fica na versao anterior"
+fi
 
 if ! setup_hash=$(sha_of "$setup"); then
   echo "::warning::release v$version sem o instalador do app: o WinGet fica na versao anterior"
