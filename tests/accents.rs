@@ -135,9 +135,10 @@ fn line_of(text: &str, at: usize) -> usize {
 }
 
 fn unaccented(literal: &str) -> Vec<String> {
-    if KEPT.iter().any(|kept| literal.contains(kept)) {
-        return Vec::new();
-    }
+    let literal = KEPT
+        .iter()
+        .fold(literal.to_string(), |text, kept| text.replace(kept, " "));
+    let literal = literal.as_str();
     let bytes = literal.as_bytes();
     let mut found = Vec::new();
     let mut start = 0;
@@ -220,4 +221,36 @@ fn literals_are_read_past_comments_chars_and_raw_strings() {
     let code = "// nao\nlet c = '\"'; let l: &'a str = r#\"versao \"x\"\"#; f(\"ja\\\" e\");";
     let texts: Vec<String> = literals(code).into_iter().map(|(_, t)| t).collect();
     assert_eq!(texts, ["versao \"x\"", "ja\\\" e"]);
+}
+
+#[test]
+fn the_allowlist_keeps_only_its_own_words() {
+    assert_eq!(
+        unaccented("agsync.yaml invalido no commit"),
+        Vec::<String>::new()
+    );
+    assert_eq!(unaccented("arquivo ilegivel"), Vec::<String>::new());
+    assert_eq!(unaccented("remoto inacessivel; nao mudou"), ["nao"]);
+    assert_eq!(unaccented("agsync.yaml invalido"), Vec::<String>::new());
+    assert_eq!(unaccented("config invalido"), ["invalido"]);
+}
+
+#[test]
+fn words_are_matched_whole_ignoring_case_and_accented_forms() {
+    assert_eq!(unaccented("Nao e VOCE"), ["Nao", "VOCE"]);
+    assert_eq!(unaccented("nãos naos sozinho"), Vec::<String>::new());
+    assert_eq!(unaccented("só não já até"), Vec::<String>::new());
+    assert_eq!(unaccented("`nao`"), ["nao"]);
+    assert_eq!(unaccented("--nao-ja=so"), Vec::<String>::new());
+    assert_eq!(unaccented("a.nao"), Vec::<String>::new());
+    assert_eq!(unaccented("config_nao"), Vec::<String>::new());
+}
+
+#[test]
+fn the_scanner_skips_test_modules_and_reports_the_line() {
+    let text = "fn a() {}\nlet s = \"nao\";\n#[cfg(test)]\nmod tests {\n    \"ja\"\n}\n";
+    let kept = without_tests(text);
+    assert!(!kept.contains("\"ja\""));
+    let found = literals(kept);
+    assert_eq!(found, [(2, "nao".to_string())]);
 }
