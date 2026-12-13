@@ -49,8 +49,7 @@ fn from_scoop(exe: &Path) -> bool {
 }
 
 fn from_winget(exe: &Path) -> bool {
-    let path = exe.to_string_lossy().to_lowercase().replace('/', "\\");
-    path.contains("\\winget\\")
+    crate::self_update::installed_by_winget(exe)
 }
 
 #[cfg(test)]
