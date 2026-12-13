@@ -49,15 +49,20 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         );
         return Ok(true);
     }
-    if installed_by_winget(&exe) {
+    if cfg!(windows) && installed_by_winget(&exe) {
         crate::say::out!(
-            "agsync {current} -> {latest}: instalado pelo WinGet; rode `{WINGET_UPGRADE}`"
+            "agsync {current} -> {latest}: instalado pelo WinGet; rode `{WINGET_UPGRADE}`. Se o WinGet recusar trocar a CLI avulsa pelo app, rode `winget uninstall Chamoouske.agsync` e depois `winget install Chamoouske.agsync`"
         );
         return Ok(true);
     }
     if installed_with_app(&exe) {
+        let winget = if cfg!(windows) {
+            format!(" ou, se veio pelo WinGet, com `{WINGET_UPGRADE}`")
+        } else {
+            String::new()
+        };
         crate::say::out!(
-            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release) ou, se veio pelo WinGet, com `{WINGET_UPGRADE}`, para a CLI e o app ficarem na mesma versao"
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release){winget}, para a CLI e o app ficarem na mesma versao"
         );
         return Ok(true);
     }
@@ -92,7 +97,7 @@ pub fn installed_by_scoop(exe: &Path) -> bool {
 }
 
 /// True when WinGet installed `exe` on its own, under a `WinGet` folder (`Packages` or
-/// `Links`), ignoring case and slash direction.
+/// `Links`), ignoring case and slash direction. Only meaningful on Windows.
 pub fn installed_by_winget(exe: &Path) -> bool {
     normalize(&exe.to_string_lossy()).contains("\\winget\\")
 }

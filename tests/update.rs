@@ -5,7 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{fake_bin, git, path_with, Env};
+use common::{Env, fake_bin, git, path_with};
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -223,7 +223,11 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     assert!(out.contains("instalado com o app agsync-desktop"), "{out}");
     assert!(out.contains("Atualizar agsync na bandeja"), "{out}");
     assert!(out.contains("deb novo da release"), "{out}");
-    assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
+    assert_eq!(
+        out.contains("winget upgrade Chamoouske.agsync"),
+        cfg!(windows),
+        "{out}"
+    );
     assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
@@ -232,6 +236,7 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     assert_eq!(common::count(exe.parent().unwrap()), 2);
 }
 
+#[cfg(windows)]
 #[test]
 fn update_from_winget_prints_the_winget_command_and_changes_nothing() {
     let mut env = setup();
@@ -248,6 +253,7 @@ fn update_from_winget_prints_the_winget_command_and_changes_nothing() {
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("instalado pelo WinGet"), "{out}");
     assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
+    assert!(out.contains("winget uninstall Chamoouske.agsync"), "{out}");
     assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
@@ -256,6 +262,7 @@ fn update_from_winget_prints_the_winget_command_and_changes_nothing() {
     assert_eq!(common::count(exe.parent().unwrap()), 1);
 }
 
+#[cfg(windows)]
 #[test]
 fn update_from_the_winget_links_folder_prints_the_winget_command() {
     let mut env = setup();
@@ -274,6 +281,7 @@ fn update_from_the_winget_links_folder_prints_the_winget_command() {
     assert_eq!(std::fs::read(&exe).unwrap(), before);
 }
 
+#[cfg(windows)]
 #[test]
 fn winget_beats_the_desktop_app_when_both_match() {
     let mut env = setup();
