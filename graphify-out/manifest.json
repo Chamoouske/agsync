@@ -154,9 +154,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/agent/hermes.rs": {
-    "mtime": 1797187568.9067686,
-    "seen": 1797188390.8571641,
-    "ast_hash": "18212f5848cae2c4d0620a10e344d459",
+    "mtime": 1797189212.593349,
+    "seen": 1797189379.9522145,
+    "ast_hash": "5a9f4041c4dc1711b356c5ea9562ed45",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/agent/json_config.rs": {
@@ -220,9 +220,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/checklog.rs": {
-    "mtime": 1797187782.0549614,
-    "seen": 1797188390.8571768,
-    "ast_hash": "6c870b452518d3cbb5adf0d1827938b9",
+    "mtime": 1797188459.6808264,
+    "seen": 1797189379.9522285,
+    "ast_hash": "a3888e85d74bd3cba26f94176fc5573d",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/cleanup.rs": {
@@ -262,9 +262,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/git.rs": {
-    "mtime": 1797187568.6553333,
-    "seen": 1797188390.8571851,
-    "ast_hash": "a3d88b0951215ac116ec3b98870592b8",
+    "mtime": 1797189212.6622975,
+    "seen": 1797189379.9522376,
+    "ast_hash": "0b1c374a619298c419828e20e00b4fa9",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/hash.rs": {
@@ -406,9 +406,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/notify/toast.rs": {
-    "mtime": 1797187569.0344293,
-    "seen": 1797188390.8572142,
-    "ast_hash": "d32eb900a0835f35e9b317f75ca348bf",
+    "mtime": 1797188432.880108,
+    "seen": 1797189379.9522688,
+    "ast_hash": "070ba0f547808ea902bae9699ccb7009",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/panel.rs": {
@@ -826,9 +826,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-desktop/ui/mock.js": {
-    "mtime": 1797187711.5341246,
-    "seen": 1797188390.857324,
-    "ast_hash": "34c497cfd2a226363a8e37c26c8cc0a4",
+    "mtime": 1797189212.732835,
+    "seen": 1797189379.952385,
+    "ast_hash": "3ee94f432be4a4cf94999efa96ad5ec7",
     "semantic_hash": ""
   },
   "crates/agsync-desktop/ui/package.json": {
@@ -1972,9 +1972,9 @@
     "semantic_hash": ""
   },
   "tests/accents.rs": {
-    "mtime": 1797187823.1028867,
-    "seen": 1797188390.8574128,
-    "ast_hash": "c634196902f85a892d1db52978f63c5a",
+    "mtime": 1797189231.2432506,
+    "seen": 1797189379.9524753,
+    "ast_hash": "8de822bd905c60939ccb825460ebd321",
     "semantic_hash": ""
   },
   "crates/agsync-desktop/ui/package-lock.json": {
