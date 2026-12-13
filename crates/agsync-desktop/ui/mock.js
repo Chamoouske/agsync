@@ -128,7 +128,7 @@ async function apply(args, onEvent) {
       throw new Error(`o build ${build.name} não estava na revisão: nada foi aplicado; revise de novo`);
     }
     if (scenario === "comandos-mudaram" || seen.commands_digest !== build.commands_digest) {
-      throw new Error(`os comandos do build ${build.name} mudaram desde a revisao: nada foi aplicado; revise de novo`);
+      throw new Error(`os comandos do build ${build.name} mudaram desde a revisão: nada foi aplicado; revise de novo`);
     }
   }
   if (plan.builds.length > 0 && !args.thirdParty) {
@@ -503,7 +503,7 @@ async function history() {
     { at: at(27), text: `agsync: 6 mudanças pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (notificado)`, level: "pending" },
     { at: at(42), text: "remoto inacessível, nada mudou: ssh: connect to host github.com port 22: Network is unreachable", level: "error" },
     { at: at(57), text: `sem novidade em ${applied}`, level: "info" },
-    { at: at(58), text: "agsync 0.18.0 e a ultima versao", level: "info" },
+    { at: at(58), text: "agsync 0.18.0 é a última versão", level: "info" },
   ];
   const partialItems = scenario === "parcial" ? { items: 11, agents: 3 } : { items: 12, agents: 3 };
   return { configured: true, current, previous, ...partialItems, backups_dir: backupsDir, backups, backups_total: backups.length, checks };
