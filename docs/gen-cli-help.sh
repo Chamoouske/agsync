@@ -26,6 +26,7 @@ commands=(
   "secret"
   "secret set"
   "secret list"
+  "validate"
 )
 
 {

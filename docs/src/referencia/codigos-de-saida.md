@@ -15,6 +15,7 @@ Casos de `1` em que o comando foi até o fim, mas algo não ficou certo:
 - `hook install`: falhou em algum shell.
 - `uninstall`: alguma entrada do state não saiu de um agente; nesse caso o `state.json` é mantido.
 - `migrate-legacy`: algum item não foi removido.
+- `validate`: o `agsync.yaml` é inválido ou não pôde ser lido.
 
 O `check` não trata remoto inacessível como erro: registra no log e sai com `0`. Com o lock ocupado por outra execução, também sai com `0`, em silêncio.
 
