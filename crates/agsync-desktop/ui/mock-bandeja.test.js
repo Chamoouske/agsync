@@ -75,3 +75,8 @@ test("update_app reports the download and the install, then the tray has no newe
   assert.equal(view.current, "0.20.0");
   assert.equal(view.items.some((i) => i.id === "update"), false);
 });
+
+test("the tray view of the mock has no installer field and only the fields of TrayView", async () => {
+  const view = await mock("tray");
+  assert.deepEqual(Object.keys(view).sort(), ["app_update", "configured", "current", "icon", "items", "newer", "repo", "scoop", "title"]);
+});

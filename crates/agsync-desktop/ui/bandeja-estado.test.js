@@ -131,3 +131,12 @@ test("installed by Scoop, the dialog never runs anything and wins over the app u
 test("installed by Scoop with nothing newer, there is no dialog", () => {
   assert.equal(updateDialog(view({ scoop: true, newer: null })), null);
 });
+
+test("no dialog mentions the standalone CLI update, the deb package or apt", () => {
+  for (const over of [{ app_update: true }, { scoop: true }, { scoop: true, app_update: true }]) {
+    const dialog = updateDialog(view(over));
+    const shown = [dialog.title, dialog.text, dialog.command, dialog.invoke].filter(Boolean).join("\n");
+    assert.doesNotMatch(shown, /agsync update|\.deb|\bapt\b|update_cli|run_update/i);
+    assert.ok(dialog.invoke === undefined || dialog.invoke === "update_app");
+  }
+});

@@ -499,3 +499,31 @@ fn a_deb_install_never_updates_itself() {
     };
     assert!(!load(&dirs, &deb, None).app_update);
 }
+
+#[test]
+fn the_tray_view_json_carries_exactly_the_fields_the_ui_reads() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    let value = serde_json::to_value(load(&dirs, &cli(false), NEWER)).unwrap();
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "app_update",
+            "configured",
+            "current",
+            "icon",
+            "items",
+            "newer",
+            "repo",
+            "scoop",
+            "title"
+        ]
+    );
+    assert!(value.get("installer").is_none());
+}
