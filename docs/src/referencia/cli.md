@@ -9,8 +9,8 @@ Visão de cada comando. A saída exata de `--help` de cada um está em [Ajuda da
 | `agsync diff` | o que o próximo `apply` muda, por agente |
 | `agsync apply [--yes] [--adopt]` | mostra o diff e os builds, pede confirmação e aplica |
 | `agsync rollback [--yes]` | reaplica o commit aplicado antes do atual, pelo mesmo fluxo de plano e apply |
-| `agsync check` | só lê o remoto: grava `pending.json` e notifica uma vez por novidade; antes, procura versão nova do agsync; roda pelo agendador |
-| `agsync hook` | imprime a linha de pendência e a de versão nova, sem rede; roda pelo perfil do shell |
+| `agsync check` | só lê o remoto: grava `pending.json` e notifica uma vez por novidade; roda pelo agendador |
+| `agsync hook` | imprime a linha de pendência, sem rede; roda pelo perfil do shell |
 | `agsync hook install [--yes]` | põe o hook nos perfis de PowerShell, pwsh, bash, zsh e fish |
 | `agsync hook remove` | tira o bloco do agsync de todos os perfis de shell |
 | `agsync schedule install` | registra o `check` periódico a cada `check_interval_minutes` |
@@ -33,7 +33,7 @@ Responder não a confirmação encerra o comando sem mudar nada e com código `0
 
 ## Linha de pendência
 
-Todo comando, menos `hook`, `check`, `apply` e `update`, imprime antes na stderr a linha de pendência e a de versão nova, se houver. O `hook` imprime as mesmas linhas na stdout.
+Todo comando, menos `hook`, `check`, `apply` e `update`, imprime antes na stderr a linha de pendência, se houver. O `hook` imprime a mesma linha na stdout.
 
 ## init
 
@@ -60,7 +60,7 @@ Não pergunta nada e nunca aplica. Se outra execução segura o lock, sai na hor
 
 ## hook
 
-Sem subcomando: imprime as linhas de pendência e de versão nova e, se nenhum `check` teve sucesso há mais que o dobro do intervalo, dispara um `check` em segundo plano. Nunca acessa a rede.
+Sem subcomando: imprime a linha de pendência e, se nenhum `check` teve sucesso há mais que o dobro do intervalo, dispara um `check` em segundo plano. Nunca acessa a rede.
 
 O bloco instalado nos perfis fica entre as linhas `# >>> agsync hook >>>` e `# <<< agsync hook <<<` e só chama o `agsync hook` se o binário existir. Perfis:
 

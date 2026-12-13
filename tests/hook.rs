@@ -108,3 +108,22 @@ fn hook_without_machine_does_nothing() {
     assert!(out.is_empty(), "{out}");
     assert!(!env.data.join("hook-started-check").exists());
 }
+
+#[test]
+fn hook_with_a_corrupt_or_future_pending_file_prints_nothing_and_exits_zero() {
+    let env = setup();
+    env.ok(&["check"]);
+    for text in [
+        r#"{"format":2,"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#,
+        "{ corrupt",
+        "",
+    ] {
+        std::fs::write(env.data.join("pending.json"), text).unwrap();
+        let (ok, out) = env.agsync(&["hook"]);
+        assert!(ok, "{out}");
+        assert!(out.is_empty(), "{text}: {out}");
+        let (ok, status) = env.agsync(&["status"]);
+        assert!(ok, "{status}");
+        assert!(!status.contains("pendente"), "{status}");
+    }
+}

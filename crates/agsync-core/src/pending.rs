@@ -5,12 +5,14 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::paths::Dirs;
 use crate::plan::Action;
 use crate::report::Report;
 use crate::resolved::Watched;
 use crate::secret::stale::Stale;
-use crate::update::Version;
+
+/// Version of the `pending.json` format this binary writes and reads; a file without
+/// `format` is version 1. See `docs/src/referencia/pending-json.md`.
+pub const FORMAT: u32 = 1;
 
 /// News found by `check` for one config commit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -119,13 +121,24 @@ impl Pending {
         }
     }
 
+    /// The file at `path`, or `None` when it is missing, unreadable, corrupt or of
+    /// another format: readers then see no pending news and the next check rewrites it.
     pub fn load(path: &Path) -> Option<Pending> {
         let text = std::fs::read_to_string(path).ok()?;
+        let header: Header = serde_json::from_str(&text).ok()?;
+        if header.format != FORMAT {
+            return None;
+        }
         serde_json::from_str(&text).ok()
     }
 
+    /// Writes the file in format [`FORMAT`] to a temporary and renames it over `path`.
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {
-        let text = serde_json::to_string_pretty(self)?;
+        let file = OnDisk {
+            format: FORMAT,
+            pending: self,
+        };
+        let text = serde_json::to_string_pretty(&file)?;
         crate::atomic::write_atomic(path, text.as_bytes())
     }
 
@@ -220,28 +233,21 @@ impl Pending {
     }
 }
 
-/// What the last `check` left for the user: its news and a newer agsync release. Read
-/// from `pending.json` and `update.json` only, never from the network.
-#[derive(Debug, Serialize)]
-pub struct Notices {
-    pub pending: Option<Pending>,
-    pub newer: Option<Version>,
+#[derive(Deserialize)]
+struct Header {
+    #[serde(default = "first_format")]
+    format: u32,
 }
 
-impl Notices {
-    pub fn load(dirs: &Dirs) -> Notices {
-        Notices {
-            pending: Pending::load(&dirs.pending_file()),
-            newer: crate::update::recorded(dirs),
-        }
-    }
+fn first_format() -> u32 {
+    1
+}
 
-    /// The lines `agsync hook` prints, pending first.
-    pub fn lines(&self) -> Vec<String> {
-        let pending = self.pending.as_ref().map(Pending::line);
-        let newer = self.newer.map(crate::update::line);
-        pending.into_iter().chain(newer).collect()
-    }
+#[derive(Serialize)]
+struct OnDisk<'a> {
+    format: u32,
+    #[serde(flatten)]
+    pending: &'a Pending,
 }
 
 /// `secret A alterado (claude: mcp x)`, one part per secret, names only.
@@ -428,6 +434,84 @@ mod tests {
             p.message(),
             "2 mudancas pendentes, secret DB alterado (claude: mcp x); rode `agsync apply`"
         );
+    }
+
+    fn pending_file() -> (crate::tmp::TempDir, std::path::PathBuf) {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("pending.json");
+        (tmp, file)
+    }
+
+    #[test]
+    fn saved_file_carries_the_format_version_and_leaves_no_temporary() {
+        let (tmp, file) = pending_file();
+        changes(1, 0).save(&file).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(json["format"], 1);
+        assert_eq!(json["commit"], "abcdef1234567890");
+        let names: Vec<_> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["pending.json"]);
+    }
+
+    #[test]
+    fn a_valid_file_loads() {
+        let (_tmp, file) = pending_file();
+        let text = r#"{
+            "format": 1,
+            "commit": "abcdef1234567890",
+            "checked_at": "2026-12-12T10:00:00Z",
+            "sources": [],
+            "kind": "changes",
+            "agents": {"claude": {"added": ["mcp m0"], "changed": [], "removed": [], "conflicts": []}},
+            "builds": []
+        }"#;
+        std::fs::write(&file, text).unwrap();
+        let mut expected = changes(1, 0);
+        expected.checked_at = "2026-12-12T10:00:00Z".into();
+        assert_eq!(Pending::load(&file), Some(expected));
+    }
+
+    #[test]
+    fn a_file_without_format_is_the_first_format() {
+        let (_tmp, file) = pending_file();
+        let text = r#"{"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#;
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(Pending::load(&file).map(|p| p.count()), Some(0));
+    }
+
+    #[test]
+    fn a_missing_file_is_no_pending() {
+        let (_tmp, file) = pending_file();
+        assert_eq!(Pending::load(&file), None);
+    }
+
+    #[test]
+    fn a_corrupt_file_is_no_pending() {
+        let (_tmp, file) = pending_file();
+        for text in [
+            "",
+            "{",
+            "null",
+            "[]",
+            r#"{"format":1,"commit":"c"}"#,
+            r#"{"format":"1"}"#,
+        ] {
+            std::fs::write(&file, text).unwrap();
+            assert_eq!(Pending::load(&file), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_file_of_a_future_format_is_no_pending() {
+        let (_tmp, file) = pending_file();
+        let text =
+            r#"{"format":2,"commit":"c","checked_at":"t","kind":"invalid","line":3,"reason":"x"}"#;
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(Pending::load(&file), None);
     }
 
     #[test]

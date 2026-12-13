@@ -26,8 +26,8 @@ pub enum Outcome {
     Done(String),
 }
 
-/// Runs one check: first a new agsync release, then the config repo. A busy lock exits
-/// at once, in silence; an unreachable remote is logged and is not an error.
+/// Runs one check of the config repo. A busy lock exits at once, in silence; an
+/// unreachable remote is logged and is not an error.
 pub fn check() -> anyhow::Result<()> {
     check_outcome().map(|_| ())
 }
@@ -41,7 +41,6 @@ fn check_in(dirs: &Dirs) -> anyhow::Result<Outcome> {
     let Some(_lock) = Lock::try_take(dirs)? else {
         return Ok(Outcome::Busy);
     };
-    checklog::write(dirs, &crate::update::refresh(dirs));
     match run(dirs) {
         Ok(text) => {
             let text = crate::secret::redact(&text);
@@ -78,9 +77,12 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
             Vec::new()
         }
     };
-    let told_secrets = Pending::load(&dirs.pending_file()).is_some_and(|p| !p.secrets.is_empty());
+    let file = dirs.pending_file();
+    let told = Pending::load(&file);
+    let told_secrets = told.as_ref().is_some_and(|p| !p.secrets.is_empty());
+    let unreadable = told.is_none() && file.exists();
     let watch = Watch::load(&dirs.watch_file());
-    let quiet = stale.is_empty() && !told_secrets;
+    let quiet = stale.is_empty() && !told_secrets && !unreadable;
     if quiet && watch.is_some_and(|w| w.unchanged(&remote)) {
         return Ok(format!("sem novidade em {remote}"));
     }

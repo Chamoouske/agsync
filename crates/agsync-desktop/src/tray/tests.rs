@@ -37,13 +37,7 @@ fn three_changes(dirs: &Dirs) {
     );
 }
 
-fn newer(dirs: &Dirs) {
-    std::fs::write(
-        dirs.update_file(),
-        r#"{"version":"999.0.0","notified":true}"#,
-    )
-    .unwrap();
-}
+const NEWER: Option<Version> = Some(Version(999, 0, 0));
 
 fn ids(view: &TrayView) -> Vec<Action> {
     view.items.iter().map(|i| i.id).collect()
@@ -52,7 +46,7 @@ fn ids(view: &TrayView) -> Vec<Action> {
 #[test]
 fn a_machine_with_nothing_found_is_up_to_date() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::UpToDate);
     assert_eq!(view.title, "Em dia");
     assert_eq!(
@@ -66,7 +60,7 @@ fn a_machine_with_nothing_found_is_up_to_date() {
 fn changes_found_by_check_are_pending_and_open_the_review() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     three_changes(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(view.title, "3 mudanças pendentes (8b41d07)");
     assert_eq!(ids(&view), [Action::Review, Action::Panel, Action::Quit]);
@@ -81,7 +75,7 @@ fn one_change_is_singular() {
         r#""kind":"changes","agents":{"claude":{"added":["mcp a"],"changed":[],"removed":[],"conflicts":[]}},"builds":[]"#,
     );
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "1 mudança pendente (8b41d07)"
     );
 }
@@ -93,7 +87,7 @@ fn only_manual_installs_are_still_pending() {
         &dirs,
         r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":[],"conflicts":["mcp github"]}},"builds":[]"#,
     );
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(view.title, "1 instalação manual com o mesmo nome (8b41d07)");
 }
@@ -102,7 +96,7 @@ fn only_manual_installs_are_still_pending() {
 fn news_without_item_changes_is_pending_to_review() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     pending(&dirs, r#""kind":"changes","agents":{},"builds":[]"#);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(view.title, "Pendências para revisar (8b41d07)");
 }
@@ -114,7 +108,7 @@ fn an_invalid_agsync_yaml_is_a_problem_that_opens_health() {
         &dirs,
         r#""kind":"invalid","line":4,"reason":"mcp 'context7': url e command juntos""#,
     );
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Problem);
     assert_eq!(view.title, "agsync.yaml inválido no commit 8b41d07");
     assert_eq!(ids(&view), [Action::Health, Action::Panel, Action::Quit]);
@@ -123,8 +117,7 @@ fn an_invalid_agsync_yaml_is_a_problem_that_opens_health() {
 #[test]
 fn a_newer_release_offers_the_update_with_its_version() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    newer(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), NEWER);
     assert_eq!(view.icon, Icon::Update);
     assert_eq!(
         view.title,
@@ -140,8 +133,7 @@ fn a_newer_release_offers_the_update_with_its_version() {
 fn pending_changes_win_the_icon_but_the_update_stays_in_the_menu() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     three_changes(&dirs);
-    newer(&dirs);
-    let view = load(&dirs, &cli(true));
+    let view = load(&dirs, &cli(true), NEWER);
     assert_eq!(view.icon, Icon::Pending);
     assert!(view.scoop);
     assert_eq!(
@@ -151,18 +143,34 @@ fn pending_changes_win_the_icon_but_the_update_stays_in_the_menu() {
 }
 
 #[test]
-fn an_old_update_json_is_no_news() {
+fn an_older_or_the_same_release_is_no_news() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    std::fs::write(dirs.update_file(), r#"{"version":"0.0.1","notified":true}"#).unwrap();
-    let view = load(&dirs, &cli(false));
+    for found in [Some(Version(0, 0, 1)), Some(Version::current())] {
+        let view = load(&dirs, &cli(false), found);
+        assert_eq!(view.icon, Icon::UpToDate);
+        assert_eq!(view.newer, None);
+        assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
+    }
+}
+
+#[test]
+fn a_leftover_update_json_is_no_news() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    std::fs::write(
+        dirs.data.join("update.json"),
+        r#"{"version":"999.0.0","notified":true}"#,
+    )
+    .unwrap();
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::UpToDate);
     assert_eq!(view.newer, None);
+    assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
 }
 
 #[test]
 fn a_machine_without_machine_toml_is_offered_the_setup() {
     let (_tmp, dirs) = machine();
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert!(!view.configured);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(view.title, "Máquina não configurada");
@@ -174,7 +182,7 @@ fn a_machine_without_machine_toml_is_offered_the_setup() {
 fn a_broken_machine_toml_is_a_problem() {
     let (_tmp, dirs) = machine();
     std::fs::write(dirs.machine_file(), "repo = ").unwrap();
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Problem);
     assert_eq!(view.title, "Não consegui ler o machine.toml");
     assert_eq!(view.repo, None);
@@ -184,7 +192,7 @@ fn a_broken_machine_toml_is_a_problem() {
 #[test]
 fn the_repo_in_the_header_never_shows_a_token() {
     let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
-    let repo = load(&dirs, &cli(false)).repo.unwrap();
+    let repo = load(&dirs, &cli(false), None).repo.unwrap();
     assert!(!repo.contains("s3cr3t"), "{repo}");
 }
 
@@ -228,8 +236,7 @@ fn action_ids_round_trip_and_unknown_ids_are_none() {
 fn an_invalid_agsync_yaml_wins_the_icon_over_a_newer_release() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     invalid(&dirs);
-    newer(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), NEWER);
     assert_eq!(view.icon, Icon::Problem);
     assert_eq!(view.title, "agsync.yaml inválido no commit 8b41d07");
     assert_eq!(
@@ -243,8 +250,7 @@ fn an_invalid_agsync_yaml_wins_the_icon_over_a_newer_release() {
 fn a_problem_with_machine_toml_wins_over_a_newer_release() {
     let (_tmp, dirs) = machine();
     std::fs::write(dirs.machine_file(), "repo = ").unwrap();
-    newer(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), NEWER);
     assert_eq!(view.icon, Icon::Problem);
     assert_eq!(
         ids(&view),
@@ -255,8 +261,7 @@ fn a_problem_with_machine_toml_wins_over_a_newer_release() {
 #[test]
 fn an_unconfigured_machine_keeps_the_setup_icon_with_a_newer_release() {
     let (_tmp, dirs) = machine();
-    newer(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), NEWER);
     assert!(!view.configured);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(
@@ -272,7 +277,7 @@ fn two_manual_installs_are_plural() {
         &dirs,
         r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":[],"conflicts":["mcp a","mcp b"]}},"builds":[]"#,
     );
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::Pending);
     assert_eq!(
         view.title,
@@ -288,7 +293,7 @@ fn manual_installs_across_agents_are_summed() {
         r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":[],"conflicts":["mcp a"]},"codex":{"added":[],"changed":[],"removed":[],"conflicts":["mcp b"]}},"builds":[]"#,
     );
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "2 instalações manuais com o mesmo nome (8b41d07)"
     );
 }
@@ -301,7 +306,7 @@ fn changes_with_manual_installs_count_only_the_changes() {
         r#""kind":"changes","agents":{"claude":{"added":["a"],"changed":[],"removed":[],"conflicts":["mcp x","mcp y"]}},"builds":[]"#,
     );
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "1 mudança pendente (8b41d07)"
     );
 }
@@ -314,7 +319,7 @@ fn removed_items_count_as_changes() {
         r#""kind":"changes","agents":{"claude":{"added":[],"changed":[],"removed":["a","b"],"conflicts":[]}},"builds":[]"#,
     );
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "2 mudanças pendentes (8b41d07)"
     );
 }
@@ -327,7 +332,7 @@ fn builds_alone_are_counted_as_changes() {
         r#""kind":"changes","agents":{},"builds":[{"name":"a","repo":"r","sha":"s"},{"name":"b","repo":"r","sha":"s"}]"#,
     );
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "2 mudanças pendentes (8b41d07)"
     );
 }
@@ -336,7 +341,7 @@ fn builds_alone_are_counted_as_changes() {
 fn a_corrupt_pending_json_is_ignored() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     std::fs::write(dirs.pending_file(), "{not json").unwrap();
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::UpToDate);
     assert_eq!(view.title, "Em dia");
     assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
@@ -346,61 +351,27 @@ fn a_corrupt_pending_json_is_ignored() {
 fn an_empty_pending_json_is_ignored() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     std::fs::write(dirs.pending_file(), "").unwrap();
-    assert_eq!(load(&dirs, &cli(false)).icon, Icon::UpToDate);
+    assert_eq!(load(&dirs, &cli(false), None).icon, Icon::UpToDate);
 }
 
 #[test]
-fn a_corrupt_update_json_is_no_news() {
+fn a_pending_json_of_a_future_format_is_ignored() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    std::fs::write(dirs.update_file(), "garbage").unwrap();
-    let view = load(&dirs, &cli(false));
+    pending(
+        &dirs,
+        r#""format":2,"kind":"changes","agents":{"claude":{"added":["mcp a"],"changed":[],"removed":[],"conflicts":[]}},"builds":[]"#,
+    );
+    let view = load(&dirs, &cli(false), None);
     assert_eq!(view.icon, Icon::UpToDate);
-    assert_eq!(view.newer, None);
+    assert_eq!(view.title, "Em dia");
     assert_eq!(ids(&view), [Action::Panel, Action::Quit]);
-}
-
-#[test]
-fn an_update_json_with_an_unparsable_version_is_no_news() {
-    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    std::fs::write(
-        dirs.update_file(),
-        r#"{"version":"banana","notified":true}"#,
-    )
-    .unwrap();
-    let view = load(&dirs, &cli(false));
-    assert_eq!(view.icon, Icon::UpToDate);
-    assert_eq!(view.newer, None);
-}
-
-#[test]
-fn the_current_version_is_not_news() {
-    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    std::fs::write(
-        dirs.update_file(),
-        format!(r#"{{"version":"{}","notified":true}}"#, Version::current()),
-    )
-    .unwrap();
-    let view = load(&dirs, &cli(false));
-    assert_eq!(view.icon, Icon::UpToDate);
-    assert_eq!(view.newer, None);
-}
-
-#[test]
-fn a_corrupt_update_json_does_not_hide_pending_changes() {
-    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    three_changes(&dirs);
-    std::fs::write(dirs.update_file(), "garbage").unwrap();
-    let view = load(&dirs, &cli(false));
-    assert_eq!(view.icon, Icon::Pending);
-    assert_eq!(ids(&view), [Action::Review, Action::Panel, Action::Quit]);
 }
 
 #[test]
 fn the_menu_always_ends_with_quit_and_has_one_update_item_at_most() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     three_changes(&dirs);
-    newer(&dirs);
-    let view = load(&dirs, &cli(false));
+    let view = load(&dirs, &cli(false), NEWER);
     assert_eq!(view.items.last().unwrap().id, Action::Quit);
     assert_eq!(view.items.last().unwrap().label, "Sair");
     assert_eq!(
@@ -413,8 +384,8 @@ fn the_menu_always_ends_with_quit_and_has_one_update_item_at_most() {
 #[test]
 fn the_scoop_flag_is_passed_through() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    assert!(load(&dirs, &cli(true)).scoop);
-    assert!(!load(&dirs, &cli(false)).scoop);
+    assert!(load(&dirs, &cli(true), None).scoop);
+    assert!(!load(&dirs, &cli(false), None).scoop);
 }
 
 #[test]
@@ -424,8 +395,8 @@ fn the_installer_flag_is_passed_through() {
         installer: true,
         ..cli(false)
     };
-    assert!(load(&dirs, &shipped).installer);
-    assert!(!load(&dirs, &cli(false)).installer);
+    assert!(load(&dirs, &shipped, None).installer);
+    assert!(!load(&dirs, &cli(false), None).installer);
 }
 
 #[test]
@@ -435,8 +406,8 @@ fn the_app_update_flag_is_passed_through() {
         app_update: true,
         ..cli(false)
     };
-    assert!(load(&dirs, &updater).app_update);
-    assert!(!load(&dirs, &cli(false)).app_update);
+    assert!(load(&dirs, &updater, None).app_update);
+    assert!(!load(&dirs, &cli(false), None).app_update);
 }
 
 #[test]
@@ -452,7 +423,7 @@ fn the_app_updates_itself_on_the_windows_installers_and_the_appimage_only() {
 #[test]
 fn the_header_repo_without_credentials_keeps_host_path_and_ref() {
     let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
-    let repo = load(&dirs, &cli(false)).repo.unwrap();
+    let repo = load(&dirs, &cli(false), None).repo.unwrap();
     assert!(repo.contains("github.com/acme/agent-config"), "{repo}");
     assert!(!repo.contains("user:"), "{repo}");
     assert!(repo.ends_with(" · main"), "{repo}");
@@ -467,7 +438,7 @@ fn a_short_commit_is_shown_whole() {
     )
     .unwrap();
     assert_eq!(
-        load(&dirs, &cli(false)).title,
+        load(&dirs, &cli(false), None).title,
         "Pendências para revisar (abc)"
     );
 }
@@ -484,14 +455,13 @@ fn cli(scoop: bool) -> Cli {
 #[test]
 fn the_update_is_judged_against_the_cli_next_to_the_app() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    newer(&dirs);
     let updated = Cli {
         version: Version(999, 0, 0),
         scoop: false,
         installer: false,
         app_update: false,
     };
-    let view = load(&dirs, &updated);
+    let view = load(&dirs, &updated, NEWER);
     assert_eq!(view.current, "999.0.0");
     assert_eq!(view.newer, None);
     assert_eq!(view.icon, Icon::UpToDate);
@@ -502,7 +472,7 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
         installer: false,
         app_update: false,
     };
-    let view = load(&dirs, &older);
+    let view = load(&dirs, &older, NEWER);
     assert_eq!(view.title, "agsync 999.0.0 disponível (atual 998.1.0)");
 }
 
@@ -514,7 +484,10 @@ fn news_from_a_commit_never_recorded_has_no_empty_parentheses() {
         r#"{"commit":"","checked_at":"2026-12-01T10:00:00Z","kind":"changes","agents":{},"builds":[]}"#,
     )
     .unwrap();
-    assert_eq!(load(&dirs, &cli(false)).title, "Pendências para revisar");
+    assert_eq!(
+        load(&dirs, &cli(false), None).title,
+        "Pendências para revisar"
+    );
 }
 
 #[test]
@@ -525,7 +498,7 @@ fn a_deb_install_never_updates_itself_and_keeps_the_installer_flag() {
         app_update: updates_itself(Some(BundleType::Deb)),
         ..cli(false)
     };
-    let view = load(&dirs, &deb);
+    let view = load(&dirs, &deb, None);
     assert!(view.installer);
     assert!(!view.app_update);
 }

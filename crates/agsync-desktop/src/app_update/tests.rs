@@ -232,3 +232,54 @@ fn the_steps_serialize_as_the_window_reads_them() {
         serde_json::json!({ "kind": "installing" })
     );
 }
+
+fn ask_newer(endpoint: &str) -> anyhow::Result<Option<Version>> {
+    let app = app(endpoint);
+    let updater = app.updater().unwrap();
+    tauri::async_runtime::block_on(newer(&updater))
+}
+
+#[test]
+fn a_newer_version_in_latest_json_is_found() {
+    let base = serve(vec![("/latest.json", latest("http://unused", "999.0.0"))]);
+    let found = ask_newer(&format!("{base}/latest.json")).unwrap();
+    assert_eq!(found, Some(Version(999, 0, 0)));
+}
+
+#[test]
+fn the_same_or_an_older_version_is_no_news() {
+    for version in ["0.1.0", "0.0.9"] {
+        let base = serve(vec![("/latest.json", latest("http://unused", version))]);
+        let found = ask_newer(&format!("{base}/latest.json")).unwrap();
+        assert_eq!(found, None, "{version}");
+    }
+}
+
+#[test]
+fn a_release_without_latest_json_fails_the_ask() {
+    let base = serve(vec![]);
+    let error = format!(
+        "{:#}",
+        ask_newer(&format!("{base}/latest.json")).unwrap_err()
+    );
+    assert!(error.contains("latest.json"), "{error}");
+}
+
+#[test]
+fn a_version_that_is_not_three_numbers_fails_the_ask_and_says_which() {
+    let base = serve(vec![(
+        "/latest.json",
+        latest("http://unused", "999.0.0-rc1"),
+    )]);
+    let error = format!(
+        "{:#}",
+        ask_newer(&format!("{base}/latest.json")).unwrap_err()
+    );
+    assert!(error.contains("999.0.0-rc1"), "{error}");
+}
+
+#[test]
+fn a_failed_ask_is_asked_again_sooner() {
+    assert!(next_look(false) < next_look(true));
+    assert_eq!(next_look(true), LOOK_EVERY);
+}

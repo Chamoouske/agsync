@@ -1,6 +1,5 @@
 //! `agsync hook`: run by the shell at startup. Never touches the network: prints the
-//! pending and new version lines and, when no check ran for too long, starts one in the
-//! background.
+//! pending line and, when no check ran for too long, starts one in the background.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -10,14 +9,14 @@ use anyhow::Context;
 
 use crate::machine::Machine;
 use crate::paths::Dirs;
-use crate::pending::Notices;
+use crate::pending::Pending;
 
-/// Prints the pending and new version lines, if any, and starts a background check when the last one is
+/// Prints the pending line, if any, and starts a background check when the last one is
 /// older than twice the interval (no working scheduler, as in WSL without systemd).
 pub fn hook() -> anyhow::Result<()> {
     let dirs = Dirs::from_env()?;
-    for line in Notices::load(&dirs).lines() {
-        crate::say::out!("{line}");
+    if let Some(pending) = Pending::load(&dirs.pending_file()) {
+        crate::say::out!("{}", pending.line());
     }
     if check_overdue(&dirs) {
         start_check(&dirs)?;
@@ -25,14 +24,14 @@ pub fn hook() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The pending and new version lines on stderr, for commands that do not handle
+/// The pending line on stderr, for commands that do not handle
 /// `pending.json` themselves.
 pub fn warn_pending() {
     let Ok(dirs) = Dirs::from_env() else {
         return;
     };
-    for line in Notices::load(&dirs).lines() {
-        crate::say::err!("{line}");
+    if let Some(pending) = Pending::load(&dirs.pending_file()) {
+        crate::say::err!("{}", pending.line());
     }
 }
 

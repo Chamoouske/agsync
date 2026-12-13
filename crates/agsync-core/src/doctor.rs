@@ -169,7 +169,7 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
     }
     check_git(checks);
     let dirs = Dirs::from_env()?;
-    check_version(checks, &dirs);
+    check_version(checks);
     check_agents(checks);
     check_secrets_file(checks, &dirs);
     check_backups(checks, &dirs);
@@ -262,11 +262,8 @@ pub fn hint(error: &str) -> Option<&'static str> {
     None
 }
 
-fn check_version(checks: &mut Report, dirs: &Dirs) {
+fn check_version(checks: &mut Report) {
     checks.info(&format!("agsync {}", crate::update::Version::current()));
-    if let Some(newer) = crate::update::recorded(dirs) {
-        checks.info(&crate::update::line(newer));
-    }
     if let Some(warning) = agsync_path::warning(&crate::which::find_all("agsync")) {
         checks.warn(&warning);
     }

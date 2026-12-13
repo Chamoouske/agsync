@@ -9,7 +9,6 @@ use std::process::Stdio;
 
 use anyhow::Context;
 
-use crate::paths::Dirs;
 use crate::update::{self, Version};
 
 /// Where the release assets live; `AGSYNC_INSTALL_BASE_URL` overrides it, as in the
@@ -32,11 +31,9 @@ fn release_asset(os: &str, arch: &str) -> Option<&'static str> {
 
 /// Updates to the latest release after one confirmation.
 pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
-    let dirs = Dirs::from_env()?;
     let current = Version::current();
     let latest = update::latest()?;
     if latest <= current {
-        update::clear(&dirs)?;
         crate::say::out!("agsync {current} ja e a ultima versao");
         return Ok(true);
     }
@@ -64,7 +61,6 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
         return Ok(true);
     }
     install(&exe, latest, asset)?;
-    update::clear(&dirs)?;
     crate::say::out!("agsync atualizado para {latest}");
     Ok(true)
 }
