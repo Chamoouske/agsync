@@ -19,17 +19,13 @@ export function icons(current) {
   return ICONS.map((icon) => ({ ...icon, current: icon.id === current }));
 }
 
-/** Where the app's new installer is downloaded. */
-const RELEASES = "https://github.com/Chamoouske/agsync/releases";
-
 /**
- * The question before updating agsync, or `null` without a newer version. Installed by Scoop,
- * the app does not run anything: Scoop does not update an agsync that is running, so it only
- * shows the command. An app that updates itself (Windows installers and AppImage) runs
- * `update_app`, which installs the new app with its CLI and reopens it. Shipped by the deb, it
- * only points to the new package, which updates the app and the CLI together. A CLI on its own
- * runs `update_cli`. `invoke` is the command "Atualizar" calls; `command`, what the user sees to
- * run, if anything.
+ * The question before updating agsync, or `null` when there is nothing the tray can update.
+ * Installed by Scoop, the app does not run anything: Scoop does not update an agsync that is
+ * running, so it only shows the command. An app that updates itself (Windows installers and
+ * AppImage) runs `update_app`, which installs the new app with its CLI and reopens it. Any other
+ * install never gets a newer version from the app's updater. `invoke` is the command "Atualizar"
+ * calls; `command`, what the user sees to run, if anything.
  * @param {import("./ipc.js").TrayView} view
  */
 export function updateDialog(view) {
@@ -45,29 +41,15 @@ export function updateDialog(view) {
       text: "O agsync foi instalado pelo Scoop, que atualiza o app e a CLI juntos, mas não com o app aberto. Feche o app em Sair, na bandeja, rode no terminal o comando abaixo e abra o agsync de novo pelo menu Iniciar:",
     };
   }
-  if (view.app_update) {
-    return {
-      title,
-      run: true,
-      invoke: "update_app",
-      command: null,
-      text: "Baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova. A CLI vem junto, na mesma versão. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo.",
-    };
-  }
-  if (view.installer) {
-    return {
-      title,
-      run: false,
-      command: RELEASES,
-      text: "A CLI veio com o app pelo .deb, que o app não atualiza sozinho. Baixe o agsync-desktop-amd64.deb novo da página de releases e rode sudo apt install ./agsync-desktop-amd64.deb: ele atualiza o app e a CLI juntos, na mesma versão.",
-    };
+  if (!view.app_update) {
+    return null;
   }
   return {
     title,
     run: true,
-    invoke: "update_cli",
-    command: "agsync update",
-    text: "Roda agsync update: baixa a release, confere o SHA256 e troca o binário da CLI ao lado do app.",
+    invoke: "update_app",
+    command: null,
+    text: "Baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova. A CLI vem junto, na mesma versão. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo.",
   };
 }
 

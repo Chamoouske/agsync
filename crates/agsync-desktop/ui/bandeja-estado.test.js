@@ -11,6 +11,7 @@ const view = (over = {}) => ({
   current: "0.19.1",
   newer: "0.20.0",
   scoop: false,
+  app_update: false,
   ...over,
 });
 
@@ -21,16 +22,8 @@ test("the four icons are listed with the current one marked", () => {
   assert.deepEqual(list.filter((i) => i.current).map((i) => i.id), ["pending"]);
 });
 
-test("the update runs agsync update after the question", () => {
-  const dialog = updateDialog(view());
-  assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
-  assert.equal(dialog.run, true);
-  assert.equal(dialog.command, "agsync update");
-  assert.equal(dialog.invoke, "update_cli");
-});
-
 test("an app that updates itself downloads, installs and reopens it with the CLI", () => {
-  const dialog = updateDialog(view({ installer: true, app_update: true }));
+  const dialog = updateDialog(view({ app_update: true }));
   assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
   assert.equal(dialog.run, true);
   assert.equal(dialog.invoke, "update_app");
@@ -55,20 +48,6 @@ test("installed by Scoop, the dialog says to quit the app before and to open it 
   const text = updateDialog(view({ scoop: true })).text;
   assert.match(text, /Sair/);
   assert.match(text, /menu Iniciar/);
-});
-
-test("installed with the app by the deb, the update points to the release and apt and runs nothing", () => {
-  const dialog = updateDialog(view({ installer: true, app_update: false }));
-  assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");
-  assert.equal(dialog.run, false);
-  assert.equal(dialog.command, "https://github.com/Chamoouske/agsync/releases");
-  assert.match(dialog.text, /\.deb/);
-  assert.match(dialog.text, /sudo apt install \.\/agsync-desktop-amd64\.deb/);
-  assert.doesNotMatch(dialog.text, /agsync update/);
-});
-
-test("installed by Scoop next to the app, Scoop still updates it", () => {
-  assert.equal(updateDialog(view({ scoop: true, installer: true })).command, "scoop update agsync");
 });
 
 test("without a newer version there is nothing to update", () => {
@@ -117,23 +96,13 @@ test("the app's update says how much was downloaded, then that it reopens", () =
   assert.equal(updateProgress({ kind: "installing" }), "Instalando: o app fecha e reabre na versão nova");
 });
 
-test("the CLI on its own runs update_cli and shows agsync update", () => {
-  const dialog = updateDialog(view({ installer: false, app_update: false }));
-  assert.equal(dialog.invoke, "update_cli");
-  assert.equal(dialog.command, "agsync update");
+test("without the app's updater nor Scoop there is no dialog, even with a newer version", () => {
+  assert.equal(updateDialog(view({ app_update: false, scoop: false })), null);
 });
 
 test("only the app's own update runs update_app", () => {
-  for (const over of [{ installer: true }, { installer: false }, { scoop: true }]) {
-    assert.notEqual(updateDialog(view({ ...over, app_update: false }))?.invoke, "update_app");
-  }
+  assert.notEqual(updateDialog(view({ scoop: true, app_update: false }))?.invoke, "update_app");
   assert.equal(updateDialog(view({ app_update: true, newer: null })), null);
-});
-
-test("the deb dialog runs nothing and has no command to invoke", () => {
-  const dialog = updateDialog(view({ installer: true, app_update: false }));
-  assert.equal(dialog.run, false);
-  assert.equal(dialog.invoke, undefined);
 });
 
 test("updateProgress shows 0% at the start, 100% at the end and floors the percentage", () => {
@@ -148,11 +117,11 @@ test("the download never reads over 100% when the server miscounts", () => {
 });
 
 test("the app's update warns that the MSI asks for administrator rights", () => {
-  assert.match(updateDialog(view({ installer: true, app_update: true })).text, /MSI.*administrador/);
+  assert.match(updateDialog(view({ app_update: true })).text, /MSI.*administrador/);
 });
 
 test("installed by Scoop, the dialog never runs anything and wins over the app updater", () => {
-  const dialog = updateDialog(view({ scoop: true, app_update: true, installer: true }));
+  const dialog = updateDialog(view({ scoop: true, app_update: true }));
   assert.equal(dialog.run, false);
   assert.equal(dialog.command, "scoop update agsync");
   assert.equal(dialog.invoke, undefined);
@@ -161,4 +130,13 @@ test("installed by Scoop, the dialog never runs anything and wins over the app u
 
 test("installed by Scoop with nothing newer, there is no dialog", () => {
   assert.equal(updateDialog(view({ scoop: true, newer: null })), null);
+});
+
+test("no dialog mentions the standalone CLI update, the deb package or apt", () => {
+  for (const over of [{ app_update: true }, { scoop: true }, { scoop: true, app_update: true }]) {
+    const dialog = updateDialog(view(over));
+    const shown = [dialog.title, dialog.text, dialog.command, dialog.invoke].filter(Boolean).join("\n");
+    assert.doesNotMatch(shown, /agsync update|\.deb|\bapt\b|update_cli|run_update/i);
+    assert.ok(dialog.invoke === undefined || dialog.invoke === "update_app");
+  }
 });

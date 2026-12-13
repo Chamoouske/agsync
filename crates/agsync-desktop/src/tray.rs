@@ -52,8 +52,6 @@ pub struct TrayView {
     pub newer: Option<String>,
     /// Scoop installed the CLI: the update is `scoop update agsync`, run by the user.
     pub scoop: bool,
-    /// The app's installer shipped the CLI: the update is the app's new installer.
-    pub installer: bool,
     /// The app updates itself, with the CLI inside: "Atualizar" downloads, installs and reopens it.
     pub app_update: bool,
 }
@@ -96,16 +94,13 @@ impl Action {
     }
 }
 
-/// The CLI next to the app: `agsync update` replaces it, so its version, not the app's, is the
-/// one a newer release is judged against.
+/// The CLI next to the app: its version, not the app's, is the one a newer release is judged
+/// against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cli {
     pub version: Version,
     /// Scoop installed it: the update is `scoop update agsync`, run by the user.
     pub scoop: bool,
-    /// The app's installer shipped it next to the app: the update is the app's new installer,
-    /// which keeps the app and the CLI on the same version.
-    pub installer: bool,
     /// The app updates itself from the release's `latest.json`, see [`updates_itself`].
     pub app_update: bool,
 }
@@ -156,7 +151,6 @@ pub fn load(dirs: &Dirs, cli: &Cli, found: Option<Version>) -> TrayView {
         current: cli.version.to_string(),
         newer: newer.map(|v| v.to_string()),
         scoop: cli.scoop,
-        installer: cli.installer,
         app_update: cli.app_update,
     }
 }
