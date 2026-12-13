@@ -55,7 +55,18 @@ const SUFFIXES: &[&str] = &[
     "cao", "coes", "sao", "soes", "avel", "ivel", "aveis", "iveis",
 ];
 
-const KEPT: &[&str] = &["ilegivel", "agsync.yaml invalido", "remoto inacessivel"];
+const KEPT: &[(&str, &str)] = &[
+    ("agent/link.rs", "ilegivel"),
+    ("history.rs", "agsync.yaml invalido"),
+    ("history.rs", "remoto inacessivel"),
+];
+
+fn kept_in(file: &Path) -> Vec<&'static str> {
+    KEPT.iter()
+        .filter(|(place, _)| file.ends_with(place))
+        .map(|(_, phrase)| *phrase)
+        .collect()
+}
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -134,8 +145,8 @@ fn line_of(text: &str, at: usize) -> usize {
     text[..at].matches('\n').count() + 1
 }
 
-fn unaccented(literal: &str) -> Vec<String> {
-    let literal = KEPT
+fn unaccented(literal: &str, kept: &[&str]) -> Vec<String> {
+    let literal = kept
         .iter()
         .fold(literal.to_string(), |text, kept| text.replace(kept, " "));
     let literal = literal.as_str();
@@ -180,8 +191,9 @@ fn user_messages_in_core_and_cli_keep_their_accents() {
     let mut offenders = Vec::new();
     for file in &files {
         let text = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+        let kept = kept_in(file);
         for (line, literal) in literals(without_tests(&text)) {
-            for word in unaccented(&literal) {
+            for word in unaccented(&literal, &kept) {
                 let place = file.strip_prefix(root).unwrap().display();
                 offenders.push(format!("{place}:{line}: {word}"));
             }
@@ -197,23 +209,23 @@ fn user_messages_in_core_and_cli_keep_their_accents() {
 #[test]
 fn the_check_flags_unaccented_words_and_keeps_identifiers() {
     assert_eq!(
-        unaccented("ref nao encontrada; versao nova"),
+        unaccented("ref nao encontrada; versao nova", &[]),
         ["nao", "versao"]
     );
     assert_eq!(
-        unaccented("1 instalacao e 2 mudancas"),
+        unaccented("1 instalacao e 2 mudancas", &[]),
         ["instalacao", "mudancas"]
     );
     assert_eq!(
-        unaccented("Mudanças só valem após reiniciar"),
+        unaccented("Mudanças só valem após reiniciar", &[]),
         Vec::<String>::new()
     );
     assert_eq!(
-        unaccented("docs/solucao-de-problemas.html"),
+        unaccented("docs/solucao-de-problemas.html", &[]),
         Vec::<String>::new()
     );
-    assert_eq!(unaccented("so-do-arquivo-cl1"), Vec::<String>::new());
-    assert_eq!(unaccented("remoto inacessivel"), Vec::<String>::new());
+    assert_eq!(unaccented("so-do-arquivo-cl1", &[]), Vec::<String>::new());
+    assert_eq!(unaccented("remoto inacessivel", &[]), ["inacessivel"]);
 }
 
 #[test]
@@ -224,26 +236,31 @@ fn literals_are_read_past_comments_chars_and_raw_strings() {
 }
 
 #[test]
-fn the_allowlist_keeps_only_its_own_words() {
+fn the_allowlist_keeps_only_its_own_words_and_only_where_it_is_matched() {
+    let kept = kept_in(Path::new("crates/agsync-core/src/history.rs"));
+    assert!(kept_in(Path::new("crates/agsync-core/src/check.rs")).is_empty());
     assert_eq!(
-        unaccented("agsync.yaml invalido no commit"),
+        unaccented("agsync.yaml invalido no commit", &kept),
         Vec::<String>::new()
     );
-    assert_eq!(unaccented("arquivo ilegivel"), Vec::<String>::new());
-    assert_eq!(unaccented("remoto inacessivel; nao mudou"), ["nao"]);
-    assert_eq!(unaccented("agsync.yaml invalido"), Vec::<String>::new());
-    assert_eq!(unaccented("config invalido"), ["invalido"]);
+    assert_eq!(unaccented("arquivo ilegivel", &kept), ["ilegivel"]);
+    assert_eq!(unaccented("remoto inacessivel; nao mudou", &kept), ["nao"]);
+    assert_eq!(
+        unaccented("agsync.yaml invalido", &kept),
+        Vec::<String>::new()
+    );
+    assert_eq!(unaccented("config invalido", &kept), ["invalido"]);
 }
 
 #[test]
 fn words_are_matched_whole_ignoring_case_and_accented_forms() {
-    assert_eq!(unaccented("Nao e VOCE"), ["Nao", "VOCE"]);
-    assert_eq!(unaccented("nãos naos sozinho"), Vec::<String>::new());
-    assert_eq!(unaccented("só não já até"), Vec::<String>::new());
-    assert_eq!(unaccented("`nao`"), ["nao"]);
-    assert_eq!(unaccented("--nao-ja=so"), Vec::<String>::new());
-    assert_eq!(unaccented("a.nao"), Vec::<String>::new());
-    assert_eq!(unaccented("config_nao"), Vec::<String>::new());
+    assert_eq!(unaccented("Nao e VOCE", &[]), ["Nao", "VOCE"]);
+    assert_eq!(unaccented("nãos naos sozinho", &[]), Vec::<String>::new());
+    assert_eq!(unaccented("só não já até", &[]), Vec::<String>::new());
+    assert_eq!(unaccented("`nao`", &[]), ["nao"]);
+    assert_eq!(unaccented("--nao-ja=so", &[]), Vec::<String>::new());
+    assert_eq!(unaccented("a.nao", &[]), Vec::<String>::new());
+    assert_eq!(unaccented("config_nao", &[]), Vec::<String>::new());
 }
 
 #[test]
