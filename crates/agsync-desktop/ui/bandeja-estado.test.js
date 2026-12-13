@@ -51,6 +51,12 @@ test("installed by Scoop, the update only shows the command to run", () => {
   assert.match(dialog.text, /Scoop/);
 });
 
+test("installed by Scoop, the dialog says to quit the app before and to open it again after", () => {
+  const text = updateDialog(view({ scoop: true })).text;
+  assert.match(text, /Sair/);
+  assert.match(text, /menu Iniciar/);
+});
+
 test("installed with the app by the deb, the update points to the release and apt and runs nothing", () => {
   const dialog = updateDialog(view({ installer: true, app_update: false }));
   assert.equal(dialog.title, "Atualizar agsync de 0.19.1 para 0.20.0?");

@@ -421,6 +421,14 @@ fn the_app_updates_itself_on_the_windows_installers_and_the_appimage_only() {
 }
 
 #[test]
+fn an_app_scoop_installed_leaves_updates_to_scoop_even_from_the_msi() {
+    assert!(!installs_updates(Some(BundleType::Msi), true));
+    assert!(!installs_updates(Some(BundleType::Nsis), true));
+    assert!(installs_updates(Some(BundleType::Msi), false));
+    assert!(!installs_updates(None, false));
+}
+
+#[test]
 fn the_header_repo_without_credentials_keeps_host_path_and_ref() {
     let (_tmp, dirs) = configured("https://user:s3cr3t@github.com/acme/agent-config");
     let repo = load(&dirs, &cli(false), None).repo.unwrap();

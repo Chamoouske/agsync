@@ -3,7 +3,7 @@
 //! never the machine's `HKLM`, even when the app runs elevated; on Linux it is
 //! `~/.config/autostart/agsync.desktop`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use auto_launch::{AutoLaunch, AutoLaunchBuilder, WindowsEnableMode};
@@ -21,6 +21,35 @@ fn entry(exe: &Path) -> anyhow::Result<AutoLaunch> {
         .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
         .build()?;
     Ok(entry)
+}
+
+/// The path the login entry runs. For an app Scoop installed in `apps\agsync\<version>`, the
+/// same file under `apps\agsync\current`, which Scoop points at each new version: the entry
+/// keeps working after `scoop update agsync` and the folder of the old version can go.
+pub fn stable_exe(exe: &Path) -> PathBuf {
+    let text = exe.to_string_lossy();
+    let parts: Vec<&str> = text.split(['\\', '/']).collect();
+    let n = parts.len();
+    let in_scoop_apps = n >= 4
+        && parts[n - 4].eq_ignore_ascii_case("apps")
+        && parts[n - 3].eq_ignore_ascii_case("agsync");
+    if !in_scoop_apps || !agsync_core::self_update::installed_by_scoop(exe) {
+        return exe.to_path_buf();
+    }
+    let (version, file) = (parts[n - 2], parts[n - 1]);
+    let start = text.len() - file.len() - 1 - version.len();
+    let end = start + version.len();
+    PathBuf::from(format!("{}current{}", &text[..start], &text[end..]))
+}
+
+/// The path the login entry runs for the app at `exe`: its [`stable_exe`] when that file
+/// exists, else `exe` itself (Scoop with `no_junction` has no `current` folder).
+pub fn login_exe(exe: &Path) -> PathBuf {
+    let stable = stable_exe(exe);
+    if stable.is_file() {
+        return stable;
+    }
+    exe.to_path_buf()
 }
 
 /// The entry exists and neither Windows (Task Manager) nor the Linux desktop turned it off.
