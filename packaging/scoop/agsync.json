@@ -1,20 +1,41 @@
 {
     "version": "0.23.0",
-    "description": "Sync MCP servers and skills from a git config repo into coding agents",
+    "description": "Sync MCP servers and skills from a git config repo into coding agents: the agsync desktop app (tray) with the agsync CLI",
     "homepage": "https://github.com/Chamoouske/agsync",
     "license": "MIT",
+    "notes": [
+        "Open agsync from the Start menu; the agsync CLI is on the PATH.",
+        "Scoop updates the app and the CLI together, but not while the app runs: quit it with Sair in the tray, run 'scoop update agsync', then open it again from the Start menu."
+    ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.23.0/agsync-x86_64-pc-windows-msvc.exe#/agsync.exe",
-            "hash": "0d0a666da6fe5d6b528b128f56804ff65223925cdcf10b3534ae9b163f696597"
+            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.23.0/agsync-desktop-x86_64.msi",
+            "hash": "55014513a878cf4aab49bec7242d254edff03bcb4bf8c6d7b949fd99b0329182"
         }
     },
+    "extract_dir": "PFiles\\agsync",
     "bin": "agsync.exe",
+    "shortcuts": [
+        [
+            "agsync-desktop.exe",
+            "agsync"
+        ]
+    ],
+    "pre_uninstall": [
+        "$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion'",
+        "$entry = (Get-ItemProperty -Path \"$key\\Run\" -Name 'agsync' -ErrorAction SilentlyContinue).agsync",
+        "if ($cmd -eq 'uninstall' -and \"$entry\".IndexOf(\"$(Split-Path $dir)\\\", [StringComparison]::OrdinalIgnoreCase) -ge 0) {",
+        "    Remove-ItemProperty -Path \"$key\\Run\", \"$key\\Explorer\\StartupApproved\\Run\" -Name 'agsync' -ErrorAction SilentlyContinue",
+        "}"
+    ],
     "checkver": "github",
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/Chamoouske/agsync/releases/download/v$version/agsync-x86_64-pc-windows-msvc.exe#/agsync.exe"
+                "url": "https://github.com/Chamoouske/agsync/releases/download/v$version/agsync-desktop-x86_64.msi",
+                "hash": {
+                    "url": "$baseurl/SHA256SUMS"
+                }
             }
         }
     }
