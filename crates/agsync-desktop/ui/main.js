@@ -12,6 +12,7 @@ import { invoke } from "./ipc.js";
 import { leavePanel, mountPanel } from "./painel.js";
 import { mountFirstUse } from "./primeiro-uso.js";
 import { mountReview } from "./revisao.js";
+import { askQuit } from "./sair.js";
 import { leaveHealth, mountHealth } from "./saude.js";
 import { devScreens, screenFor, screens, visibleScreens } from "./screens.js";
 
@@ -194,6 +195,8 @@ window.addEventListener("agsync:status", (event) => {
   renderTitle();
   setConfigured({ ok: true, unconfigured: false }[status.state]);
 });
+
+window.addEventListener("agsync:sair", () => askQuit());
 
 window.addEventListener("agsync:wizard", (event) => {
   wizard = event.detail === true;

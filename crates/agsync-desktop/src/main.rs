@@ -3,6 +3,7 @@
 mod app_update;
 mod applog;
 mod login;
+mod quit;
 mod startup;
 mod systray;
 mod tray;
@@ -389,16 +390,45 @@ async fn apply(
     reviewed_builds: Vec<ReviewedBuild>,
     third_party: bool,
     on_event: Channel<Event>,
+    app: AppHandle,
 ) -> Result<Applied, String> {
     applog::info(&format!("apply: iniciado (adopt={adopt})"));
+    let running = quit::APPLYING.start();
     let applied = tauri::async_runtime::spawn_blocking(move || {
         apply_reviewed(adopt, &reviewed, &reviewed_builds, third_party, &on_event)
     })
     .await
-    .map_err(|e| failed("apply", e.to_string()))?
-    .map_err(|e| failed("apply", format!("{e:#}")))?;
-    applog::record_applied(&applied);
-    Ok(applied)
+    .map_err(|e| failed("apply", e.to_string()))
+    .and_then(|done| done.map_err(|e| failed("apply", format!("{e:#}"))));
+    if let Ok(applied) = &applied {
+        applog::record_applied(applied);
+    }
+    exit_if_quit_due(&app, running);
+    applied
+}
+
+/// Ends an apply or rollback. A "Sair" the user confirmed during it is due now that its last
+/// write is done: the app exits.
+fn exit_if_quit_due(app: &AppHandle, running: quit::Running<'_>) {
+    if running.finish() {
+        applog::info("Sair: a aplicação terminou, o app fecha");
+        app.exit(0);
+    }
+}
+
+/// The user confirmed "Sair" in the window during an apply: the app exits when the apply ends,
+/// or now when it already did.
+#[tauri::command]
+fn quit_confirmed(app: AppHandle) {
+    match quit::APPLYING.confirm_quit() {
+        quit::Quit::AfterApply => {
+            applog::info("Sair: confirmado, o app fecha quando a aplicação terminar");
+        }
+        _ => {
+            applog::info("Sair: confirmado");
+            app.exit(0);
+        }
+    }
 }
 
 fn apply_reviewed(
@@ -455,23 +485,27 @@ async fn rollback(
     reviewed_builds: Vec<ReviewedBuild>,
     third_party: bool,
     on_event: Channel<Event>,
+    app: AppHandle,
 ) -> Result<rollback::Reviewed, String> {
     applog::info("rollback: iniciado");
+    let running = quit::APPLYING.start();
     let done = tauri::async_runtime::spawn_blocking(move || {
         rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
             let _ = on_event.send(event.clone());
         })
     })
     .await
-    .map_err(|e| failed("rollback", e.to_string()))?
-    .map_err(|e| failed("rollback", format!("{e:#}")))?;
+    .map_err(|e| failed("rollback", e.to_string()))
+    .and_then(|done| done.map_err(|e| failed("rollback", format!("{e:#}"))));
     match &done {
-        rollback::Reviewed::Refused { reason } => {
+        Ok(rollback::Reviewed::Refused { reason }) => {
             applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
         }
-        rollback::Reviewed::Applied { applied } => applog::record_applied(applied),
+        Ok(rollback::Reviewed::Applied { applied }) => applog::record_applied(applied),
+        Err(_) => {}
     }
-    Ok(done)
+    exit_if_quit_due(&app, running);
+    done
 }
 
 /// What the tray icon and its menu show now: `machine.toml`, `pending.json` and the version the
@@ -715,7 +749,8 @@ fn show_at_start(app: &AppHandle) {
 }
 
 /// The tray icon is up: closing the window hides it, and only "Sair" in the tray menu closes the
-/// app. Without a tray (a Linux desktop with none), closing the window closes the app.
+/// app. Without a tray (a Linux desktop with none), closing the window closes the app, asking
+/// first during an apply as "Sair" does.
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
 
 fn main() {
@@ -759,11 +794,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && IN_TRAY.load(Ordering::SeqCst)
-            {
-                api.prevent_close();
-                let _ = window.hide();
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if IN_TRAY.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if quit::APPLYING.on_quit() == quit::Quit::Ask {
+                    api.prevent_close();
+                    systray::ask_quit(window.app_handle());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -783,6 +821,7 @@ fn main() {
             secret_set,
             check_now,
             apply,
+            quit_confirmed,
             rollback_plan,
             rollback,
             open_logs,
