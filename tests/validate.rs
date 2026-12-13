@@ -313,3 +313,44 @@ fn validate_does_not_modify_the_file_or_create_state() {
     assert!(ok);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "version: 1\n");
 }
+
+#[test]
+fn shell_expansions_in_args_are_accepted_as_apply_keeps_them() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  db:\n    command: sh\n    args: [\"-c\", \"exec srv --home ${HOME:-/tmp} ${1}\"]\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(ok, "{out}");
+}
+
+#[test]
+fn a_folder_given_as_path_checks_its_agsync_yaml() {
+    let env = Env::new();
+    let repo = env.tmp.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(repo.join("agsync.yaml"), "version: 1\n").unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &["repo"]);
+
+    assert!(ok, "{out}");
+    assert!(out.contains("valido"), "{out}");
+}
+
+#[test]
+fn an_error_in_a_file_with_another_name_starts_with_its_path() {
+    let env = Env::new();
+    std::fs::write(env.tmp.join("prod.yaml"), "version: 2\n").unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &["prod.yaml"]);
+
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("erro: prod.yaml: agsync.yaml: version 2 nao suportada"),
+        "{out}"
+    );
+}

@@ -57,11 +57,11 @@ Planeja e aplica o commit guardado em `previous` no `state.json`. Falha se não 
 
 ## validate
 
-- `<caminho>`: arquivo a conferir; padrão `./agsync.yaml`.
+- `<caminho>`: arquivo a conferir, ou pasta com um `agsync.yaml`; padrão `./agsync.yaml`.
 
-Usa o mesmo parse e as mesmas regras do `apply`: campos, `version`, perfis, nomes repetidos, `command` ou `url`, refs e a pasta com `SKILL.md` de cada skill local, procurada ao lado do arquivo. Também confere a forma de cada `${NOME}` em `command`, `url`, `args`, `env` e `headers` dos MCPs, sem ler o valor. Os `imports` são conferidos só pela estrutura; nada é baixado.
+Usa o mesmo parse e as mesmas regras do `apply`: campos, `version`, perfis, nomes repetidos, `command` ou `url`, refs e a pasta com `SKILL.md` de cada skill local, procurada ao lado do arquivo. Também confere a forma das referências em `command`, `url`, `args`, `env` e `headers` dos MCPs, sem ler o valor: recusa `${` sem `}`, `${}` e nomes com caractere inválido, como `${DB-TOKEN}`. Expansões de shell, como `${HOME:-/tmp}` e `${1}`, passam, porque o `apply` as entrega como estão. Os `imports` são conferidos só pela estrutura; nada é baixado.
 
-Válido, imprime `<caminho> valido` e sai com `0`. Inválido, imprime o primeiro erro, com o campo e a linha quando dá, e sai com `1`. Feito para CI: roda sem `machine.toml`, `secrets.env`, agentes instalados e rede, e não imprime a linha de pendência.
+Válido, imprime `<caminho> valido` e sai com `0`. Inválido, imprime o primeiro erro, com o campo e a linha quando dá, e sai com `1`; num arquivo com outro nome, o erro começa pelo caminho. Feito para CI: roda sem `machine.toml`, `secrets.env`, agentes instalados e rede, e não imprime a linha de pendência.
 
 ## check
 
