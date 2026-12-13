@@ -161,3 +161,155 @@ fn the_pending_line_is_not_printed() {
     assert!(ok, "{out}");
     assert_eq!(out, "agsync.yaml valido\n");
 }
+
+#[test]
+fn a_relative_path_in_a_subdir_looks_for_skills_next_to_the_file() {
+    let env = Env::new();
+    let sub = env.tmp.join("cfg");
+    std::fs::create_dir_all(sub.join("skills/review")).unwrap();
+    std::fs::write(sub.join("skills/review/SKILL.md"), "# review\n").unwrap();
+    std::fs::write(
+        sub.join("agsync.yaml"),
+        "version: 1\nskills:\n  - path: skills/review\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &["cfg/agsync.yaml"]);
+
+    assert!(ok, "{out}");
+    assert_eq!(out, "cfg/agsync.yaml valido\n");
+}
+
+#[test]
+fn a_skill_missing_next_to_the_given_file_is_refused_even_if_the_cwd_has_it() {
+    let env = Env::new();
+    let sub = env.tmp.join("cfg");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(env.tmp.join("skills/review")).unwrap();
+    std::fs::write(env.tmp.join("skills/review/SKILL.md"), "# review\n").unwrap();
+    std::fs::write(
+        sub.join("agsync.yaml"),
+        "version: 1\nskills:\n  - path: skills/review\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &["cfg/agsync.yaml"]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("skills/review"), "{out}");
+}
+
+#[test]
+fn a_malformed_reference_in_args_is_refused_with_field_and_line() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  db:\n    command: node\n    args: [\"--ok\", \"--token=${BAD-NAME}\"]\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("linha 4: mcp 'db': args[1]"), "{out}");
+    assert!(out.contains("${BAD-NAME}"), "{out}");
+}
+
+#[test]
+fn a_malformed_reference_in_env_is_refused_with_field_and_line() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  db:\n    command: node\n    env: {TOKEN: \"${1TOKEN}\"}\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("linha 4: mcp 'db': env.TOKEN"), "{out}");
+    assert!(out.contains("${1TOKEN}"), "{out}");
+}
+
+#[test]
+fn a_malformed_reference_in_url_is_refused_with_field() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  db:\n    url: \"https://x.io/${A-B}\"\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("mcp 'db': url"), "{out}");
+}
+
+#[test]
+fn an_unclosed_reference_is_refused() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  db:\n    url: https://x.io\n    headers: {Authorization: \"Bearer ${TOKEN\"}\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("headers.Authorization"), "{out}");
+    assert!(out.contains("${TOKEN"), "{out}");
+}
+
+#[test]
+fn well_formed_references_in_every_field_are_accepted_without_resolving_them() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nmcps:\n  a:\n    command: node\n    args: [\"${NOT_SET_A}\"]\n    env: {K: \"${NOT_SET_B}\"}\n  b:\n    url: \"https://x.io/${NOT_SET_C}\"\n    headers: {H: \"${NOT_SET_D}\"}\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(ok, "{out}");
+}
+
+#[test]
+fn an_unsupported_version_is_refused() {
+    let env = Env::new();
+    std::fs::write(env.tmp.join("agsync.yaml"), "version: 2\n").unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("version 2 nao suportada"), "{out}");
+}
+
+#[test]
+fn an_unknown_profile_is_refused_as_apply_does() {
+    let env = Env::new();
+    std::fs::write(
+        env.tmp.join("agsync.yaml"),
+        "version: 1\nprofiles: [work]\nmcps:\n  db:\n    command: node\n    profiles: [casa]\n",
+    )
+    .unwrap();
+
+    let (ok, out) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(!ok, "{out}");
+    assert!(out.contains("casa"), "{out}");
+}
+
+#[test]
+fn validate_does_not_modify_the_file_or_create_state() {
+    let env = Env::new();
+    let file = env.tmp.join("agsync.yaml");
+    std::fs::write(&file, "version: 1\n").unwrap();
+
+    let (ok, _) = validate_in(&env, &env.tmp, &[]);
+
+    assert!(ok);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "version: 1\n");
+}

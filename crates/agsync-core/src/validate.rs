@@ -78,4 +78,18 @@ mod tests {
         assert_eq!(malformed("${}"), Some("${}".into()));
         assert_eq!(malformed("x ${TOKEN"), Some("${TOKEN".into()));
     }
+
+    #[test]
+    fn lone_dollar_and_braces_without_dollar_pass() {
+        assert_eq!(malformed(""), None);
+        assert_eq!(malformed("$5 {X}"), None);
+        assert_eq!(malformed("$${A}"), None);
+    }
+
+    #[test]
+    fn the_first_bad_ref_is_reported_and_an_unclosed_one_takes_the_rest() {
+        assert_eq!(malformed("${A-B} ${C-D}"), Some("${A-B}".into()));
+        assert_eq!(malformed("${OK} ${B x"), Some("${B x".into()));
+        assert_eq!(malformed("${A${B}"), Some("${A${B}".into()));
+    }
 }
