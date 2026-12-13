@@ -140,7 +140,7 @@ fn plugins_end_to_end_with_real_claude() {
         env.notifications()
             .last()
             .unwrap()
-            .contains("1 mudanca pendente"),
+            .contains("1 mudança pendente"),
         "{:?}",
         env.notifications()
     );
@@ -181,7 +181,7 @@ fn plugins_end_to_end_with_real_claude() {
     assert!(diff.contains("mcp p1: adicionar"), "{diff}");
     assert!(
         diff.contains("aviso: plugin p1 (")
-            && diff.contains(") tambem esta em mcps para claude; pode duplicar no agente"),
+            && diff.contains(") também está em mcps para claude; pode duplicar no agente"),
         "{diff}"
     );
     env.ok(&["apply", "--yes"]);
@@ -287,7 +287,7 @@ fn plugins_switch_ref_of_remote_marketplace_with_real_claude() {
     env.push(&remote_market_yaml("v3"));
     let (ok, out) = env.agsync(&["apply", "--yes"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("troque a ref a mao"), "{out}");
+    assert!(out.contains("troque a ref a mão"), "{out}");
     assert!(out.contains("p3@test-market"), "{out}");
     assert_eq!(marketplace_ref(&env), "v2");
     assert_eq!(plugin_version(&env, "p1@test-market"), "1.1.0");
@@ -388,7 +388,7 @@ fn plugins_end_to_end_with_fake_codex() {
     env.push(&remote_market_yaml("v3"));
     let (ok, out) = env.agsync(&["apply", "--yes"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("troque a ref a mao"), "{out}");
+    assert!(out.contains("troque a ref a mão"), "{out}");
     assert!(out.contains("p3@test-market"), "{out}");
     assert_eq!(codex_marketplace_ref(&env), "v2");
     codex(
@@ -434,7 +434,7 @@ fn opencode_yaml(git_url: &str, ref_: &str) -> String {
 #[test]
 fn plugins_end_to_end_with_real_opencode() {
     if agsync_core::which::find("opencode").is_none() {
-        eprintln!("SKIP plugins_end_to_end_with_real_opencode: `opencode` nao esta no PATH");
+        eprintln!("SKIP plugins_end_to_end_with_real_opencode: `opencode` não está no PATH");
         return;
     }
     let mut env = Env::new();
@@ -497,7 +497,7 @@ fn plugin_for_agent_without_support_is_skipped() {
     assert!(status.contains("hermes:\n  nada a mudar"), "{status}");
     assert!(
         status.contains("pulados:")
-            && status.contains("hermes: plugins: CLI sem comandos nao interativos de plugins"),
+            && status.contains("hermes: plugins: CLI sem comandos não interativos de plugins"),
         "{status}"
     );
     env.ok(&["apply", "--yes"]);

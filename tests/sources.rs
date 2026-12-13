@@ -255,7 +255,7 @@ fn git_sources_secrets_cleanup_and_doctor() {
         );
         eprintln!("claude expanded ${{E2E_ENV_SECRET}} for the stdio server: {seen}");
     } else {
-        eprintln!("SKIP probe de expansao: `node` nao esta no PATH");
+        eprintln!("SKIP probe de expansão: `node` não está no PATH");
     }
 
     yaml.broken_build = "echo fixed> out.txt";
@@ -313,7 +313,7 @@ fn git_sources_secrets_cleanup_and_doctor() {
     assert!(!ok, "doctor must fail with problems:\n{doctor}");
     assert!(doctor.contains("git version"), "{doctor}");
     assert!(doctor.contains("agente claude detectado"), "{doctor}");
-    assert!(doctor.contains("acessivel so pelo usuario"), "{doctor}");
+    assert!(doctor.contains("acessível só pelo usuário"), "{doctor}");
     assert!(
         doctor.contains("requires ausente no PATH: agsync-no-such-tool-xyz"),
         "{doctor}"
@@ -340,7 +340,7 @@ fn git_sources_secrets_cleanup_and_doctor() {
     let (ok, doctor) = env.agsync(&["doctor"]);
     assert!(!ok);
     assert!(doctor.contains("repo de config"), "{doctor}");
-    assert!(doctor.contains("inacessivel"), "{doctor}");
+    assert!(doctor.contains("inacessível"), "{doctor}");
 }
 
 fn skill_md(name: &str, body: &str) -> String {

@@ -39,13 +39,13 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     let current = Version::current();
     let latest = update::latest()?;
     if latest <= current {
-        crate::say::out!("agsync {current} ja e a ultima versao");
+        crate::say::out!("agsync {current} já é a última versão");
         return Ok(true);
     }
     let exe = crate::paths::current_exe()?;
     if installed_by_scoop(&exe) {
         crate::say::out!(
-            "agsync {current} -> {latest}: instalado pelo Scoop, que nao atualiza um agsync em execucao; rode `scoop update agsync`"
+            "agsync {current} -> {latest}: instalado pelo Scoop, que não atualiza um agsync em execução; rode `scoop update agsync`"
         );
         return Ok(true);
     }
@@ -62,14 +62,14 @@ pub fn update(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
             String::new()
         };
         crate::say::out!(
-            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release){winget}, para a CLI e o app ficarem na mesma versao"
+            "agsync {current} -> {latest}: instalado com o app agsync-desktop; atualize pelo app (Atualizar agsync na bandeja; no deb, pelo deb novo da release){winget}, para a CLI e o app ficarem na mesma versão"
         );
         return Ok(true);
     }
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     let Some(asset) = release_asset(os, arch) else {
         anyhow::bail!(
-            "nao ha binario do agsync para {os} {arch}; so Windows e Linux x86_64. Nada foi baixado"
+            "não há binário do agsync para {os} {arch}; só Windows e Linux x86_64. Nada foi baixado"
         );
     };
     let question = format!("atualizar {} de {current} para {latest}?", exe.display());
@@ -170,18 +170,18 @@ fn download(version: Version, asset: &str) -> anyhow::Result<Vec<u8>> {
     let url = format!("{}/download/v{version}", base.trim_end_matches('/'));
     let missing = || {
         format!(
-            "release v{version} ainda sem binarios em {url}; tente mais tarde. Nada foi trocado"
+            "release v{version} ainda sem binários em {url}; tente mais tarde. Nada foi trocado"
         )
     };
     let bytes = curl(&format!("{url}/{asset}"), proto)?.with_context(missing)?;
     let sums = curl(&format!("{url}/SHA256SUMS"), proto)?.with_context(missing)?;
     let sums = String::from_utf8_lossy(&sums);
     let expected =
-        expected_hash(&sums, asset).with_context(|| format!("SHA256SUMS nao tem {asset}"))?;
+        expected_hash(&sums, asset).with_context(|| format!("SHA256SUMS não tem {asset}"))?;
     let actual = crate::hash::hash_bytes(&bytes);
     if actual != expected {
         anyhow::bail!(
-            "SHA256 de {asset} nao confere: esperado {expected}, veio {actual}; nada foi trocado"
+            "SHA256 de {asset} não confere: esperado {expected}, veio {actual}; nada foi trocado"
         );
     }
     Ok(bytes)
@@ -287,7 +287,7 @@ fn restore(exe: &Path, old: &Path) -> anyhow::Result<()> {
         std::fs::remove_file(exe).ok();
     }
     let state = match std::fs::rename(old, exe) {
-        Ok(()) => "a versao anterior foi restaurada".to_string(),
+        Ok(()) => "a versão anterior foi restaurada".to_string(),
         Err(e) => format!("restaurar {} falhou: {e}", old.display()),
     };
     let hint = if cfg!(windows) {
@@ -298,7 +298,7 @@ fn restore(exe: &Path, old: &Path) -> anyhow::Result<()> {
         String::new()
     };
     anyhow::bail!(
-        "{} nao executa depois da troca ({state}){hint}",
+        "{} não executa depois da troca ({state}){hint}",
         exe.display()
     )
 }

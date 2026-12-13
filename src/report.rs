@@ -68,14 +68,14 @@ fn print_manual(view: &DiffView) {
     let replaced = manual(view, Action::Adopt);
     if !replaced.is_empty() {
         println!();
-        println!("!!! INSTALACOES MANUAIS que serao substituidas pela definicao do agsync.yaml:");
+        println!("!!! INSTALAÇÕES MANUAIS que serão substituídas pela definição do agsync.yaml:");
         replaced.iter().for_each(|line| println!("{line}"));
     }
     let kept = manual(view, Action::Conflict);
     if !kept.is_empty() {
         println!();
         println!(
-            "instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):"
+            "instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):"
         );
         kept.iter().for_each(|line| println!("{line}"));
     }
@@ -102,7 +102,7 @@ fn print_builds(view: &DiffView) {
         return;
     }
     println!();
-    println!("!!! BUILDS: estes comandos executam codigo de terceiros nesta maquina !!!");
+    println!("!!! BUILDS: estes comandos executam código de terceiros nesta máquina !!!");
     for job in &view.builds {
         println!(
             "  mcp {}: {} @ {} ({}){}",
@@ -113,7 +113,7 @@ fn print_builds(view: &DiffView) {
             origin_note(job.origin.as_deref())
         );
         if job.commands.is_empty() {
-            println!("    (so checkout, nenhum comando)");
+            println!("    (só checkout, nenhum comando)");
         }
         for command in &job.commands {
             println!("    $ {command}");

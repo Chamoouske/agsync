@@ -56,7 +56,7 @@ pub trait Adapter {
     /// Checks once that the CLI has non-interactive plugin commands. The default is
     /// no support, with the reason shown by `status`.
     fn plugin_support(&self) -> Result<(), String> {
-        Err("CLI sem comandos nao interativos de plugins".to_string())
+        Err("CLI sem comandos não interativos de plugins".to_string())
     }
     /// Id the agent already uses for `spec`, if it is installed.
     fn plugin_installed(&self, _spec: &PluginSpec) -> anyhow::Result<Option<String>> {

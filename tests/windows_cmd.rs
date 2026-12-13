@@ -57,7 +57,7 @@ fn cmd_shims_and_npx_start_in_claude_without_a_wrapper() {
     }
     if agsync_core::which::find("npx").is_none() {
         eprintln!(
-            "SKIP cmd_shims_and_npx_start_in_claude_without_a_wrapper: `npx` nao esta no PATH"
+            "SKIP cmd_shims_and_npx_start_in_claude_without_a_wrapper: `npx` não está no PATH"
         );
         return;
     }

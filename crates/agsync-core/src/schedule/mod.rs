@@ -180,7 +180,7 @@ pub fn describe(status: &Status, exe: &Path) -> String {
         Status::Missing => "agendamento ausente; o `agsync hook` dispara o check quando o shell abre; rode `agsync schedule install`".to_string(),
         Status::Current => format!("agendamento ok: roda `{} check`", exe.display()),
         Status::Other(found) => format!(
-            "agendamento aponta para outro binario ({found}); rode `agsync schedule install` para usar {}",
+            "agendamento aponta para outro binário ({found}); rode `agsync schedule install` para usar {}",
             exe.display()
         ),
     }

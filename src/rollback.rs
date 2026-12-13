@@ -17,7 +17,7 @@ pub fn rollback(confirm: &dyn Confirm) -> anyhow::Result<()> {
     }
     println!("aplicado o commit anterior {to}");
     println!(
-        "o `agsync check` volta a acusar o commit remoto como pendente; isso e esperado. Para voltar a ele: `agsync apply`"
+        "o `agsync check` volta a acusar o commit remoto como pendente; isso é esperado. Para voltar a ele: `agsync apply`"
     );
     Ok(())
 }

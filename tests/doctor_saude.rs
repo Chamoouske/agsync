@@ -107,7 +107,7 @@ fn the_schedule_check_offers_the_fix_until_the_cli_is_registered() {
     let leaky = Report {
         checks: vec![Check {
             level: Level::Problem,
-            text: "repo de config: https://alguem:segredo-longo@host/x.git inacessivel".into(),
+            text: "repo de config: https://alguem:segredo-longo@host/x.git inacessível".into(),
             fix: None,
         }],
         complete: true,

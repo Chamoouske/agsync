@@ -154,7 +154,7 @@ fn migrate_legacy_backs_up_and_removes_the_old_setup() {
         assert!(out.contains(line), "missing {line:?}:\n{out}");
     }
     let tdd = format!(
-        "{} (copia): o agsync.yaml tem esse nome: `agsync apply --adopt` vai assumi-la",
+        "{} (cópia): o agsync.yaml tem esse nome: `agsync apply --adopt` vai assumi-la",
         env.home
             .join(".claude")
             .join("skills")
@@ -163,7 +163,7 @@ fn migrate_legacy_backs_up_and_removes_the_old_setup() {
     );
     assert!(out.contains(&tdd), "{out}");
     assert!(out.contains("grill-me (link para "), "{out}");
-    assert!(out.contains("grill-me (copia): fora do agsync.yaml: fica como entrada manual"));
+    assert!(out.contains("grill-me (cópia): fora do agsync.yaml: fica como entrada manual"));
 
     let codex = read(&env.codex_dir.join("config.toml"));
     assert!(

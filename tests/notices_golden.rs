@@ -25,7 +25,7 @@ const PENDING: &str = r#"{
 const UPDATE: &str = r#"{"version": "99.0.0", "notified": true}"#;
 
 fn lines() -> String {
-    "agsync: 2 mudancas pendentes e 1 instalacao manual com o mesmo nome no agsync.yaml (abcdef1); rode `agsync apply` (`--adopt` substitui as manuais)\n".to_string()
+    "agsync: 2 mudanças pendentes e 1 instalação manual com o mesmo nome no agsync.yaml (abcdef1); rode `agsync apply` (`--adopt` substitui as manuais)\n".to_string()
 }
 
 fn setup() -> Env {

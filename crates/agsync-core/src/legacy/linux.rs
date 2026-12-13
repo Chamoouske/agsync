@@ -16,7 +16,7 @@ impl System for Linux {
         let mut found: Vec<Box<dyn Leftover>> = Vec::new();
         match unit_dir() {
             Ok(dir) => found.extend(units(&dir)),
-            Err(e) => crate::say::err!("aviso: pasta das units de usuario: {e:#}"),
+            Err(e) => crate::say::err!("aviso: pasta das units de usuário: {e:#}"),
         }
         if let Ok(home) = crate::paths::home() {
             let var = var_name();
@@ -49,7 +49,7 @@ impl System for Linux {
 /// `~/.config/systemd/user`, or the runtime dir under a test name.
 fn unit_dir() -> anyhow::Result<PathBuf> {
     if test_name().is_some() {
-        let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR nao definida")?;
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR não definida")?;
         return Ok(PathBuf::from(dir).join("systemd").join("user"));
     }
     let config = match std::env::var_os("XDG_CONFIG_HOME") {
@@ -93,7 +93,7 @@ struct Units {
 
 impl Leftover for Units {
     fn category(&self) -> &'static str {
-        "units systemd de usuario"
+        "units systemd de usuário"
     }
 
     fn describe(&self) -> String {
@@ -136,7 +136,7 @@ struct ExportLine {
 
 impl Leftover for ExportLine {
     fn category(&self) -> &'static str {
-        "variavel ONE_MCP_CONFIG nos perfis de shell"
+        "variável ONE_MCP_CONFIG nos perfis de shell"
     }
 
     fn describe(&self) -> String {

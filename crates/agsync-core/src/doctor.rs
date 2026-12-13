@@ -249,13 +249,13 @@ pub fn hint(error: &str) -> Option<&'static str> {
     if tls.iter().any(|w| text.contains(w)) {
         return Some(
             "erro de TLS/certificado: aponte o git para a CA corporativa com \
-             `git config --global http.sslCAInfo <ca.pem>` (nunca desligue a verificacao)",
+             `git config --global http.sslCAInfo <ca.pem>` (nunca desligue a verificação)",
         );
     }
     if auth.iter().any(|w| text.contains(w)) {
         return Some(
-            "erro de autenticacao: o agsync roda o git sem prompt de senha (GIT_TERMINAL_PROMPT=0), \
-             entao a credencial precisa ja estar salva: configure o credential helper ou um token \
+            "erro de autenticação: o agsync roda o git sem prompt de senha (GIT_TERMINAL_PROMPT=0), \
+             então a credencial precisa já estar salva: configure o credential helper ou um token \
              para este host, ou use chave SSH carregada no ssh-agent; teste com `git ls-remote <url>`",
         );
     }
@@ -295,39 +295,39 @@ fn check_agents(checks: &mut Report) {
         }
     }
     if found == 0 {
-        checks.problem("nenhum agente detectado; apply nao teria onde escrever");
+        checks.problem("nenhum agente detectado; apply não teria onde escrever");
     }
 }
 
 fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
     let file = secret::file_path(&dirs.config);
     if !file.is_file() {
-        checks.info(&format!("{} nao existe", file.display()));
+        checks.info(&format!("{} não existe", file.display()));
         return;
     }
     check_private(
         checks,
         &file,
-        "rode `agsync secret set <NOME>` para regravar com permissao restrita",
+        "rode `agsync secret set <NOME>` para regravar com permissão restrita",
     );
     let key = secret::key::path(&dirs.config);
     if key.is_file() {
         check_private(
             checks,
             &key,
-            "apague o arquivo: o proximo `agsync apply` cria outro",
+            "apague o arquivo: o próximo `agsync apply` cria outro",
         );
     }
 }
 
 fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
     match secret::file::is_private(file) {
-        Ok(true) => checks.ok(&format!("{} acessivel so pelo usuario", file.display())),
+        Ok(true) => checks.ok(&format!("{} acessível só pelo usuário", file.display())),
         Ok(false) => checks.problem(&format!(
-            "{} pode ser lido por outros usuarios; {fix}",
+            "{} pode ser lido por outros usuários; {fix}",
             file.display()
         )),
-        Err(e) => checks.problem(&format!("permissao de {}: {e:#}", file.display())),
+        Err(e) => checks.problem(&format!("permissão de {}: {e:#}", file.display())),
     }
 }
 
@@ -337,19 +337,19 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
         return;
     }
     match secret::file::is_private(&dir) {
-        Ok(true) => checks.ok(&format!("{} acessivel so pelo usuario", dir.display())),
+        Ok(true) => checks.ok(&format!("{} acessível só pelo usuário", dir.display())),
         Ok(false) => checks.problem(&format!(
-            "{} pode ser lida por outros usuarios e guarda copias de configs com segredos; o proximo `agsync apply` com mudancas restringe a pasta",
+            "{} pode ser lida por outros usuários e guarda cópias de configs com segredos; o próximo `agsync apply` com mudanças restringe a pasta",
             dir.display()
         )),
-        Err(e) => checks.problem(&format!("permissao de {}: {e:#}", dir.display())),
+        Err(e) => checks.problem(&format!("permissão de {}: {e:#}", dir.display())),
     }
 }
 
 fn check_schedule(checks: &mut Report, exe: Option<&std::path::Path>) {
     let Some(exe) = exe else {
         checks.info(
-            "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); instale a CLI e rode `agsync init` no terminal",
+            "agendamento não verificado aqui (a CLI agsync não está ao lado do app); instale a CLI e rode `agsync init` no terminal",
         );
         return;
     };
@@ -377,7 +377,7 @@ fn check_remote(checks: &mut Report, what: &str, url: &str, git_ref: &str) -> Op
         Err(e) => {
             let text = format!("{e:#}");
             let extra = hint(&text).map(|h| format!("; {h}")).unwrap_or_default();
-            checks.problem(&format!("{what}: {url} inacessivel: {text}{extra}"));
+            checks.problem(&format!("{what}: {url} inacessível: {text}{extra}"));
             None
         }
     }
@@ -394,12 +394,12 @@ fn check_config_repo(checks: &mut Report, machine: &Machine) -> Option<Manifest>
     };
     let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"));
     let parsed = text
-        .map_err(|e| anyhow::anyhow!("agsync.yaml nao encontrado no repo: {e}"))
+        .map_err(|e| anyhow::anyhow!("agsync.yaml não encontrado no repo: {e}"))
         .and_then(|text| Manifest::parse(&text));
     let _ = snapshot.close();
     match parsed {
         Ok(manifest) => {
-            checks.ok("agsync.yaml valido");
+            checks.ok("agsync.yaml válido");
             Some(manifest)
         }
         Err(e) => {
@@ -493,7 +493,7 @@ mod tests {
         assert!(hint(tls).unwrap().contains("http.sslCAInfo"));
         assert!(!hint(tls).unwrap().contains("sslVerify"));
         let auth = "fatal: Authentication failed for 'https://git.corp/x/'";
-        assert!(hint(auth).unwrap().contains("autenticacao"));
+        assert!(hint(auth).unwrap().contains("autenticação"));
         let no_prompt =
             "fatal: could not read Username for 'https://git.corp': terminal prompts disabled";
         assert!(hint(no_prompt).unwrap().contains("GIT_TERMINAL_PROMPT=0"));

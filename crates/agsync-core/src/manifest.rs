@@ -175,7 +175,7 @@ impl Manifest {
     fn validate(&self) -> anyhow::Result<()> {
         if self.version != 1 {
             anyhow::bail!(
-                "agsync.yaml: version {} nao suportada (use 1)",
+                "agsync.yaml: version {} não suportada (use 1)",
                 self.version
             );
         }
@@ -201,7 +201,7 @@ impl Manifest {
             }
             if let Some(first) = names.insert(name.clone(), line) {
                 anyhow::bail!(
-                    "agsync.yaml linha {line}: skill '{name}' repetida (ja definida na linha {first})"
+                    "agsync.yaml linha {line}: skill '{name}' repetida (já definida na linha {first})"
                 );
             }
         }
@@ -215,15 +215,15 @@ impl Manifest {
             })?;
             if let Some(first) = plugin_names.insert(plugin.name.clone(), line) {
                 anyhow::bail!(
-                    "agsync.yaml linha {line}: plugin '{}' repetido (ja definido na linha {first})",
+                    "agsync.yaml linha {line}: plugin '{}' repetido (já definido na linha {first})",
                     plugin.name
                 );
             }
             let source = crate::plugin::repo_key(&plugin.marketplace.git);
             match marketplaces.get(&source) {
                 Some((git_ref, first)) if git_ref != &plugin.marketplace.git_ref => anyhow::bail!(
-                    "agsync.yaml linha {line}: marketplace '{}' ja usa a ref '{git_ref}' na linha {first}; \
-                     use uma ref so por marketplace",
+                    "agsync.yaml linha {line}: marketplace '{}' já usa a ref '{git_ref}' na linha {first}; \
+                     use uma ref só por marketplace",
                     plugin.marketplace.git
                 ),
                 Some(_) => {}
@@ -247,7 +247,7 @@ impl Manifest {
                 let origin = (crate::plugin::repo_key(&import.git), import.git_ref());
                 if let Some(first) = origins.insert(origin, line) {
                     anyhow::bail!(
-                        "agsync.yaml linha {line}: imports.{kind}: '{}' ref '{}' repetido (ja definido na linha {first})",
+                        "agsync.yaml linha {line}: imports.{kind}: '{}' ref '{}' repetido (já definido na linha {first})",
                         import.git,
                         import.git_ref()
                     );
@@ -260,11 +260,11 @@ impl Manifest {
     fn validate_import(&self, kind: &str, import: &Import) -> anyhow::Result<()> {
         check_git_url(&import.git, "imports.git")?;
         if import.secrets.is_some() && kind != "mcps" {
-            anyhow::bail!("secrets so vale em imports.mcps");
+            anyhow::bail!("secrets só vale em imports.mcps");
         }
         for name in import.secrets.iter().flatten() {
             if !crate::secret::valid_name(name) {
-                anyhow::bail!("secrets: nome '{name}' invalido (use letras, numeros e _)");
+                anyhow::bail!("secrets: nome '{name}' inválido (use letras, números e _)");
             }
         }
         if import.git_ref.is_some() {
@@ -295,10 +295,10 @@ impl Manifest {
             anyhow::bail!("defina exatamente um entre command e url");
         }
         if is_stdio && mcp.headers.is_some() {
-            anyhow::bail!("headers so vale com url");
+            anyhow::bail!("headers só vale com url");
         }
         if is_remote && (mcp.args.is_some() || mcp.env.is_some()) {
-            anyhow::bail!("args e env so valem com command");
+            anyhow::bail!("args e env só valem com command");
         }
         if let Some(source) = &mcp.source {
             check_git_url(&source.git, "source.git")?;
@@ -318,7 +318,7 @@ impl Manifest {
             anyhow::bail!("defina path ou paths (pasta no repo de config ou no repo git)");
         }
         if skill.git.is_none() && skill.git_ref.is_some() {
-            anyhow::bail!("ref so vale com git");
+            anyhow::bail!("ref só vale com git");
         }
         if let Some(path) = &skill.path {
             check_relative(path)?;
@@ -331,7 +331,7 @@ impl Manifest {
     fn check_profiles(&self, profiles: &Option<Vec<String>>) -> anyhow::Result<()> {
         for profile in profiles.iter().flatten() {
             if !self.profiles.contains(profile) {
-                anyhow::bail!("perfil '{profile}' nao existe em profiles");
+                anyhow::bail!("perfil '{profile}' não existe em profiles");
             }
         }
         Ok(())
@@ -382,16 +382,16 @@ fn split_paths(skills: Vec<Spanned<Skill>>) -> anyhow::Result<Vec<Spanned<Skill>
 
 fn check_paths_entry(skill: &Skill, paths: &[Spanned<String>]) -> anyhow::Result<()> {
     if skill.path.is_some() {
-        anyhow::bail!("defina path ou paths, nao os dois");
+        anyhow::bail!("defina path ou paths, não os dois");
     }
     if skill.git.is_none() {
-        anyhow::bail!("paths so vale com git; no repo de config use uma entrada por path");
+        anyhow::bail!("paths só vale com git; no repo de config use uma entrada por path");
     }
     if paths.is_empty() {
         anyhow::bail!("paths vazio; liste ao menos uma pasta");
     }
     if skill.name.is_some() {
-        anyhow::bail!("name nao vale com paths; use uma entrada com path para renomear");
+        anyhow::bail!("name não vale com paths; use uma entrada com path para renomear");
     }
     Ok(())
 }
@@ -434,7 +434,7 @@ fn check_ref(git_ref: Option<&str>, field: &str) -> anyhow::Result<()> {
         anyhow::bail!("{field} exige ref");
     };
     if git_ref.trim_start().starts_with('-') {
-        anyhow::bail!("ref '{git_ref}' nao pode comecar com -");
+        anyhow::bail!("ref '{git_ref}' não pode começar com -");
     }
     if crate::git::is_short_sha(git_ref) {
         anyhow::bail!("ref '{git_ref}' parece SHA abreviado; use o SHA completo");
@@ -450,7 +450,7 @@ fn check_git_url(git: &str, field: &str) -> anyhow::Result<()> {
         anyhow::bail!("{field} vazio");
     }
     if git.trim_start().starts_with('-') {
-        anyhow::bail!("{field} '{git}' nao pode comecar com -");
+        anyhow::bail!("{field} '{git}' não pode começar com -");
     }
     if let Some((scheme, rest)) = git.split_once("://") {
         let authority = rest.split(['/', '\\']).next().unwrap_or("");
@@ -475,7 +475,7 @@ fn check_name(name: &str) -> anyhow::Result<()> {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if name.is_empty() || !valid_chars {
-        anyhow::bail!("nome '{name}' invalido (use letras, numeros, - e _)");
+        anyhow::bail!("nome '{name}' inválido (use letras, números, - e _)");
     }
     Ok(())
 }
@@ -599,7 +599,7 @@ plugins:
         let agent = "version: 1\nmcps:\n  a:\n    command: x\n    agents: [vim]\n";
         assert!(err(agent).contains("vim"));
         let name = "version: 1\nmcps:\n  'a b':\n    command: x\n";
-        assert!(err(name).contains("invalido"));
+        assert!(err(name).contains("inválido"));
         let path = "version: 1\nskills:\n  - path: ../fora\n";
         assert!(err(path).contains("relativo"));
     }
@@ -666,7 +666,7 @@ skills:
     paths: [b]
 "
         );
-        assert!(err(&both).contains("nao os dois"), "{}", err(&both));
+        assert!(err(&both).contains("não os dois"), "{}", err(&both));
         assert!(err(&both).contains("linha 3"), "{}", err(&both));
         let empty = format!(
             "{git}    paths: []
@@ -678,12 +678,12 @@ skills:
     paths: [a, b]
 "
         );
-        assert!(err(&named).contains("name nao vale"));
+        assert!(err(&named).contains("name não vale"));
         let local = "version: 1
 skills:
   - paths: [a, b]
 ";
-        assert!(err(local).contains("so vale com git"));
+        assert!(err(local).contains("só vale com git"));
         let no_ref = "version: 1
 skills:
   - git: https://x/s.git
@@ -943,7 +943,7 @@ imports:
                 "    - git: https://x/r.git
       excludes: ['a b']
 ",
-                "invalido",
+                "inválido",
             ),
         ];
         for (entry, reason) in cases {
@@ -987,7 +987,7 @@ imports:
             );
             let msg = err(&text);
             assert!(
-                msg.contains("linha 4") && msg.contains("so vale em imports.mcps"),
+                msg.contains("linha 4") && msg.contains("só vale em imports.mcps"),
                 "{msg}"
             );
         }
@@ -997,7 +997,7 @@ imports:
     - git: https://x/r.git
       secrets: [1X]
 ";
-        assert!(err(bad).contains("nome '1X' invalido"), "{}", err(bad));
+        assert!(err(bad).contains("nome '1X' inválido"), "{}", err(bad));
     }
 
     #[test]
@@ -1080,7 +1080,7 @@ imports:
                 "version: 1
 {case}"
             ));
-            let reason = msg.contains("nao pode comecar com -") || msg.contains("credenciais");
+            let reason = msg.contains("não pode começar com -") || msg.contains("credenciais");
             assert!(reason && msg.contains("linha"), "{case}: {msg}");
         }
         let source_creds = err(&format!(

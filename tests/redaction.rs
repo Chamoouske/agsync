@@ -84,7 +84,7 @@ fn no_output_carries_a_token_or_a_secret() {
     machine(&env, &gone.to_string_lossy());
     env.ok(&["check"]);
     let log = env.check_log();
-    assert!(log.contains("remoto inacessivel"), "{log}");
+    assert!(log.contains("remoto inacessível"), "{log}");
     assert!(log.contains("***"), "o valor do arquivo virou ***: {log}");
     assert!(!log.contains(FILE_SECRET), "{log}");
 
@@ -95,7 +95,7 @@ fn no_output_carries_a_token_or_a_secret() {
     );
     env.ok(&["check"]);
     let log = env.check_log();
-    assert!(log.contains("remoto inacessivel"), "{log}");
+    assert!(log.contains("remoto inacessível"), "{log}");
     assert!(!log.contains(OTHER_TOKEN), "{log}");
     let (ok, text) = env.agsync(&["status"]);
     assert!(!ok, "{text}");

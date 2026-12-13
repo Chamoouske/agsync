@@ -20,7 +20,7 @@ agsync hook install
 agsync doctor
 ```
 
-Os dois gravam o caminho do `agsync` que os rodou, por isso rode de novo sempre que esse caminho mudar: ao trocar a CLI do Scoop, do WinGet ou do `install.sh`/`install.ps1` pela do app, ao trocar o NSIS pelo MSI ou o contrário. O assistente de Primeiro uso e o botão **Reinstalar agendamento** da tela Saúde fazem o mesmo com o `agsync` ao lado do app. O `doctor` acusa "agendamento aponta para outro binario" quando falta rodar.
+Os dois gravam o caminho do `agsync` que os rodou, por isso rode de novo sempre que esse caminho mudar: ao trocar a CLI do Scoop, do WinGet ou do `install.sh`/`install.ps1` pela do app, ao trocar o NSIS pelo MSI ou o contrário. O assistente de Primeiro uso e o botão **Reinstalar agendamento** da tela Saúde fazem o mesmo com o `agsync` ao lado do app. O `doctor` acusa "agendamento aponta para outro binário" quando falta rodar.
 
 O agendamento roda `conhost.exe --headless "<pasta>\agsync.exe" check` e o hook roda o `agsync` dentro do próprio shell, e o `check` que o hook dispara sobe sem janela (`CREATE_NO_WINDOW`): nenhum dos dois abre janela nem pisca console.
 
@@ -108,7 +108,7 @@ No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento 
 
 Abaixo do diagnóstico, a tabela de segredos (`agsync secret list`, com origem e "usado por") e o formulário para definir um (`agsync secret set`).
 
-- **Arquivo e permissão:** `secrets.env` na pasta de configuração do agsync (`secret::file_path(config_dir)`: `AGSYNC_CONFIG_DIR` ou o padrão do SO), escrito por `secret::file::write_private`: modo 0600 no Linux, DACL protegida só com o usuário atual no Windows, por arquivo temporário e rename. O doctor confere o mesmo ("acessivel so pelo usuario").
+- **Arquivo e permissão:** `secrets.env` na pasta de configuração do agsync (`secret::file_path(config_dir)`: `AGSYNC_CONFIG_DIR` ou o padrão do SO), escrito por `secret::file::write_private`: modo 0600 no Linux, DACL protegida só com o usuário atual no Windows, por arquivo temporário e rename. O doctor confere o mesmo ("acessível só pelo usuário").
 - **Origem:** o ambiente vence o arquivo, como na resolução de `${VAR}`. Vindo do ambiente, a tela só informa e não oferece gravar por cima; ausente é o que o `agsync.yaml` pede e nada define.
 - **Usado por:** os `${VAR}` dos mcps do `agsync.yaml` do commit aplicado, lido do cache de snapshots, sem rede. Sem commit aplicado ou sem o cache, a coluna fica vazia e a tela avisa. Não cobre mcps de imports.
 - **Gravar:** nome só letras, números e `_` (sem começar por número); valor vazio não grava. Sobrescrever um valor que o `secrets.env` já tem pede confirmação (em "Trocar valor" e ao digitar um nome que já existe). Depois de gravar o campo é limpo e o valor não é mostrado de novo.

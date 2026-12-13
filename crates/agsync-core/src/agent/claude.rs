@@ -136,7 +136,7 @@ impl Claude {
             }
         };
         let root: serde_json::Value = serde_json::from_str(&text)
-            .with_context(|| format!("{} invalido", self.config_file.display()))?;
+            .with_context(|| format!("{} inválido", self.config_file.display()))?;
         let servers = root.get("mcpServers").and_then(|v| v.as_object());
         Ok(servers.cloned().unwrap_or_default())
     }
@@ -217,7 +217,7 @@ impl Claude {
             .get("marketplace")
             .and_then(|v| v.as_str())
             .filter(|name| !name.is_empty())
-            .context("claude plugin marketplace add nao retornou o nome do marketplace")?;
+            .context("claude plugin marketplace add não retornou o nome do marketplace")?;
         Ok(name.to_string())
     }
 
@@ -243,7 +243,7 @@ impl Claude {
             .collect();
         if !untracked.is_empty() {
             anyhow::bail!(
-                "marketplace '{}' tambem tem plugins fora do agsync ({}); troque a ref a mao",
+                "marketplace '{}' também tem plugins fora do agsync ({}); troque a ref a mão",
                 found.name,
                 untracked.join(", ")
             );
@@ -271,7 +271,7 @@ impl Claude {
         let failed = self.reinstall(&others, &name);
         if !failed.is_empty() {
             anyhow::bail!(
-                "marketplace '{}' trocado, mas estes plugins nao voltaram: {}",
+                "marketplace '{}' trocado, mas estes plugins não voltaram: {}",
                 name,
                 failed.join("; ")
             );
@@ -299,7 +299,7 @@ impl Claude {
             Ok(name) => name,
             Err(e) => {
                 return anyhow::anyhow!(
-                    "ref nova falhou ({cause:#}); marketplace '{}' removido e nao voltou ({e:#}); plugins fora: {lost}",
+                    "ref nova falhou ({cause:#}); marketplace '{}' removido e não voltou ({e:#}); plugins fora: {lost}",
                     found.name
                 );
             }
@@ -311,7 +311,7 @@ impl Claude {
             );
         }
         anyhow::anyhow!(
-            "ref nova falhou ({cause:#}); marketplace '{name}' voltou para a ref antiga, mas estes plugins nao voltaram: {}",
+            "ref nova falhou ({cause:#}); marketplace '{name}' voltou para a ref antiga, mas estes plugins não voltaram: {}",
             failed.join("; ")
         )
     }
@@ -393,7 +393,7 @@ impl Adapter for Claude {
         self.run(&["mcp", "add-json", "--scope", "user", name, &json], false)?;
         let written = self.servers()?.get(name).map(hash_value);
         if written.as_deref() != Some(spec.hash().as_str()) {
-            anyhow::bail!("claude nao gravou o mcp '{name}' como esperado");
+            anyhow::bail!("claude não gravou o mcp '{name}' como esperado");
         }
         Ok(())
     }
@@ -404,7 +404,7 @@ impl Adapter for Claude {
         }
         self.run(&["mcp", "remove", "--scope", "user", name], true)?;
         if self.has_server(name)? {
-            anyhow::bail!("mcp '{name}' continua no arquivo apos remove");
+            anyhow::bail!("mcp '{name}' continua no arquivo após remove");
         }
         Ok(())
     }
@@ -485,7 +485,7 @@ impl Adapter for Claude {
             true,
         )?;
         if self.plugin_present(id)? {
-            anyhow::bail!("plugin '{id}' continua instalado apos uninstall");
+            anyhow::bail!("plugin '{id}' continua instalado após uninstall");
         }
         Ok(())
     }

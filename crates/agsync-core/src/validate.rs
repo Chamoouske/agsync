@@ -29,7 +29,7 @@ fn check(file: &Path) -> anyhow::Result<()> {
     for (name, mcp) in &manifest.mcps {
         if let Some((field, bad)) = bad_ref(&mcp.value) {
             anyhow::bail!(
-                "agsync.yaml linha {}: mcp '{name}': {}: referencia '{}' invalida (use ${{NOME}} com letras, numeros e _)",
+                "agsync.yaml linha {}: mcp '{name}': {}: referência '{}' inválida (use ${{NOME}} com letras, números e _)",
                 mcp.defined.line(),
                 field.escape_debug(),
                 bad.escape_debug()

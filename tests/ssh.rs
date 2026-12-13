@@ -65,7 +65,7 @@ fn ssh_timeout_in_check_is_logged_with_the_timeout_hint() {
 
     env.ok(&["check"]);
     let log = env.check_log();
-    assert!(log.contains("remoto inacessivel"), "{log}");
+    assert!(log.contains("remoto inacessível"), "{log}");
     assert!(log.contains("Connection timed out"), "{log}");
     assert_eq!(log.matches("tempo esgotado").count(), 1, "{log}");
 }

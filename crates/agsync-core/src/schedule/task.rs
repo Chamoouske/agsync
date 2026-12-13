@@ -91,7 +91,7 @@ fn check_args(exe: &Path) -> String {
 }
 
 fn user_id() -> anyhow::Result<String> {
-    let user = std::env::var("USERNAME").context("variavel USERNAME nao definida")?;
+    let user = std::env::var("USERNAME").context("variável USERNAME não definida")?;
     Ok(match std::env::var("USERDOMAIN") {
         Ok(domain) => format!("{domain}\\{user}"),
         Err(_) => user,
@@ -111,7 +111,7 @@ fn task_xml(user: &str, exe: &Path, minutes: u32, now_utc: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>agsync: le o repo de config e avisa mudancas pendentes; nunca aplica</Description>
+    <Description>agsync: lê o repo de config e avisa mudanças pendentes; nunca aplica</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

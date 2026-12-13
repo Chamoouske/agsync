@@ -58,12 +58,12 @@ fn without_a_tty_it_names_the_users_and_leaves_the_pending_news() {
     let state = env.state();
     let out = set(&env, &["AGSYNC_SET_DB"], NEW);
     assert!(
-        out.contains("AGSYNC_SET_DB e usado por:\n  codex: mcp echo\n"),
+        out.contains("AGSYNC_SET_DB é usado por:\n  codex: mcp echo\n"),
         "{out}"
     );
     assert!(!out.contains("mcp other"), "{out}");
     assert!(
-        out.contains("nao reaplicado; agsync: secret AGSYNC_SET_DB alterado (codex: mcp echo)"),
+        out.contains("não reaplicado; agsync: secret AGSYNC_SET_DB alterado (codex: mcp echo)"),
         "{out}"
     );
     assert!(out.contains("rode `agsync apply`"), "{out}");
@@ -137,7 +137,7 @@ fn a_user_edited_by_hand_is_left_for_apply() {
     std::fs::write(&file, &edited).unwrap();
     let out = set(&env, &["AGSYNC_SET_DB", "--yes"], NEW);
     assert!(
-        out.contains("com outras mudancas, ficam para `agsync apply`: codex: mcp echo"),
+        out.contains("com outras mudanças, ficam para `agsync apply`: codex: mcp echo"),
         "{out}"
     );
     assert!(out.contains("nada a reaplicar"), "{out}");
@@ -155,7 +155,7 @@ fn an_unreadable_pending_file_is_replaced_by_a_format_1_file_without_a_tty() {
         std::fs::write(env.data.join("pending.json"), text).unwrap();
         let out = set(&env, &["AGSYNC_SET_DB"], NEW);
         assert!(
-            out.contains("nao reaplicado; agsync: secret AGSYNC_SET_DB alterado"),
+            out.contains("não reaplicado; agsync: secret AGSYNC_SET_DB alterado"),
             "{out}"
         );
         let pending = env.pending().expect("a format 1 file was written");

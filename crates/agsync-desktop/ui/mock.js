@@ -61,7 +61,7 @@ const status = {
       origin: "imports.mcps git@github.com:exemplo/time.git@main",
     },
   ],
-  warnings: ["plugin linear (git@github.com:exemplo/time.git) tambem esta em mcps para claude; pode duplicar no agente"],
+  warnings: ["plugin linear (git@github.com:exemplo/time.git) também está em mcps para claude; pode duplicar no agente"],
   skipped: ["antigravity: agy não encontrado no PATH"],
 };
 
@@ -116,23 +116,23 @@ async function apply(args, onEvent) {
     await sleep(5000);
   }
   if (args.reviewed !== remote) {
-    throw new Error(`o repo mudou desde a revisao (${args.reviewed.slice(0, 7)} -> ${remote.slice(0, 7)}): nada foi aplicado; revise de novo`);
+    throw new Error(`o repo mudou desde a revisão (${args.reviewed.slice(0, 7)} -> ${remote.slice(0, 7)}): nada foi aplicado; revise de novo`);
   }
   const plan = planFor(Boolean(args.adopt));
   for (const build of plan.builds) {
     const seen = (args.reviewedBuilds ?? []).find((r) => r.name === build.name);
     if (scenario === "build-mudou" || (seen && seen.sha !== build.sha)) {
-      throw new Error(`o build ${build.name} mudou desde a revisao (${build.sha.slice(0, 7)} -> 9f8e7d6): nada foi aplicado; revise de novo`);
+      throw new Error(`o build ${build.name} mudou desde a revisão (${build.sha.slice(0, 7)} -> 9f8e7d6): nada foi aplicado; revise de novo`);
     }
     if (!seen) {
-      throw new Error(`o build ${build.name} nao estava na revisao: nada foi aplicado; revise de novo`);
+      throw new Error(`o build ${build.name} não estava na revisão: nada foi aplicado; revise de novo`);
     }
     if (scenario === "comandos-mudaram" || seen.commands_digest !== build.commands_digest) {
-      throw new Error(`os comandos do build ${build.name} mudaram desde a revisao: nada foi aplicado; revise de novo`);
+      throw new Error(`os comandos do build ${build.name} mudaram desde a revisão: nada foi aplicado; revise de novo`);
     }
   }
   if (plan.builds.length > 0 && !args.thirdParty) {
-    throw new Error("1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado");
+    throw new Error("1 build executa código de terceiros e não foi confirmado: nada foi aplicado");
   }
   const events = [];
   const emit = async (event) => {
@@ -282,7 +282,7 @@ async function initTest({ url }) {
       access: {
         status: "unreachable",
         reason: `git ls-remote falhou: git@github.com: Permission denied (publickey).`,
-        hint: "erro de autenticacao: o agsync roda o git sem prompt de senha, entao a credencial precisa ja estar salva: use chave SSH carregada no ssh-agent; teste com `git ls-remote <url>`",
+        hint: "erro de autenticação: o agsync roda o git sem prompt de senha, então a credencial precisa já estar salva: use chave SSH carregada no ssh-agent; teste com `git ls-remote <url>`",
       },
       yaml: null,
     };
@@ -354,7 +354,7 @@ async function checkNow() {
   }
   await sleep(1200);
   checkedAt = Date.now();
-  return { outcome: "done", text: scenario === "inacessivel" ? "remoto inacessivel, nada mudou: fatal: Could not read from remote repository." : `sem novidade em ${remote.slice(0, 7)}` };
+  return { outcome: "done", text: scenario === "inacessivel" ? "remoto inacessível, nada mudou: fatal: Could not read from remote repository." : `sem novidade em ${remote.slice(0, 7)}` };
 }
 
 /**
@@ -396,7 +396,7 @@ async function secrets() {
 async function secretSet({ name, value }) {
   await sleep(500);
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-    throw new Error("nome invalido (use letras, numeros e _)");
+    throw new Error("nome inválido (use letras, números e _)");
   }
   if (!value) {
     throw new Error("valor vazio; nada gravado");
@@ -417,27 +417,27 @@ let scheduleFixed = false;
 
 function healthChecks() {
   const schedule = healthScenario === "sem-cli"
-    ? { level: "info", text: "agendamento nao verificado aqui (a CLI agsync nao esta ao lado do app); instale a CLI e rode `agsync init` no terminal" }
+    ? { level: "info", text: "agendamento não verificado aqui (a CLI agsync não está ao lado do app); instale a CLI e rode `agsync init` no terminal" }
     : scheduleFixed || healthScenario === "limpo"
     ? { level: "ok", text: "agendamento ok: roda `/opt/agsync/agsync check`" }
     : healthScenario === "problema"
-      ? { level: "problem", text: "agendamento aponta para outro binario (/old/agsync); rode `agsync schedule install` para usar /opt/agsync/agsync", fix: "schedule" }
+      ? { level: "problem", text: "agendamento aponta para outro binário (/old/agsync); rode `agsync schedule install` para usar /opt/agsync/agsync", fix: "schedule" }
       : { level: "warn", text: "agendamento ausente; o `agsync hook` dispara o check quando o shell abre; rode `agsync schedule install`", fix: "schedule" };
   const checks = [
     { level: "ok", text: "git 2.45.1" },
     ...(healthScenario === "dois-agsync"
-      ? [{ level: "warn", text: "2 agsync no PATH; o ativo e C:\\Program Files\\agsync\\agsync.exe; tambem: C:\\Users\\voce\\scoop\\shims\\agsync.exe. Remova o que sobra: `scoop uninstall agsync` (nada foi removido)" }]
+      ? [{ level: "warn", text: "2 agsync no PATH; o ativo é C:\\Program Files\\agsync\\agsync.exe; também: C:\\Users\\voce\\scoop\\shims\\agsync.exe. Remova o que sobra: `scoop uninstall agsync` (nada foi removido)" }]
       : []),
     { level: "info", text: "agentes: claude-code, codex detectados; gemini ausente" },
-    { level: "ok", text: "secrets.env acessivel so pelo usuario" },
+    { level: "ok", text: "secrets.env acessível só pelo usuário" },
     { level: "ok", text: "backups em ~/.local/share/agsync/backups" },
     schedule,
-    { level: "ok", text: "repo acessivel: git@github.com:exemplo/agsync-config.git (main)" },
+    { level: "ok", text: "repo acessível: git@github.com:exemplo/agsync-config.git (main)" },
   ];
   for (const row of secretRows.filter((r) => r.source === "missing" && r.used_by.length > 0)) {
     checks.push({ level: "problem", text: `mcp ${row.used_by[0].replace("mcp ", "")}: segredo ${row.name} ausente; defina com \`agsync secret set ${row.name}\` ou exporte ${row.name}`, fix: { secret: row.name } });
   }
-  return { checks, complete: healthScenario !== "parou", error: healthScenario === "parou" ? "ler machine.toml: arquivo ilegivel" : null };
+  return { checks, complete: healthScenario !== "parou", error: healthScenario === "parou" ? "ler machine.toml: arquivo ilegível" : null };
 }
 
 async function health() {
@@ -445,7 +445,7 @@ async function health() {
     await sleep(20_000);
   }
   if (healthScenario === "erro") {
-    throw new Error("o agsync ao lado do app nao respondeu");
+    throw new Error("o agsync ao lado do app não respondeu");
   }
   await sleep(900);
   return { report: healthChecks(), schedule_checked: healthScenario !== "sem-cli", ran_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
@@ -478,7 +478,7 @@ async function history() {
     await new Promise(() => {});
   }
   if (scenario === "erro" || (scenario === "erro-uma-vez" && historyReads <= 1)) {
-    throw new Error("/home/voce/.local/share/agsync/state.json invalido: expected value at line 1 column 1");
+    throw new Error("/home/voce/.local/share/agsync/state.json inválido: expected value at line 1 column 1");
   }
   const backupsDir = "~/.local/share/agsync/backups";
   if ((scenario === "vazio" && !machineSaved) || scenario === "nunca") {
@@ -499,11 +499,11 @@ async function history() {
     { name: "shell-bash.1763900000000", file: "perfil do bash", agent: null, taken_at: at(60 * 24 * 9), folder: false },
   ];
   const checks = [
-    { at: at(12), text: `agsync: 6 mudancas pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (ja avisado)`, level: "pending" },
-    { at: at(27), text: `agsync: 6 mudancas pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (notificado)`, level: "pending" },
-    { at: at(42), text: "remoto inacessivel, nada mudou: ssh: connect to host github.com port 22: Network is unreachable", level: "error" },
+    { at: at(12), text: `agsync: 6 mudanças pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (já avisado)`, level: "pending" },
+    { at: at(27), text: `agsync: 6 mudanças pendentes (${remote.slice(0, 7)}); rode \`agsync apply\` (notificado)`, level: "pending" },
+    { at: at(42), text: "remoto inacessível, nada mudou: ssh: connect to host github.com port 22: Network is unreachable", level: "error" },
     { at: at(57), text: `sem novidade em ${applied}`, level: "info" },
-    { at: at(58), text: "agsync 0.18.0 e a ultima versao", level: "info" },
+    { at: at(58), text: "agsync 0.18.0 é a última versão", level: "info" },
   ];
   const partialItems = scenario === "parcial" ? { items: 11, agents: 3 } : { items: 12, agents: 3 };
   return { configured: true, current, previous, ...partialItems, backups_dir: backupsDir, backups, backups_total: backups.length, checks };
@@ -548,7 +548,7 @@ async function rollbackPlan() {
 async function rollbackRun(args, onEvent) {
   const plan = await rollbackPlan();
   if (scenario === "rollback-recusado" || args.from !== plan.applied || args.to !== plan.remote) {
-    return { outcome: "refused", reason: `o historico mudou desde a revisao (${args.from.slice(0, 7)} -> ${args.to.slice(0, 7)} virou 8d41e07 -> ${applied.slice(0, 7)}): nada foi aplicado; revise de novo` };
+    return { outcome: "refused", reason: `o histórico mudou desde a revisão (${args.from.slice(0, 7)} -> ${args.to.slice(0, 7)} virou 8d41e07 -> ${applied.slice(0, 7)}): nada foi aplicado; revise de novo` };
   }
   const events = [];
   let failures = 0;
@@ -628,7 +628,7 @@ async function tray() {
     await sleep(5000);
   }
   if (trayScenario === "erro") {
-    throw new Error("C:\\Users\\voce\\AppData\\Roaming\\agsync\\machine.toml invalido: TOML parse error at line 1, column 8");
+    throw new Error("C:\\Users\\voce\\AppData\\Roaming\\agsync\\machine.toml inválido: TOML parse error at line 1, column 8");
   }
   return trayView();
 }

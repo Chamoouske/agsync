@@ -141,7 +141,7 @@ impl Codex {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let out: AddedMarketplace = cli::json(self.command(&args), "codex plugin marketplace add")?;
         if out.marketplace_name.is_empty() {
-            anyhow::bail!("codex plugin marketplace add nao retornou o nome do marketplace");
+            anyhow::bail!("codex plugin marketplace add não retornou o nome do marketplace");
         }
         Ok(out.marketplace_name)
     }
@@ -187,7 +187,7 @@ impl Codex {
             .collect();
         if !untracked.is_empty() {
             anyhow::bail!(
-                "marketplace '{}' tambem tem plugins fora do agsync ({}); troque a ref a mao",
+                "marketplace '{}' também tem plugins fora do agsync ({}); troque a ref a mão",
                 found.name,
                 untracked.join(", ")
             );
@@ -202,7 +202,7 @@ impl Codex {
                 "ref nova falhou ({cause:#}); marketplace '{name}' voltou para a ref antiga"
             ),
             Err(e) => anyhow::bail!(
-                "ref nova falhou ({cause:#}); marketplace '{}' removido e nao voltou ({e:#}); readicione com `codex plugin marketplace add`",
+                "ref nova falhou ({cause:#}); marketplace '{}' removido e não voltou ({e:#}); readicione com `codex plugin marketplace add`",
                 found.name
             ),
         }
@@ -218,7 +218,7 @@ impl Codex {
         let args = ["plugin", "add", &id, "--json"];
         self.run(&args.map(String::from), true)?;
         if !self.has_plugin(&id)? {
-            anyhow::bail!("codex nao instalou o plugin '{id}'");
+            anyhow::bail!("codex não instalou o plugin '{id}'");
         }
         Ok(id)
     }
@@ -230,7 +230,7 @@ impl Codex {
         let args = ["plugin", "remove", id, "--json"];
         self.run(&args.map(String::from), true)?;
         if self.has_plugin(id)? {
-            anyhow::bail!("plugin '{id}' continua instalado apos remove");
+            anyhow::bail!("plugin '{id}' continua instalado após remove");
         }
         Ok(())
     }

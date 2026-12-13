@@ -41,7 +41,7 @@ pub fn all() -> Vec<Box<dyn Shell>> {
 /// terminal nothing is installed unless `yes`. Returns false when a profile failed.
 pub fn install(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bool> {
     if !confirm.can_answer() {
-        crate::say::out!("sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`");
+        crate::say::out!("sem TTY: hook de shell não instalado; rode `agsync hook install --yes`");
         return Ok(true);
     }
     let mut ok = true;
@@ -68,17 +68,17 @@ impl Hooked {
     pub fn print(&self) {
         match self {
             Hooked::NoProfile { shell } => {
-                crate::say::err!("{shell}: perfil nao encontrado; hook nao instalado")
+                crate::say::err!("{shell}: perfil não encontrado; hook não instalado")
             }
             Hooked::Declined { .. } => {}
             Hooked::Installed { shell, profile } => {
                 crate::say::out!("{shell}: hook instalado em {}", profile.display())
             }
             Hooked::AlreadyThere { shell, profile } => {
-                crate::say::out!("{shell}: hook ja estava em {}", profile.display())
+                crate::say::out!("{shell}: hook já estava em {}", profile.display())
             }
             Hooked::Failed { shell, reason } => {
-                crate::say::err!("{shell}: hook nao instalado: {reason}")
+                crate::say::err!("{shell}: hook não instalado: {reason}")
             }
         }
     }

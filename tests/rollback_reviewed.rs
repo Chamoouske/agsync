@@ -203,7 +203,7 @@ fn a_reviewed_rollback_is_refused_when_the_history_moved_after_the_review() {
 
     let _entered = enter(&env);
     let reason = refused(rollback::run_reviewed(&second, &first, &[], false, &mut |_| {}).unwrap());
-    assert!(reason.contains("o historico mudou"), "{reason}");
+    assert!(reason.contains("o histórico mudou"), "{reason}");
     assert!(reason.contains("nada foi aplicado"), "{reason}");
     assert!(
         reason.contains(&format!("{} -> {}", &third[..7], &second[..7])),
@@ -225,9 +225,9 @@ fn a_reviewed_rollback_is_refused_when_only_the_target_differs() {
     let _entered = enter(&env);
     let reason =
         refused(rollback::run_reviewed(&second, &second, &[], false, &mut |_| {}).unwrap());
-    assert!(reason.contains("o historico mudou"), "{reason}");
+    assert!(reason.contains("o histórico mudou"), "{reason}");
     let reason = refused(rollback::run_reviewed(&first, &first, &[], false, &mut |_| {}).unwrap());
-    assert!(reason.contains("o historico mudou"), "{reason}");
+    assert!(reason.contains("o histórico mudou"), "{reason}");
     before.assert_same();
 }
 

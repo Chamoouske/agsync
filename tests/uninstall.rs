@@ -66,7 +66,7 @@ fn uninstall_removes_tracked_entries_schedule_hook_and_state() {
     assert!(out.contains("hermes: skill hello: removida"), "{out}");
     let exe = std::path::absolute(env!("CARGO_BIN_EXE_agsync")).unwrap();
     assert!(
-        out.contains(&format!("o binario continua em {}", exe.display())),
+        out.contains(&format!("o binário continua em {}", exe.display())),
         "{out}"
     );
     assert!(
@@ -176,7 +176,7 @@ fn a_leftover_update_json_does_not_break_uninstall_or_purge() {
     std::fs::write(env.data.join("update.json"), "{not json").unwrap();
 
     let out = env.ok(&["uninstall", "--yes"]);
-    assert!(!out.contains("disponivel"), "{out}");
+    assert!(!out.contains("disponível"), "{out}");
     assert!(!env.data.join("state.json").exists());
 
     std::fs::write(env.data.join("update.json"), "{not json").unwrap();

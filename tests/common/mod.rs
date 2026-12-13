@@ -247,7 +247,7 @@ pub fn claude_missing(test: &str) -> bool {
     if agsync_core::which::find("claude").is_some() {
         return false;
     }
-    eprintln!("SKIP {test}: `claude` nao esta no PATH");
+    eprintln!("SKIP {test}: `claude` não está no PATH");
     true
 }
 
@@ -265,7 +265,7 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     let mut out = fixture_git(dir, args);
     if !out.status.success() && transient(&text(&out)) {
         eprintln!(
-            "git {args:?} falhou por erro transitorio do SO; nova tentativa:\n{}",
+            "git {args:?} falhou por erro transitório do SÓ; nova tentativa:\n{}",
             text(&out)
         );
         out = fixture_git(dir, args);

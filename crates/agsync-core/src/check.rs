@@ -67,13 +67,13 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let git_ref = inputs.machine.git_ref.clone();
     let remote = match git::resolve(&repo, &git_ref) {
         Ok(sha) => sha,
-        Err(e) => return Ok(format!("remoto inacessivel, nada mudou: {e:#}")),
+        Err(e) => return Ok(format!("remoto inacessível, nada mudou: {e:#}")),
     };
     mark_success(dirs);
     let stale = match Key::read(&dirs.config) {
         Ok(key) => stale(&inputs.state, &inputs.secrets, key.as_ref()),
         Err(e) => {
-            checklog::write(dirs, &format!("aviso: {e:#}; segredos nao conferidos"));
+            checklog::write(dirs, &format!("aviso: {e:#}; segredos não conferidos"));
             Vec::new()
         }
     };
@@ -121,17 +121,17 @@ fn publish(dirs: &Dirs, remote: &str, found: Option<Pending>) -> anyhow::Result<
     let file = dirs.pending_file();
     let Some(pending) = found else {
         Pending::clear(&file)?;
-        return Ok(format!("nada aplicavel em {remote}"));
+        return Ok(format!("nada aplicável em {remote}"));
     };
     let known = Pending::load(&file).is_some_and(|old| old.same_news(&pending));
     pending.save(&file)?;
     let summary = pending.line();
     if known {
-        return Ok(format!("{summary} (ja avisado)"));
+        return Ok(format!("{summary} (já avisado)"));
     }
     match notify::for_this_machine().notify("agsync", &pending.message()) {
         Ok(()) => Ok(format!("{summary} (notificado)")),
-        Err(e) => Ok(format!("{summary} (notificacao nao mostrada: {e:#})")),
+        Err(e) => Ok(format!("{summary} (notificação não mostrada: {e:#})")),
     }
 }
 
@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(check_in(&dirs).unwrap(), Outcome::Busy);
         assert!(
             !checklog::path(&dirs).exists(),
-            "um check que nao rodou nao escreve no log"
+            "um check que não rodou não escreve no log"
         );
     }
 }

@@ -50,13 +50,13 @@ impl Action {
             Action::Update => "atualizar",
             Action::Overwrite => "desvio manual, sobrescrever com backup",
             Action::SecretChanged => "secret alterado, reaplicar",
-            Action::Adopt => "assumir instalacao manual, substituida pelo agsync.yaml (--adopt)",
+            Action::Adopt => "assumir instalação manual, substituída pelo agsync.yaml (--adopt)",
             Action::Conflict => {
-                "conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)"
+                "conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)"
             }
             Action::Remove => "remover (saiu do agsync.yaml)",
-            Action::Forget => "esquecer (ja removida fora do agsync)",
-            Action::Keep => "sem mudanca",
+            Action::Forget => "esquecer (já removida fora do agsync)",
+            Action::Keep => "sem mudança",
         }
     }
 }

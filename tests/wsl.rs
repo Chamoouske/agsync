@@ -14,7 +14,7 @@ fn in_wsl(test: &str) -> bool {
     if agsync_core::host::wsl::Wsl::detect().is_some() {
         return true;
     }
-    eprintln!("SKIP {test}: nao e WSL");
+    eprintln!("SKIP {test}: não é WSL");
     false
 }
 
@@ -80,7 +80,7 @@ fn programs_on_windows_drives_are_ignored() {
         return;
     }
     let Some(windows) = WindowsDir::new() else {
-        eprintln!("SKIP programs_on_windows_drives_are_ignored: sem pasta temporaria do Windows");
+        eprintln!("SKIP programs_on_windows_drives_are_ignored: sem pasta temporária do Windows");
         return;
     };
     let win_bin = windows.0.join("bin");
@@ -122,19 +122,19 @@ fn programs_on_windows_drives_are_ignored() {
     let status = env.ok(&["status"]);
     for name in ["claude", "opencode"] {
         let line = format!(
-            "{name}: {name} achado so no Windows (interop), ignorado: {}",
+            "{name}: {name} achado só no Windows (interop), ignorado: {}",
             win_bin.join(name).display()
         );
         assert!(status.contains(&line), "{status}");
     }
     let hermes = format!(
-        "hermes: hermes achado so no Windows (interop), ignorado: {}",
+        "hermes: hermes achado só no Windows (interop), ignorado: {}",
         win_bin.join("hermes.exe").display()
     );
     assert!(status.contains(&hermes), "{status}");
     assert!(
         status.contains(
-            "requires ausente no PATH: winonly-tool (achado so no Windows, interop, ignorado)"
+            "requires ausente no PATH: winonly-tool (achado só no Windows, interop, ignorado)"
         ),
         "{status}"
     );
@@ -148,7 +148,7 @@ fn programs_on_windows_drives_are_ignored() {
         "{first}"
     );
     assert!(
-        first.contains("o Windows precisa de instalacao propria"),
+        first.contains("o Windows precisa de instalação própria"),
         "{first}"
     );
     assert!(
@@ -223,7 +223,7 @@ fn without_systemd_and_cron_the_hook_starts_the_check() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     let (_, out) = real_scheduler(&env, &name, &["hook"]);
-    assert!(out.contains("1 mudanca pendente"), "{out}");
+    assert!(out.contains("1 mudança pendente"), "{out}");
 }
 
 #[test]
@@ -248,10 +248,10 @@ fn check_in_wsl_never_calls_notify_send() {
     assert!(env.pending().is_some());
     let log = env.check_log();
     assert!(
-        log.contains("notificacao nao mostrada: WSL: so aviso no terminal"),
+        log.contains("notificação não mostrada: WSL: só aviso no terminal"),
         "{log}"
     );
     assert!(!called.exists(), "notify-send was called in WSL");
     let hook = env.ok(&["hook"]);
-    assert!(hook.contains("1 mudanca pendente"), "{hook}");
+    assert!(hook.contains("1 mudança pendente"), "{hook}");
 }

@@ -339,7 +339,7 @@ mod tests {
         std::fs::create_dir_all(&cache).unwrap();
         let link = entry(&cache, &remote.url, &remote.head);
         if !symlink_dir(&outside, &link) {
-            eprintln!("SKIP symlinks_are_never_followed: sem permissao para symlink");
+            eprintln!("SKIP symlinks_are_never_followed: sem permissão para symlink");
             return;
         }
 

@@ -248,7 +248,7 @@ fn codex_and_hermes_against_fake_clis() {
     assert!(status.contains("hermes:\n"), "{status}");
     assert!(status.contains("mcp plain: adicionar"), "{status}");
     assert!(
-        status.contains("claude: claude nao encontrado no PATH"),
+        status.contains("claude: claude não encontrado no PATH"),
         "{status}"
     );
 

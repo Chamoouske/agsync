@@ -119,6 +119,8 @@ test("a check says whether it ran, and whether it reached the repo", () => {
   const out = describeCheck({ outcome: "done", text: "remoto inacessivel, nada mudou: fatal: nao achei" });
   assert.deepEqual(out, { note: "", problem: "remoto inacessivel, nada mudou: fatal: nao achei" });
   assert.equal(describeCheck({ outcome: "done", text: "snapshot de 8d41e07 falhou, nada mudou: x" }).problem !== null, true);
+  const accented = describeCheck({ outcome: "done", text: "remoto inacessível, nada mudou: fatal: não achei" });
+  assert.deepEqual(accented, { note: "", problem: "remoto inacessível, nada mudou: fatal: não achei" });
 });
 
 test("a machine no check has ever read is not up to date, it is unknown", () => {
