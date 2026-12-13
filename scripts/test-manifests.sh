@@ -137,5 +137,11 @@ expect "installer keeps a single installer entry" pass test "$(grep -c 'Installe
 expect "installer keeps the ProductCode" pass grep -qx "  ProductCode: agsync" "$installer"
 expect "installer keeps the agsync command" pass grep -qx -- "- agsync" "$installer"
 
+reset
+expect "version that is not X.Y.Z is refused" fail "$scripts/update-manifests.sh" '1.0;e' "$work/SHA256SUMS"
+expect "refused version leaves Scoop untouched" pass grep -q '"version": "9.8.7"' "$work/packaging/scoop/agsync.json"
+cat "$work/SHA256SUMS" "$work/SHA256SUMS" > "$work/DOUBLE"
+expect "SHA256SUMS with the setup twice is refused" fail "$scripts/update-manifests.sh" 9.8.8 "$work/DOUBLE"
+
 rm -rf "$work"
 exit "$failures"

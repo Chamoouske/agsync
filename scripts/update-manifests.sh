@@ -13,10 +13,15 @@ base=${AGSYNC_RELEASE_BASE_URL:-https://github.com/Chamoouske/agsync/releases/do
 cli=agsync-x86_64-pc-windows-msvc.exe
 setup=agsync-desktop-x86_64-setup.exe
 
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "versao precisa ser X.Y.Z: $version" >&2
+  exit 2
+fi
+
 sha_of() {
   local hash
   hash=$(tr -d '\r' < "$sums" | awk -v a="$1" '$2 == a || $2 == "*" a { print tolower($1) }')
-  if ! grep -Eq '^[0-9a-f]{64}$' <<< "$hash"; then
+  if [[ ! $hash =~ ^[0-9a-f]{64}$ ]]; then
     echo "$sums nao tem um SHA256 para $1" >&2
     return 1
   fi
