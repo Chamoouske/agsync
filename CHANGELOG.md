@@ -4,6 +4,14 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.24.1] - 2026-12-14
+
+### Corrigido
+
+- Atualizar o Cargo.lock do app desktop para serde-saphyr 3.0.0 (#237)
+
+[0.24.1]: https://github.com/Chamoouske/agsync/compare/v0.24.0...v0.24.1
+
 ## [0.24.0] - 2026-12-14
 
 ### Adicionado
