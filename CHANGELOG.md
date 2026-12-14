@@ -4,6 +4,39 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.24.0] - 2026-12-14
+
+### Adicionado
+
+- Canal só CLI mantido; agsync update aponta WinGet e app (PER-121) (#226)
+- Agsync validate confere um agsync.yaml sem aplicar (PER-126) (#228)
+
+### Alterado
+
+- Bandeja só atualiza pelo updater do app e pelo Scoop (PER-120) (#227)
+
+### Corrigido
+
+- Sair durante um apply pergunta e espera a escrita terminar (PER-82) (#223)
+- Mensagens do core e da CLI com acento (PER-83) (#230)
+
+### Documentação
+
+- Instalar e atualizar pelo Scoop, instaladores do app, deb e só a CLI (PER-119) (#229)
+
+### CI
+
+- WinGet instala o app desktop com a CLI (PER-117) (#224)
+- Scoop instala o app desktop com a CLI (PER-118) (#225)
+
+### Manutenção
+
+- Bump the cargo-minor-patch group with 4 updates (#231)
+- Bump serde-saphyr from 2.2.0 to 3.0.0 (#232)
+- Bump the npm-minor-patch group (#233)
+
+[0.24.0]: https://github.com/Chamoouske/agsync/compare/v0.23.0...v0.24.0
+
 ## [0.23.0] - 2026-12-13
 
 ### Adicionado
