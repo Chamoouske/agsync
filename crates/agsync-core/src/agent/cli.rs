@@ -48,5 +48,5 @@ pub fn output(mut cmd: Command, what: &str) -> anyhow::Result<String> {
 /// Runs `cmd` and parses its whole stdout as JSON.
 pub fn json<T: serde::de::DeserializeOwned>(cmd: Command, what: &str) -> anyhow::Result<T> {
     let text = output(cmd, what)?;
-    serde_json::from_str(text.trim()).with_context(|| format!("{what}: JSON invalido"))
+    serde_json::from_str(text.trim()).with_context(|| format!("{what}: JSON inválido"))
 }

@@ -48,7 +48,7 @@ fn collect_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> anyhow::Res
             .file_type()
             .with_context(|| format!("ler {}", entry.path().display()))?;
         if kind.is_symlink() {
-            anyhow::bail!("link simbolico recusado: {}", entry.path().display());
+            anyhow::bail!("link simbólico recusado: {}", entry.path().display());
         }
         if kind.is_dir() {
             collect_files(&entry.path(), &format!("{rel}/"), out)?;
@@ -101,7 +101,7 @@ mod tests {
         let err = format!("{:#}", hash_dir(d).unwrap_err());
         let link = d.join("x").display().to_string();
         assert!(
-            err.contains("link simbolico") && err.contains(&link),
+            err.contains("link simbólico") && err.contains(&link),
             "{err}"
         );
     }
@@ -115,7 +115,7 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), dir.path().join("ssh")).unwrap();
         let err = format!("{:#}", hash_dir(dir.path()).unwrap_err());
         assert!(
-            err.contains("link simbolico") && err.contains("ssh"),
+            err.contains("link simbólico") && err.contains("ssh"),
             "{err}"
         );
     }

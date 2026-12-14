@@ -17,18 +17,18 @@ repo ok: <REMOTE> (main em <HEAD>)
 [3/5] agendamento do check
 agendado: `<EXE> check` a cada 15 min
 [4/5] hook de shell
-sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`
+sem TTY: hook de shell não instalado; rode `agsync hook install --yes`
 [5/5] primeiro apply
-atualizacao silenciosa: aplicando sem perguntar
+atualização silenciosa: aplicando sem perguntar
 codex:
   mcp echo: adicionar [stdio: node]
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 codex: mcp echo: ok (adicionar)
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 ";
 
 const NO_TTY_OUT: &str = "[1/5] machine.toml
@@ -39,7 +39,7 @@ repo ok: <REMOTE> (main em <HEAD>)
 [3/5] agendamento do check
 agendado: `<EXE> check` a cada 15 min
 [4/5] hook de shell
-sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`
+sem TTY: hook de shell não instalado; rode `agsync hook install --yes`
 [5/5] primeiro apply
 pulado (sem TTY): rode `agsync apply --yes`
 ";
@@ -51,12 +51,12 @@ perfis ativos: work, ci
 [3/5] agendamento do check
 agendado: `<EXE> check` a cada 15 min
 [4/5] hook de shell
-sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`
+sem TTY: hook de shell não instalado; rode `agsync hook install --yes`
 [5/5] primeiro apply
-pulado: repo inacessivel; corrija e rode `agsync apply`
+pulado: repo inacessível; corrija e rode `agsync apply`
 ";
 
-const ASKED_OUT: &str = "URL do repo de config: URL do repo de config: Perfis desta maquina (separados por virgula): [1/5] machine.toml
+const ASKED_OUT: &str = "URL do repo de config: URL do repo de config: Perfis desta máquina (separados por vírgula): [1/5] machine.toml
 gravado <ROOT>/config/machine.toml
 perfis ativos: work, personal
 [2/5] acesso ao repo
@@ -64,7 +64,7 @@ repo ok: <REMOTE> (main em <HEAD>)
 [3/5] agendamento do check
 agendado: `<EXE> check` a cada 15 min
 [4/5] hook de shell
-sem TTY: hook de shell nao instalado; rode `agsync hook install --yes`
+sem TTY: hook de shell não instalado; rode `agsync hook install --yes`
 [5/5] primeiro apply
 pulado (sem TTY): rode `agsync apply --yes`
 ";
@@ -162,10 +162,10 @@ fn init_unreachable_repo_output_is_stable() {
     let run = run(&env, &args, None, &names);
     assert!(!run.ok, "{}{}", run.out, run.err);
     assert_eq!(run.out, UNREACHABLE_OUT);
-    let failed = "repo inacessivel: git ls-remote falhou: fatal: '<ROOT>/no-such-repo'";
+    let failed = "repo inacessível: git ls-remote falhou: fatal: '<ROOT>/no-such-repo'";
     assert!(run.err.starts_with(failed), "{}", run.err);
     assert_eq!(
-        run.err.matches("repo inacessivel").count(),
+        run.err.matches("repo inacessível").count(),
         1,
         "{}",
         run.err

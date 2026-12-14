@@ -69,7 +69,7 @@ FunctionEnd
     Pop $0
     Pop $1
     ClearErrors
-    ${WordFind} $1 "outro binario" "E+1{" $2
+    ${WordFind} $1 "aponta para outro bin" "E+1{" $2
     ${IfNot} ${Errors}
       DetailPrint "agsync: the scheduled check runs another agsync, so its schedule and shell hook stay: $1"
     ${Else}

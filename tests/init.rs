@@ -43,12 +43,12 @@ fn init_reports_an_unreachable_repo_and_keeps_going() {
     let url = gone.to_string_lossy().to_string();
     let (ok, out) = env.agsync(&["init", &url, "--profile", "work"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("repo inacessivel"), "{out}");
+    assert!(out.contains("repo inacessível"), "{out}");
     assert!(
-        out.contains("sem TTY: hook de shell nao instalado"),
+        out.contains("sem TTY: hook de shell não instalado"),
         "{out}"
     );
-    assert!(out.contains("pulado: repo inacessivel"), "{out}");
+    assert!(out.contains("pulado: repo inacessível"), "{out}");
     assert!(env.config.join("machine.toml").is_file());
     assert!(env.schedule_file().is_file());
     assert!(!env.home.join(".bashrc").exists());
@@ -83,11 +83,11 @@ fn init_without_a_tty_skips_the_first_apply() {
 fn init_silent_update_applies_without_a_tty() {
     let (env, url) = codex_env("version: 1\nmcps:\n  echo:\n    command: node\n");
     let out = env.ok(&["init", &url, "--profile", "work", "--silent-update"]);
-    assert!(out.contains("atualizacao silenciosa"), "{out}");
+    assert!(out.contains("atualização silenciosa"), "{out}");
     assert!(out.contains("codex: mcp echo: ok (adicionar)"), "{out}");
-    assert!(!out.contains("Aplicar estas mudancas?"), "{out}");
+    assert!(!out.contains("Aplicar estas mudanças?"), "{out}");
     assert!(
-        out.contains("sem TTY: hook de shell nao instalado"),
+        out.contains("sem TTY: hook de shell não instalado"),
         "{out}"
     );
     assert!(env.state().contains("\"echo\""), "{}", env.state());
@@ -157,7 +157,7 @@ fn init_without_arguments_asks_for_url_and_profiles() {
     let (ok, out) = env.agsync_with_input(&["init", "--silent-update"], Some(&input));
     assert!(ok, "{out}");
     assert!(out.contains("URL do repo de config:"), "{out}");
-    assert!(out.contains("Perfis desta maquina"), "{out}");
+    assert!(out.contains("Perfis desta máquina"), "{out}");
     assert!(out.contains("perfis ativos: work, personal"), "{out}");
     assert!(out.contains("repo ok"), "{out}");
     let machine = machine_toml(&env);
@@ -198,7 +198,7 @@ fn init_with_profiles_asks_only_for_the_url() {
     );
     assert!(ok, "{out}");
     assert!(out.contains("URL do repo de config:"), "{out}");
-    assert!(!out.contains("Perfis desta maquina"), "{out}");
+    assert!(!out.contains("Perfis desta máquina"), "{out}");
     assert!(out.contains("perfis ativos: work, ci"), "{out}");
 }
 

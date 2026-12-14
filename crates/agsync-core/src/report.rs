@@ -166,10 +166,8 @@ impl Inputs {
 /// Reads and validates `agsync.yaml` from the snapshot, local skill folders included.
 pub fn read_manifest(snapshot: &Snapshot) -> anyhow::Result<Manifest> {
     let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"))
-        .map_err(|e| anyhow::anyhow!("agsync.yaml nao encontrado no repo: {e}"))?;
-    let manifest = Manifest::parse(&text)?;
-    manifest.check_skill_dirs(snapshot.path())?;
-    Ok(manifest)
+        .map_err(|e| anyhow::anyhow!("agsync.yaml não encontrado no repo: {e}"))?;
+    Manifest::load(&text, snapshot.path())
 }
 
 impl Report {
@@ -345,7 +343,7 @@ fn seen_anyway(manifest: &Manifest, active: &[String], reach: &[SkillReach]) -> 
                 continue;
             }
             lines.push(format!(
-                "skill {} fica visivel no {} mesmo fora de agents: ele le as skills de {}",
+                "skill {} fica visível no {} mesmo fora de agents: ele lê as skills de {}",
                 skill.name(),
                 outsider.agent,
                 sources.join(" e ")
@@ -416,7 +414,7 @@ fn duplicate_items<'a>(agents: impl Iterator<Item = (&'static str, &'a Desired)>
             ] {
                 if present {
                     lines.push(format!(
-                        "plugin {name} ({}) tambem esta em {kind} para {agent}; pode duplicar no agente",
+                        "plugin {name} ({}) também está em {kind} para {agent}; pode duplicar no agente",
                         spec.describe()
                     ));
                 }
@@ -507,7 +505,7 @@ skills:
         let all = agents(claude, &["claude", "codex", "opencode", "hermes"]);
         let lines = seen_anyway(&m, &[], &all);
         assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(lines[0].starts_with("skill claude-only fica visivel no opencode"));
+        assert!(lines[0].starts_with("skill claude-only fica visível no opencode"));
         assert!(lines[0].ends_with("de claude"));
         assert!(lines[1].ends_with("de claude e codex"));
 
@@ -594,7 +592,7 @@ skills:
         );
         let lines = seen_anyway(&m, &[], &moved);
         assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with("skill both fica visivel no opencode"));
+        assert!(lines[0].starts_with("skill both fica visível no opencode"));
         assert!(lines[0].ends_with("de codex"));
     }
 }

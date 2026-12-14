@@ -157,14 +157,14 @@ mod tests {
         append(&file, "2026-11-29T10:00:00Z sem novidade em abc\n", 1 << 20).unwrap();
         append(
             &file,
-            "2026-11-29T10:15:00Z remoto inacessivel, nada mudou: x\n\n",
+            "2026-11-29T10:15:00Z remoto inacessível, nada mudou: x\n\n",
             1 << 20,
         )
         .unwrap();
         assert_eq!(
             last_event(&dirs).as_deref(),
             Some("2026-11-29T10:15:00Z"),
-            "uma tentativa que nao alcancou o remoto tambem e um check"
+            "uma tentativa que não alcançou o remoto também é um check"
         );
     }
 
@@ -179,10 +179,10 @@ mod tests {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(
             file.with_extension("log.1"),
-            "2026-11-28T09:00:00Z nada aplicavel\n",
+            "2026-11-28T09:00:00Z nada aplicável\n",
         )
         .unwrap();
-        std::fs::write(&file, "isto nao e um log\n").unwrap();
+        std::fs::write(&file, "isto não é um log\n").unwrap();
         assert_eq!(last_event(&dirs).as_deref(), Some("2026-11-28T09:00:00Z"));
     }
 
@@ -212,7 +212,7 @@ mod tests {
             "erro: git falhou: remote:\n2099-01-01T00:00:00Z forjado\n  2099-01-02T00:00:00Z recuado",
         );
         let after = utc_now();
-        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        let time = last_event(&dirs).expect("um erro é uma tentativa");
         assert!(before <= time && time <= after, "{time}");
     }
 
@@ -258,10 +258,27 @@ mod tests {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         let dirs = test_dirs(&tmp);
         let before = utc_now();
-        write(&dirs, "erro: fatal: x\n\nlinha sem horario");
+        write(&dirs, "erro: fatal: x\n\nlinha sem horário");
         let after = utc_now();
-        let time = last_event(&dirs).expect("um erro e uma tentativa");
+        let time = last_event(&dirs).expect("um erro é uma tentativa");
         assert!(before <= time && time <= after, "{time}");
+    }
+
+    #[test]
+    fn an_accented_event_is_written_as_utf8_and_gives_its_time() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = test_dirs(&tmp);
+        write(
+            &dirs,
+            "remoto inacessível, nada mudou: não há conexão\núltima tentativa",
+        );
+        let text = std::fs::read_to_string(path(&dirs)).unwrap();
+        assert!(
+            text.contains(" remoto inacessível, nada mudou: não há conexão\n  última tentativa\n"),
+            "{text}"
+        );
+        assert!(is_utc(&text[..20]), "{text}");
+        assert_eq!(last_event(&dirs).as_deref(), Some(&text[..20]));
     }
 
     #[test]
@@ -304,7 +321,7 @@ mod tests {
         write_log(&dirs, "check.log", "");
         assert_eq!(last_event(&dirs), None, "arquivo vazio");
         write_log(&dirs, "check.log", "\n\n  \n");
-        assert_eq!(last_event(&dirs), None, "so linhas em branco");
+        assert_eq!(last_event(&dirs), None, "só linhas em branco");
     }
 
     #[test]
@@ -340,7 +357,7 @@ mod tests {
 
         write(
             &dirs,
-            "remoto inacessivel: so-do-arquivo-cl1, so-do-ambiente-cl2 e https://dono:ghp_cl3tok@h.io/r.git/",
+            "remoto inacessível: so-do-arquivo-cl1, so-do-ambiente-cl2 e https://dono:ghp_cl3tok@h.io/r.git/",
         );
         write(&dirs, "sem novidade em 8d41e07");
         let log = std::fs::read_to_string(path(&dirs)).unwrap();
@@ -348,7 +365,7 @@ mod tests {
             assert!(!log.contains(secret), "{log}");
         }
         assert!(
-            log.contains("remoto inacessivel: ***, *** e https://***@h.io/r.git/"),
+            log.contains("remoto inacessível: ***, *** e https://***@h.io/r.git/"),
             "{log}"
         );
         assert!(

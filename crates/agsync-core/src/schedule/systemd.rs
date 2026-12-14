@@ -34,7 +34,7 @@ impl Systemd {
     /// Units in `$XDG_RUNTIME_DIR/systemd/user`, enabled with `--runtime`. Test
     /// schedules use it, so they never touch the user's home.
     pub fn runtime(name: &str) -> anyhow::Result<Systemd> {
-        let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR nao definida")?;
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR não definida")?;
         Ok(Systemd {
             dir: PathBuf::from(dir).join("systemd").join("user"),
             name: name.to_string(),
@@ -117,7 +117,7 @@ pub fn frozen_path_note(place: &str, file: &Path) -> String {
 
 pub fn service_text(exe: &Path, path: &str) -> String {
     format!(
-        "[Unit]\nDescription=agsync: le o repo de config e avisa mudancas pendentes\n\n[Service]\nType=oneshot\n{}\nEnvironment={}\nTimeoutStartSec=10min\n",
+        "[Unit]\nDescription=agsync: lê o repo de config e avisa mudanças pendentes\n\n[Service]\nType=oneshot\n{}\nEnvironment={}\nTimeoutStartSec=10min\n",
         exec_line(exe),
         quote(&format!("PATH={path}"))
     )

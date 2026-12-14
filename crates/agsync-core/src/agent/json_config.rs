@@ -79,7 +79,7 @@ impl JsonConfig {
         }
         parse(&text)
             .map(Some)
-            .with_context(|| format!("{} invalido", self.file.display()))
+            .with_context(|| format!("{} inválido", self.file.display()))
     }
 }
 
@@ -91,7 +91,7 @@ pub fn read(file: &Path) -> anyhow::Result<Option<Value>> {
         Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
     };
     let value =
-        serde_json::from_str(&text).with_context(|| format!("{} invalido", file.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("{} inválido", file.display()))?;
     Ok(Some(value))
 }
 

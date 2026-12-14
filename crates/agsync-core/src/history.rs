@@ -256,15 +256,18 @@ fn check_line(line: &str) -> CheckLine {
     }
 }
 
-/// The level of a line, by the texts `check` writes (`check.rs`, `pending.rs`, `update.rs`).
+/// The level of a line, by the texts `check` writes (`check.rs`, `pending.rs`, `update.rs`),
+/// with or without the accents that older versions left out.
 fn level(text: &str) -> CheckLevel {
-    if text.contains("agsync.yaml invalido") {
+    let invalid = text.contains("agsync.yaml inválido") || text.contains("agsync.yaml invalido");
+    if invalid {
         return CheckLevel::Error;
     }
     if text.starts_with("agsync: ") {
         return CheckLevel::Pending;
     }
     let failed = text.starts_with("erro:")
+        || text.starts_with("remoto inacessível")
         || text.starts_with("remoto inacessivel")
         || text.contains(" falhou");
     if failed {

@@ -71,7 +71,7 @@ O OpenCode também lê `~/.claude/skills` e `~/.agents/skills`. Uma skill com `a
 A mensagem traz a linha: `agsync.yaml linha N: ...`. Os erros mais comuns:
 
 - `defina exatamente um entre command e url`;
-- `perfil 'x' nao existe em profiles`;
+- `perfil 'x' não existe em profiles`;
 - `ref '...' parece SHA abreviado; use o SHA completo`;
 - `... com credenciais embutidas; use o credential helper do git`;
 - `skill '...' sem SKILL.md no repo`.

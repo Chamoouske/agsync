@@ -76,7 +76,7 @@ fn hook_prints_pending_and_starts_an_overdue_check() {
     let out = env.ok(&["hook"]);
     let head = git(&env.remote, &["rev-parse", "HEAD"]);
     let line = format!(
-        "agsync: 1 mudanca pendente ({}); rode `agsync apply`",
+        "agsync: 1 mudança pendente ({}); rode `agsync apply`",
         &head[..7]
     );
     assert_eq!(out.trim(), line);

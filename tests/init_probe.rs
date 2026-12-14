@@ -50,7 +50,7 @@ fn a_reachable_repo_with_a_valid_yaml_says_its_commit_and_profiles() {
     );
     assert!(
         !env.config.join("machine.toml").exists(),
-        "testar o acesso nao grava a configuracao"
+        "testar o acesso não grava a configuração"
     );
 }
 
@@ -120,7 +120,7 @@ fn saving_writes_a_new_machine_and_never_overwrites_one() {
     assert!(text.contains("git@github.com:exemplo/config.git"), "{text}");
 
     let again = save_new(&dirs(&env), &options).unwrap_err().to_string();
-    assert!(again.contains("ja tem machine.toml"), "{again}");
+    assert!(again.contains("já tem machine.toml"), "{again}");
     assert_eq!(
         std::fs::read_to_string(env.config.join("machine.toml")).unwrap(),
         text
@@ -155,20 +155,20 @@ fn saving_needs_a_url_and_valid_profiles() {
             "perfil",
         ),
         (
-            "perfil com espaco",
+            "perfil com espaço",
             Options {
                 profiles: vec!["a b".into()],
                 ..base.clone()
             },
-            "invalido",
+            "inválido",
         ),
         (
-            "perfil com virgula",
+            "perfil com vírgula",
             Options {
                 profiles: vec!["a,b".into()],
                 ..base.clone()
             },
-            "invalido",
+            "inválido",
         ),
     ] {
         let error = save_new(&dirs(&env), &options).unwrap_err().to_string();

@@ -124,7 +124,7 @@ impl Adapter for Antigravity {
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
         self.config.set(name, &json_config::entry(spec, URL_KEY))?;
         if self.written_hash(name)?.as_deref() != Some(spec.hash().as_str()) {
-            anyhow::bail!("antigravity: mcp '{name}' nao ficou como esperado");
+            anyhow::bail!("antigravity: mcp '{name}' não ficou como esperado");
         }
         Ok(())
     }
@@ -140,7 +140,7 @@ impl Adapter for Antigravity {
     fn plugin_support(&self) -> Result<(), String> {
         cli::output(self.command(&["plugin", "--help"]), "agy plugin --help")
             .map(|_| ())
-            .map_err(|e| format!("`agy plugin` indisponivel: {e:#}"))
+            .map_err(|e| format!("`agy plugin` indisponível: {e:#}"))
     }
 
     fn plugin_installed(&self, spec: &PluginSpec) -> anyhow::Result<Option<String>> {
@@ -173,7 +173,7 @@ impl Adapter for Antigravity {
         let dir = self.plugin_dir(&spec.name);
         if !dir.is_dir() {
             anyhow::bail!(
-                "agy instalou o plugin, mas nao com o nome '{}'; confira o name do plugin.json",
+                "agy instalou o plugin, mas não com o nome '{}'; confira o name do plugin.json",
                 spec.name
             );
         }
@@ -195,7 +195,7 @@ impl Adapter for Antigravity {
     }
 
     fn reload_hint(&self) -> Option<&'static str> {
-        Some("antigravity: no agy, rode `/mcp` e `/skills reload` para carregar as mudancas")
+        Some("antigravity: no agy, rode `/mcp` e `/skills reload` para carregar as mudanças")
     }
 }
 

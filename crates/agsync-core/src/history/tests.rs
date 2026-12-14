@@ -145,10 +145,10 @@ fn check_lines_come_newest_first_with_a_level() {
     .unwrap();
     std::fs::write(
         &log,
-        "2026-12-01T10:00:00Z agsync 0.18.0 e a ultima versao\n\
-         2026-12-01T10:00:01Z agsync: 3 mudancas pendentes (8d41e07); rode `agsync apply` (notificado)\n\
-         2026-12-01T10:15:00Z remoto inacessivel, nada mudou: fatal: x\n\
-         2026-12-01T10:30:00Z agsync: agsync.yaml invalido no commit 8d41e07; veja `agsync status`\n\
+        "2026-12-01T10:00:00Z agsync 0.18.0 é a última versão\n\
+         2026-12-01T10:00:01Z agsync: 3 mudanças pendentes (8d41e07); rode `agsync apply` (notificado)\n\
+         2026-12-01T10:15:00Z remoto inacessível, nada mudou: fatal: x\n\
+         2026-12-01T10:30:00Z agsync: agsync.yaml inválido no commit 8d41e07; veja `agsync status`\n\
          2026-12-01T10:45:00Z erro: ler machine.toml: x\n\
          linha solta\n\n",
     )
@@ -434,35 +434,35 @@ fn every_text_the_check_writes_has_its_level() {
     use CheckLevel::*;
     let cases = [
         ("sem novidade em 8d41e07", Info),
-        ("nada aplicavel em 8d41e07", Info),
-        ("agsync 0.18.0 e a ultima versao", Info),
-        ("agsync 0.19.0 disponivel (ja avisado)", Info),
-        ("remoto inacessivel, nada mudou: fatal: x", Error),
+        ("nada aplicável em 8d41e07", Info),
+        ("agsync 0.18.0 é a última versão", Info),
+        ("agsync 0.19.0 disponível (já avisado)", Info),
+        ("remoto inacessível, nada mudou: fatal: x", Error),
         ("snapshot de 8d41e07 falhou, nada mudou: x", Error),
         ("erro: ler machine.toml: x", Error),
         (
             "aviso: gravar C:\\x\\last-check falhou: acesso negado",
             Error,
         ),
-        ("versao nova do agsync: consulta falhou: x", Error),
+        ("versão nova do agsync: consulta falhou: x", Error),
         (
-            "agsync: 1 mudanca pendente (8d41e07); rode `agsync apply` (notificado)",
+            "agsync: 1 mudança pendente (8d41e07); rode `agsync apply` (notificado)",
             Pending,
         ),
         (
-            "agsync: 1 mudanca pendente (8d41e07); rode `agsync apply` (ja avisado)",
+            "agsync: 1 mudança pendente (8d41e07); rode `agsync apply` (já avisado)",
             Pending,
         ),
         (
-            "agsync: 2 instalacoes manuais com o mesmo nome no agsync.yaml (8d41e07); `agsync apply --adopt` substitui (notificado)",
+            "agsync: 2 instalações manuais com o mesmo nome no agsync.yaml (8d41e07); `agsync apply --adopt` substitui (notificado)",
             Pending,
         ),
         (
-            "agsync: 3 mudancas pendentes e 1 instalacao manual com o mesmo nome no agsync.yaml (8d41e07); rode `agsync apply` (`--adopt` substitui as manuais) (notificado)",
+            "agsync: 3 mudanças pendentes e 1 instalação manual com o mesmo nome no agsync.yaml (8d41e07); rode `agsync apply` (`--adopt` substitui as manuais) (notificado)",
             Pending,
         ),
         (
-            "agsync: agsync.yaml invalido no commit 8d41e07; veja `agsync status` (notificado)",
+            "agsync: agsync.yaml inválido no commit 8d41e07; veja `agsync status` (notificado)",
             Error,
         ),
     ];
@@ -540,15 +540,27 @@ fn backup_labels_without_a_known_agent_have_no_agent() {
 }
 
 #[test]
+fn lines_written_before_the_accents_keep_their_level() {
+    assert_eq!(
+        level("agsync: agsync.yaml invalido no commit 8d41e07; veja `agsync status`"),
+        CheckLevel::Error
+    );
+    assert_eq!(
+        level("remoto inacessivel, nada mudou: fatal: x"),
+        CheckLevel::Error
+    );
+}
+
+#[test]
 fn a_pending_line_whose_notification_failed_is_still_pending() {
     assert_eq!(
         level(
-            "agsync: 1 mudanca pendente (8d41e07); rode `agsync apply` (notificacao nao mostrada: notify-send falhou (exit 1))"
+            "agsync: 1 mudança pendente (8d41e07); rode `agsync apply` (notificação não mostrada: notify-send falhou (exit 1))"
         ),
         CheckLevel::Pending
     );
     assert_eq!(
-        level("agsync: agsync.yaml invalido no commit 8d41e07; veja `agsync status`"),
+        level("agsync: agsync.yaml inválido no commit 8d41e07; veja `agsync status`"),
         CheckLevel::Error
     );
 }

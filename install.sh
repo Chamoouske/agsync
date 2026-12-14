@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         *)
-            echo "agsync install: opcao desconhecida: $1" >&2
+            echo "agsync install: opção desconhecida: $1" >&2
             exit 2
             ;;
     esac
@@ -23,7 +23,7 @@ done
 case "$(uname -m)" in
     x86_64 | amd64) ;;
     *)
-        echo "agsync install: so ha binario para x86_64, esta maquina e $(uname -m)" >&2
+        echo "agsync install: só há binário para x86_64, a máquina é $(uname -m)" >&2
         exit 1
         ;;
 esac
@@ -56,12 +56,12 @@ download "$url/SHA256SUMS" "$tmp/SHA256SUMS"
 
 expected="$(awk -v name="$asset" '$2 == name || $2 == "*" name { print tolower($1) }' "$tmp/SHA256SUMS")"
 if [ -z "$expected" ]; then
-    echo "agsync install: SHA256SUMS nao tem $asset" >&2
+    echo "agsync install: SHA256SUMS não tem $asset" >&2
     exit 1
 fi
 actual="$(sha256sum "$tmp/$asset" | awk '{ print $1 }')"
 if [ "$actual" != "$expected" ]; then
-    echo "agsync install: SHA256 de $asset nao confere: esperado $expected, veio $actual" >&2
+    echo "agsync install: SHA256 de $asset não confere: esperado $expected, veio $actual" >&2
     exit 1
 fi
 
@@ -89,4 +89,4 @@ case ":$PATH:" in
 esac
 
 echo "agsync instalado em $bin/agsync"
-echo "proximo passo: agsync init <url> --profile <perfil>"
+echo "próximo passo: agsync init <url> --profile <perfil>"

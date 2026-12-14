@@ -210,6 +210,6 @@ export function describeCheck(outcome) {
   if (outcome.outcome === "busy") {
     return { note: "Outro agsync (um check ou um apply) está rodando: nada foi feito. Tente de novo em instantes.", problem: null };
   }
-  const unreachable = /^(remoto inacessivel|snapshot de )/.test(outcome.text);
+  const unreachable = /^(remoto inacess[ií]vel|snapshot de )/.test(outcome.text);
   return unreachable ? { note: "", problem: outcome.text } : { note: "Verificação concluída.", problem: null };
 }

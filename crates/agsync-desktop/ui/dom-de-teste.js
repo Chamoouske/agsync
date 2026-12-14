@@ -1,6 +1,7 @@
 /**
  * Just enough of a browser for `node --test` to draw a screen: elements with text, attributes
- * and children, `querySelector` by `#id`, `.class` or `[attr]`, buttons a test can click, and a
+ * and children, `querySelector` by `#id`, `.class` or `[attr]`, buttons a test can click, dialogs
+ * that open and close, and a
  * window whose events a test can fire. Like a browser, the focus only goes to an element in the
  * page (under `document.body`) that is not disabled, and an element that leaves the page or is
  * disabled loses it to the body. Not a test file itself: a test installs it before importing the
@@ -18,6 +19,7 @@ class FakeElement {
     this.disabled = false;
     this.hidden = false;
     this.value = "";
+    this.listeners = new Map();
   }
 
   get parentNode() {
@@ -89,7 +91,9 @@ class FakeElement {
     this.attributes.delete(name);
   }
 
-  addEventListener() {}
+  addEventListener(type, listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
 
   contains(node) {
     for (let at = node; at; at = at.parentElement) {
@@ -112,6 +116,18 @@ class FakeElement {
   focus() {
     if (this.isConnected && !this.disabled) {
       globalThis.document.focused = this;
+    }
+  }
+
+  showModal() {
+    this.open = true;
+  }
+
+  close(value = "") {
+    this.open = false;
+    this.returnValue = value;
+    for (const listener of this.listeners.get("close") ?? []) {
+      listener();
     }
   }
 

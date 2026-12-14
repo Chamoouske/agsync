@@ -104,7 +104,7 @@ fn systemd_then_cron_then_nothing() {
         .output()
         .is_ok_and(|o| o.status.success());
     if !manager {
-        eprintln!("SKIP chain: `systemctl --user` nao responde");
+        eprintln!("SKIP chain: `systemctl --user` não responde");
         return;
     }
     let env = Env::new();

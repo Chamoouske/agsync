@@ -23,8 +23,9 @@ Commands:
   schedule        Register, remove or show the periodic `agsync check`
   migrate-legacy  Back up and remove what APM, 1MCP and the agent-config scripts left here
   uninstall       Remove every agsync entry from the agents, the schedule, the shell hook and the state
-  update          Replace this binary with the latest release (installed by Scoop: tells to run `scoop update agsync`)
+  update          Replace this binary with the latest release, for the CLI on its own (with Scoop, WinGet or the desktop app: tells how to update there)
   secret          Manage secrets.env, the local file for `${VAR}` values
+  validate        Check an agsync.yaml with the rules of apply, without applying; no machine.toml, secrets.env, agents or network needed
   help            Print this message or the help of the given subcommand(s)
 
 Options:
@@ -236,7 +237,7 @@ Options:
 ## `agsync update`
 
 ```text
-Replace this binary with the latest release (installed by Scoop: tells to run `scoop update agsync`)
+Replace this binary with the latest release, for the CLI on its own (with Scoop, WinGet or the desktop app: tells how to update there)
 
 Usage: agsync update [OPTIONS]
 
@@ -282,6 +283,20 @@ Options:
 Show the names defined in secrets.env (never the values)
 
 Usage: agsync secret list
+
+Options:
+  -h, --help  Print help
+```
+
+## `agsync validate`
+
+```text
+Check an agsync.yaml with the rules of apply, without applying; no machine.toml, secrets.env, agents or network needed
+
+Usage: agsync validate [PATH]
+
+Arguments:
+  [PATH]  File to check [default: agsync.yaml]
 
 Options:
   -h, --help  Print help

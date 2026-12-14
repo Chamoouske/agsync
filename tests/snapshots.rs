@@ -40,7 +40,7 @@ fn fixture_git_retries_only_os_errors() {
         "nothing to commit, working tree clean",
     ];
     for output in repo_errors {
-        assert!(!common::transient(output), "nao deveria repetir: {output}");
+        assert!(!common::transient(output), "não deveria repetir: {output}");
     }
 }
 

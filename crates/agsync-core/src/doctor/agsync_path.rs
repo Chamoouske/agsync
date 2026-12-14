@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 const SCOOP: &str = "`scoop uninstall agsync`";
 const WINGET: &str = "`winget uninstall Chamoouske.agsync`";
-const ELSEWHERE: &str = "apague o binario avulso ou desinstale o pacote que o trouxe";
+const ELSEWHERE: &str = "apague o binário avulso ou desinstale o pacote que o trouxe";
 
 /// The warning for `found`, the `agsync` in `PATH` in lookup order, or `None` with one
 /// or none.
@@ -21,7 +21,7 @@ fn text(found: &[PathBuf], windows: bool) -> Option<String> {
     }
     let others: Vec<String> = others.iter().map(|exe| exe.display().to_string()).collect();
     Some(format!(
-        "{} agsync no PATH; o ativo e {}; tambem: {}. Remova o que sobra: {} (nada foi removido)",
+        "{} agsync no PATH; o ativo é {}; também: {}. Remova o que sobra: {} (nada foi removido)",
         found.len(),
         active.display(),
         others.join(", "),
@@ -49,8 +49,7 @@ fn from_scoop(exe: &Path) -> bool {
 }
 
 fn from_winget(exe: &Path) -> bool {
-    let path = exe.to_string_lossy().to_lowercase().replace('/', "\\");
-    path.contains("\\winget\\")
+    crate::self_update::installed_by_winget(exe)
 }
 
 #[cfg(test)]
@@ -72,7 +71,7 @@ mod tests {
         let found = paths(&["C:/a/agsync.exe", "D:/b/agsync.exe"]);
         assert_eq!(
             text(&found, true).unwrap(),
-            "2 agsync no PATH; o ativo e C:/a/agsync.exe; tambem: D:/b/agsync.exe. Remova o que sobra: `scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync` (nada foi removido)"
+            "2 agsync no PATH; o ativo é C:/a/agsync.exe; também: D:/b/agsync.exe. Remova o que sobra: `scoop uninstall agsync` ou `winget uninstall Chamoouske.agsync` (nada foi removido)"
         );
     }
 
@@ -81,7 +80,7 @@ mod tests {
         let found = paths(&["/usr/bin/agsync", "/home/u/.local/bin/agsync"]);
         assert_eq!(
             text(&found, false).unwrap(),
-            "2 agsync no PATH; o ativo e /usr/bin/agsync; tambem: /home/u/.local/bin/agsync. Remova o que sobra: apague o binario avulso ou desinstale o pacote que o trouxe (nada foi removido)"
+            "2 agsync no PATH; o ativo é /usr/bin/agsync; também: /home/u/.local/bin/agsync. Remova o que sobra: apague o binário avulso ou desinstale o pacote que o trouxe (nada foi removido)"
         );
     }
 

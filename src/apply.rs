@@ -101,7 +101,7 @@ pub fn finish(applied: &Applied) -> anyhow::Result<()> {
         println!("nada a aplicar");
     }
     if applied.mcp_written {
-        println!("Mudancas de MCP so valem apos reiniciar o agente.");
+        println!("Mudanças de MCP só valem após reiniciar o agente.");
     }
     for hint in &applied.hints {
         println!("{hint}");

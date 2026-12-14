@@ -93,7 +93,7 @@ fn shell_hook_installs_once_and_removes_cleanly() {
         .map(|f| std::fs::read_to_string(f).unwrap())
         .collect();
     let out = env.ok(&["hook", "install", "--yes"]);
-    assert_eq!(out.matches("hook ja estava").count(), 5, "{out}");
+    assert_eq!(out.matches("hook já estava").count(), 5, "{out}");
     let after: Vec<String> = [&ps5, &ps7, &bashrc, &zshrc, &fish]
         .iter()
         .map(|f| std::fs::read_to_string(f).unwrap())

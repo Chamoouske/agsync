@@ -89,7 +89,7 @@ enum Cmd {
         #[arg(long)]
         purge: bool,
     },
-    /// Replace this binary with the latest release (installed by Scoop: tells to run `scoop update agsync`).
+    /// Replace this binary with the latest release, for the CLI on its own (with Scoop, WinGet or the desktop app: tells how to update there).
     Update {
         /// Update without asking; required when stdin is not a terminal.
         #[arg(long)]
@@ -99,6 +99,13 @@ enum Cmd {
     Secret {
         #[command(subcommand)]
         command: SecretCmd,
+    },
+    /// Check an agsync.yaml with the rules of apply, without applying; no machine.toml,
+    /// secrets.env, agents or network needed.
+    Validate {
+        /// File to check.
+        #[arg(default_value = "agsync.yaml")]
+        path: std::path::PathBuf,
     },
 }
 
@@ -141,11 +148,15 @@ enum SecretCmd {
 
 impl Cmd {
     /// Commands that print the pending line on stderr first: all but the ones that
-    /// handle `pending.json` themselves.
+    /// handle `pending.json` themselves and `validate`, which knows no machine.
     fn warns_pending(&self) -> bool {
         !matches!(
             self,
-            Cmd::Hook { .. } | Cmd::Check | Cmd::Apply { .. } | Cmd::Update { .. }
+            Cmd::Hook { .. }
+                | Cmd::Check
+                | Cmd::Apply { .. }
+                | Cmd::Update { .. }
+                | Cmd::Validate { .. }
         )
     }
 }
@@ -197,6 +208,7 @@ fn main() {
         Cmd::Secret {
             command: SecretCmd::List,
         } => cmd::secret_list().map(|()| true),
+        Cmd::Validate { path } => cmd::validate(&path).map(|()| true),
     };
     match result {
         Ok(true) => {}

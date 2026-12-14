@@ -17,7 +17,10 @@ const ASSET: &str = "agsync-x86_64-pc-windows-msvc.exe";
 #[cfg(not(windows))]
 const ASSET: &str = "agsync-x86_64-unknown-linux-musl";
 
-const NEXT: &str = "proximo passo: agsync init <url> --profile <perfil>";
+#[cfg(windows)]
+const NEXT_PS1: &str = "proximo passo: agsync init <url> --profile <perfil>";
+#[cfg(not(windows))]
+const NEXT_SH: &str = "próximo passo: agsync init <url> --profile <perfil>";
 
 /// Files under `root` over HTTP, and every path asked for.
 fn serve(root: PathBuf) -> (String, Arc<Mutex<Vec<String>>>) {
@@ -157,7 +160,7 @@ fn install_ps1_downloads_checks_installs_and_extends_the_user_path() {
     let out = os::install(&base, &local, &var.0, &[]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");
-    assert!(said.contains(NEXT), "{said}");
+    assert!(said.contains(NEXT_PS1), "{said}");
     let exe = bin.join("agsync.exe");
     assert_eq!(version_of(&exe), "agsync 0.1.0");
     assert_eq!(var.get(), bin.to_string_lossy());
@@ -215,7 +218,7 @@ fn install_sh_downloads_checks_installs_and_extends_the_path() {
     let out = install_sh(&base, &home, &[]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");
-    assert!(said.contains(NEXT), "{said}");
+    assert!(said.contains(NEXT_SH), "{said}");
     let exe = home.join(".local").join("bin").join("agsync");
     assert_eq!(version_of(&exe), "agsync 0.1.0");
     assert!(
@@ -249,6 +252,6 @@ fn install_sh_downloads_checks_installs_and_extends_the_path() {
     std::fs::create_dir_all(&other).unwrap();
     let out = install_sh(&bad_base, &other, &[]);
     assert!(!out.status.success());
-    assert!(text(&out).contains("nao confere"), "{}", text(&out));
+    assert!(text(&out).contains("não confere"), "{}", text(&out));
     assert!(!other.join(".local").join("bin").join("agsync").exists());
 }

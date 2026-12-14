@@ -30,11 +30,11 @@ pub fn print(home: &Path, dirs: &Dirs) {
     if found.is_empty() {
         return;
     }
-    crate::say::out!("skills de APM ou `npx skills` (nao sao removidas):");
+    crate::say::out!("skills de APM ou `npx skills` (não são removidas):");
     let wanted = active_names(dirs);
     if let Err(reason) = &wanted {
         crate::say::out!(
-            "  agsync.yaml ativo indisponivel ({reason}); rode `agsync init` para saber quais o agsync assume"
+            "  agsync.yaml ativo indisponível ({reason}); rode `agsync init` para saber quais o agsync assume"
         );
     }
     for (path, kind) in found {
@@ -50,7 +50,7 @@ pub fn print(home: &Path, dirs: &Dirs) {
     }
 }
 
-/// Skill folders and links in `dir`, with "copia" or "link para <target>", leaving out
+/// Skill folders and links in `dir`, with "cópia" or "link para <target>", leaving out
 /// links into agsync's own cache.
 fn entries(dir: &Path, cache: &Path) -> Vec<(PathBuf, String)> {
     let Ok(read) = std::fs::read_dir(dir) else {
@@ -69,7 +69,7 @@ fn entries(dir: &Path, cache: &Path) -> Vec<(PathBuf, String)> {
         let kind = match target {
             Some(_) if ours => continue,
             Some(target) => format!("link para {}", target.display()),
-            None if meta.is_dir() => "copia".to_string(),
+            None if meta.is_dir() => "cópia".to_string(),
             None => continue,
         };
         found.push((path, kind));
@@ -119,7 +119,7 @@ mod tests {
             .map(|(path, _)| path.file_name().unwrap().to_string_lossy().to_string())
             .collect();
         assert_eq!(names, ["copied", "tdd"]);
-        assert_eq!(found[0].1, "copia");
+        assert_eq!(found[0].1, "cópia");
         assert!(found[1].1.starts_with("link para "), "{:?}", found[1]);
     }
 }

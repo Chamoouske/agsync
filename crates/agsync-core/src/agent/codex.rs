@@ -76,7 +76,7 @@ impl Codex {
 
     fn table(&self) -> anyhow::Result<toml::Table> {
         toml::from_str(&self.read_text()?)
-            .with_context(|| format!("{} invalido", self.config_file().display()))
+            .with_context(|| format!("{} inválido", self.config_file().display()))
     }
 
     fn servers(&self) -> anyhow::Result<toml::Table> {
@@ -109,7 +109,7 @@ impl Codex {
         let mut doc: DocumentMut = self
             .read_text()?
             .parse()
-            .with_context(|| format!("{} invalido", file.display()))?;
+            .with_context(|| format!("{} inválido", file.display()))?;
         if !doc.contains_key("mcp_servers") {
             let mut servers = Table::new();
             servers.set_implicit(true);
@@ -117,7 +117,7 @@ impl Codex {
         }
         let servers = doc["mcp_servers"]
             .as_table_mut()
-            .with_context(|| format!("mcp_servers em {} nao e uma tabela", file.display()))?;
+            .with_context(|| format!("mcp_servers em {} não é uma tabela", file.display()))?;
         servers.insert(name, Item::Table(entry));
         crate::atomic::write_atomic(&file, doc.to_string().as_bytes())
     }
@@ -159,7 +159,7 @@ impl Adapter for Codex {
             None => self.set_entry(name, native(spec))?,
         }
         if self.written_hash(name)?.as_deref() != Some(spec.hash().as_str()) {
-            anyhow::bail!("codex nao gravou o mcp '{name}' como esperado");
+            anyhow::bail!("codex não gravou o mcp '{name}' como esperado");
         }
         Ok(())
     }

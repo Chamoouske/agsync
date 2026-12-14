@@ -51,7 +51,7 @@ fn machine_with_pending() -> (Env, String) {
     }
     let head = git(&env.remote, &["rev-parse", "HEAD"]);
     let line = format!(
-        "agsync: 1 mudanca pendente ({}); rode `agsync apply`",
+        "agsync: 1 mudança pendente ({}); rode `agsync apply`",
         &head[..7]
     );
     (env, line)
@@ -110,6 +110,6 @@ fn uninstall_report_goes_to_stdout() {
     assert!(r.ok);
     assert!(r.out.contains("agsync uninstall vai:"), "{}", r.out);
     assert!(r.out.contains("mantidos:"), "{}", r.out);
-    assert!(r.out.contains("o binario continua em"), "{}", r.out);
+    assert!(r.out.contains("o binário continua em"), "{}", r.out);
     assert!(r.err.is_empty(), "{}", r.err);
 }

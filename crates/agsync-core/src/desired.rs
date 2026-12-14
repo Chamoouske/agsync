@@ -178,7 +178,7 @@ fn skill_hash(dir: &Path, rel: &str) -> anyhow::Result<String> {
         let meta =
             std::fs::symlink_metadata(&part).with_context(|| format!("ler {}", part.display()))?;
         if meta.is_symlink() {
-            anyhow::bail!("link simbolico recusado: {}", part.display());
+            anyhow::bail!("link simbólico recusado: {}", part.display());
         }
     }
     hash_dir(&part)
@@ -388,7 +388,7 @@ plugins:
         assert!(d.skills.contains_key("remote-skill"));
         let msg = &d.skipped[0];
         assert!(
-            msg.contains("skill hello") && msg.contains("link simbolico"),
+            msg.contains("skill hello") && msg.contains("link simbólico"),
             "{msg}"
         );
         assert!(msg.contains(&link.display().to_string()), "{msg}");
@@ -404,7 +404,7 @@ plugins:
         let src = sources(&tmp);
         let d = desired(&tmp, &m, &src, &[], "claude");
         assert!(d.held_skills.contains("hello"));
-        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+        assert!(d.skipped[0].contains("link simbólico"), "{:?}", d.skipped);
     }
 
     #[cfg(unix)]
@@ -418,7 +418,7 @@ plugins:
         let d = desired(&tmp, &m, &src, &[], "claude");
         assert!(d.held_skills.contains("hello"));
         assert!(d.skills.contains_key("remote-skill"));
-        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+        assert!(d.skipped[0].contains("link simbólico"), "{:?}", d.skipped);
     }
 
     #[test]
@@ -458,6 +458,6 @@ skills:
         std::os::unix::fs::symlink(&real, tmp.path().join("skills/hello")).unwrap();
         let d = trailing_slash_skill(&tmp);
         assert!(d.held_skills.contains("hello"));
-        assert!(d.skipped[0].contains("link simbolico"), "{:?}", d.skipped);
+        assert!(d.skipped[0].contains("link simbólico"), "{:?}", d.skipped);
     }
 }

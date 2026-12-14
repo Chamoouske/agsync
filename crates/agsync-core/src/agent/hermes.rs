@@ -54,7 +54,7 @@ impl Hermes {
             return Ok(Default::default());
         }
         let root: Value = serde_saphyr::from_str(&text)
-            .map_err(|e| anyhow::anyhow!("{} invalido: {e}", file.display()))?;
+            .map_err(|e| anyhow::anyhow!("{} inválido: {e}", file.display()))?;
         let servers = root.get("mcp_servers").and_then(Value::as_object);
         Ok(servers.cloned().unwrap_or_default())
     }
@@ -104,7 +104,7 @@ impl Adapter for Hermes {
         let entry = native(spec).to_string();
         self.run(&["config", "set", &key, &entry], false)?;
         if self.written_hash(name)?.as_deref() != Some(spec.hash().as_str()) {
-            anyhow::bail!("hermes nao gravou o mcp '{name}' como esperado");
+            anyhow::bail!("hermes não gravou o mcp '{name}' como esperado");
         }
         Ok(())
     }
@@ -128,7 +128,7 @@ pub fn home_dir() -> anyhow::Result<PathBuf> {
     }
     if cfg!(windows) {
         let local =
-            std::env::var_os("LOCALAPPDATA").context("variavel LOCALAPPDATA nao definida")?;
+            std::env::var_os("LOCALAPPDATA").context("variável LOCALAPPDATA não definida")?;
         return Ok(PathBuf::from(local).join("hermes"));
     }
     Ok(crate::paths::home()?.join(".hermes"))
@@ -146,8 +146,8 @@ fn legacy_home(windows: bool) -> Option<String> {
     }
     let native = home_dir().ok()?;
     Some(format!(
-        "{} existe, mas o Hermes nativo do Windows usa {}; o agsync nao escreve em {}. \
-         Se essa e a pasta em uso, defina HERMES_HOME",
+        "{} existe, mas o Hermes nativo do Windows usa {}; o agsync não escreve em {}. \
+         Se essa é a pasta em uso, defina HERMES_HOME",
         legacy.display(),
         native.display(),
         legacy.display()

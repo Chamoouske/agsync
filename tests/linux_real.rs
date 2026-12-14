@@ -96,11 +96,11 @@ skills:
 
     let doctor = env.agsync(&["doctor"]).1;
     assert!(
-        doctor.contains("secrets.env acessivel so pelo usuario"),
+        doctor.contains("secrets.env acessível só pelo usuário"),
         "{doctor}"
     );
     assert!(
-        doctor.contains("backups acessivel so pelo usuario"),
+        doctor.contains("backups acessível só pelo usuário"),
         "{doctor}"
     );
     std::fs::set_permissions(&backups, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -135,7 +135,7 @@ fn notify_send_shows_a_real_notification() {
         || !notification_daemon_running()
     {
         eprintln!(
-            "SKIP notify-send: precisa de notify-send, sessao grafica e um servidor de notificacoes no D-Bus"
+            "SKIP notify-send: precisa de notify-send, sessão gráfica e um servidor de notificações no D-Bus"
         );
         return;
     }
@@ -168,7 +168,7 @@ fn hook_runs_in_real_interactive_bash_zsh_and_fish() {
         .filter(|s| agsync_core::which::find(s).is_none())
         .collect();
     if !missing.is_empty() {
-        eprintln!("SKIP shells: {missing:?} nao estao no PATH");
+        eprintln!("SKIP shells: {missing:?} não estão no PATH");
         return;
     }
     let mut env = codex_env();
@@ -179,7 +179,7 @@ fn hook_runs_in_real_interactive_bash_zsh_and_fish() {
     env.ok(&["check"]);
     let head = git(&env.remote, &["rev-parse", "HEAD"]);
     let line = format!(
-        "agsync: 1 mudanca pendente ({}); rode `agsync apply`",
+        "agsync: 1 mudança pendente ({}); rode `agsync apply`",
         &head[..7]
     );
 

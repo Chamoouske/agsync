@@ -8,81 +8,81 @@ use common::{Env, fake_bin, git, path_with};
 
 const FIRST: &str = "codex:
   mcp built: adicionar [stdio: node]
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
   mcp plain: adicionar [stdio: node v1.js]
   skill hello: adicionar
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 
-!!! BUILDS: estes comandos executam codigo de terceiros nesta maquina !!!
+!!! BUILDS: estes comandos executam código de terceiros nesta máquina !!!
   mcp built: <SOURCE> @ <SOURCE_SHA> (main)
     $ echo built
 
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 build mcp built (<SOURCE_SHA>)...
 build mcp built: ok
 codex: mcp built: ok (adicionar)
 codex: mcp plain: ok (adicionar)
 codex: skill hello: ok (adicionar)
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 ";
 
 const NOTHING: &str = "codex:
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 nada a aplicar
 ";
 
 const BROKEN: &str = "codex:
   mcp broken: adicionar [stdio: node]
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
   mcp plain: remover (saiu do agsync.yaml)
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 
-!!! BUILDS: estes comandos executam codigo de terceiros nesta maquina !!!
+!!! BUILDS: estes comandos executam código de terceiros nesta máquina !!!
   mcp broken: <SOURCE> @ <SOURCE_SHA> (main)
     $ exit 7
 
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 build mcp broken (<SOURCE_SHA>)...
 codex: mcp plain: ok (remover (saiu do agsync.yaml))
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 mcp broken: build falhou em 'exit 7' (exit 7); log: <LOG>; item pulado
 erro: 1 item(ns) falharam; os demais foram aplicados
 ";
 
 const CLEANED: &str = "codex:
   mcp built: remover (saiu do agsync.yaml)
-  mcp manual: conflito com instalacao manual de mesmo nome, nao sera alterada (use --adopt para substituir)
+  mcp manual: conflito com instalação manual de mesmo nome, não será alterada (use --adopt para substituir)
 
-instalacoes manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
+instalações manuais com o mesmo nome no agsync.yaml (`agsync apply --adopt` substitui):
   codex: mcp manual
 pulados:
-  claude: claude nao encontrado no PATH
-  opencode: opencode nao encontrado no PATH
-  hermes: hermes nao encontrado no PATH
-  antigravity: agy nao encontrado no PATH
+  claude: claude não encontrado no PATH
+  opencode: opencode não encontrado no PATH
+  hermes: hermes não encontrado no PATH
+  antigravity: agy não encontrado no PATH
 codex: mcp built: ok (remover (saiu do agsync.yaml))
 limpeza: 2 item(ns) sem uso ou antigo(s) removido(s)
-Mudancas de MCP so valem apos reiniciar o agente.
+Mudanças de MCP só valem após reiniciar o agente.
 ";
 
 const CODEX_FIXTURE: &str = r#"[mcp_servers.manual]

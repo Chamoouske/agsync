@@ -131,11 +131,11 @@ fn mcp_source(
     build: &[String],
     sources: &Path,
 ) -> Result<McpSource, String> {
-    let sha = git::resolve(url, git_ref).map_err(|e| format!("fonte inacessivel: {e:#}"))?;
+    let sha = git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))?;
     let missing = source::missing_requires(requires);
     if !missing.is_empty() {
         return Err(format!(
-            "requires ausente no PATH: {}; build nao executado",
+            "requires ausente no PATH: {}; build não executado",
             missing.join(", ")
         ));
     }
@@ -184,7 +184,7 @@ impl Fetched {
         self.shas
             .entry(key)
             .or_insert_with(|| {
-                git::resolve(url, git_ref).map_err(|e| format!("fonte inacessivel: {e:#}"))
+                git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))
             })
             .clone()
     }

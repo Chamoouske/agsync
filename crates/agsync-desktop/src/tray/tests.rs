@@ -389,17 +389,6 @@ fn the_scoop_flag_is_passed_through() {
 }
 
 #[test]
-fn the_installer_flag_is_passed_through() {
-    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
-    let shipped = Cli {
-        installer: true,
-        ..cli(false)
-    };
-    assert!(load(&dirs, &shipped, None).installer);
-    assert!(!load(&dirs, &cli(false), None).installer);
-}
-
-#[test]
 fn the_app_update_flag_is_passed_through() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     let updater = Cli {
@@ -418,6 +407,20 @@ fn the_app_updates_itself_on_the_windows_installers_and_the_appimage_only() {
     assert!(!updates_itself(Some(BundleType::Deb)));
     assert!(!updates_itself(Some(BundleType::Rpm)));
     assert!(!updates_itself(None), "built by hand, outside an installer");
+}
+
+#[test]
+fn an_app_scoop_installed_leaves_updates_to_scoop_even_from_the_msi() {
+    assert!(!installs_updates(Some(BundleType::Msi), true));
+    assert!(!installs_updates(Some(BundleType::Nsis), true));
+    assert!(installs_updates(Some(BundleType::Msi), false));
+    assert!(!installs_updates(None, false));
+    assert!(!installs_updates(Some(BundleType::AppImage), true));
+    assert!(installs_updates(Some(BundleType::Nsis), false));
+    assert!(installs_updates(Some(BundleType::AppImage), false));
+    assert!(!installs_updates(Some(BundleType::Deb), false));
+    assert!(!installs_updates(Some(BundleType::Deb), true));
+    assert!(!installs_updates(None, true));
 }
 
 #[test]
@@ -447,7 +450,6 @@ fn cli(scoop: bool) -> Cli {
     Cli {
         version: Version::current(),
         scoop,
-        installer: false,
         app_update: false,
     }
 }
@@ -458,7 +460,6 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
     let updated = Cli {
         version: Version(999, 0, 0),
         scoop: false,
-        installer: false,
         app_update: false,
     };
     let view = load(&dirs, &updated, NEWER);
@@ -469,7 +470,6 @@ fn the_update_is_judged_against_the_cli_next_to_the_app() {
     let older = Cli {
         version: Version(998, 1, 0),
         scoop: false,
-        installer: false,
         app_update: false,
     };
     let view = load(&dirs, &older, NEWER);
@@ -491,14 +491,39 @@ fn news_from_a_commit_never_recorded_has_no_empty_parentheses() {
 }
 
 #[test]
-fn a_deb_install_never_updates_itself_and_keeps_the_installer_flag() {
+fn a_deb_install_never_updates_itself() {
     let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
     let deb = Cli {
-        installer: true,
         app_update: updates_itself(Some(BundleType::Deb)),
         ..cli(false)
     };
-    let view = load(&dirs, &deb, None);
-    assert!(view.installer);
-    assert!(!view.app_update);
+    assert!(!load(&dirs, &deb, None).app_update);
+}
+
+#[test]
+fn the_tray_view_json_carries_exactly_the_fields_the_ui_reads() {
+    let (_tmp, dirs) = configured("https://github.com/acme/agent-config");
+    let value = serde_json::to_value(load(&dirs, &cli(false), NEWER)).unwrap();
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "app_update",
+            "configured",
+            "current",
+            "icon",
+            "items",
+            "newer",
+            "repo",
+            "scoop",
+            "title"
+        ]
+    );
+    assert!(value.get("installer").is_none());
 }

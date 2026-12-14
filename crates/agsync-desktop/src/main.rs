@@ -3,6 +3,7 @@
 mod app_update;
 mod applog;
 mod login;
+mod quit;
 mod startup;
 mod systray;
 mod tray;
@@ -202,9 +203,8 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?, in_appimage)
 }
 
-/// The CLI next to the app as the tray sees it, asked once and again after an update: its
-/// version (the app's own without the CLI), whether Scoop installed it (the app, without it) and
-/// whether the app's installer shipped it.
+/// The CLI next to the app as the tray sees it, asked once: its version (the app's own without
+/// the CLI), whether Scoop installed it (the app, without it) and whether the app updates itself.
 static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
 
 fn cli_info() -> tray::Cli {
@@ -214,24 +214,16 @@ fn cli_info() -> tray::Cli {
     *known.get_or_insert_with(ask_cli)
 }
 
-/// Asks the CLI again on the next [`cli_info`]: `agsync update` just replaced it.
-fn forget_cli() {
-    *CLI.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-}
-
 fn ask_cli() -> tray::Cli {
+    let by_scoop = |exe: &std::path::Path| agsync_core::self_update::installed_by_scoop(exe);
+    let app_by_scoop = agsync_core::paths::current_exe().is_ok_and(|exe| by_scoop(&exe));
     let exe = cli().or_else(|_| agsync_core::paths::current_exe());
-    let scoop = exe
-        .as_ref()
-        .is_ok_and(|exe| agsync_core::self_update::installed_by_scoop(exe));
-    let installer = cli().is_ok_and(|exe| agsync_core::self_update::installed_with_app(&exe));
+    let scoop = app_by_scoop || exe.as_ref().is_ok_and(|exe| by_scoop(exe));
     let version = cli().ok().and_then(|exe| cli_version(&exe));
     tray::Cli {
         version: version.unwrap_or_else(Version::current),
         scoop,
-        installer,
-        app_update: tray::updates_itself(tauri::utils::platform::bundle_type()),
+        app_update: tray::installs_updates(tauri::utils::platform::bundle_type(), app_by_scoop),
     }
 }
 
@@ -389,16 +381,45 @@ async fn apply(
     reviewed_builds: Vec<ReviewedBuild>,
     third_party: bool,
     on_event: Channel<Event>,
+    app: AppHandle,
 ) -> Result<Applied, String> {
     applog::info(&format!("apply: iniciado (adopt={adopt})"));
+    let running = quit::APPLYING.start();
     let applied = tauri::async_runtime::spawn_blocking(move || {
         apply_reviewed(adopt, &reviewed, &reviewed_builds, third_party, &on_event)
     })
     .await
-    .map_err(|e| failed("apply", e.to_string()))?
-    .map_err(|e| failed("apply", format!("{e:#}")))?;
-    applog::record_applied(&applied);
-    Ok(applied)
+    .map_err(|e| failed("apply", e.to_string()))
+    .and_then(|done| done.map_err(|e| failed("apply", format!("{e:#}"))));
+    if let Ok(applied) = &applied {
+        applog::record_applied(applied);
+    }
+    exit_if_quit_due(&app, running);
+    applied
+}
+
+/// Ends an apply or rollback. A "Sair" the user confirmed during it is due now that its last
+/// write is done: the app exits.
+fn exit_if_quit_due(app: &AppHandle, running: quit::Running<'_>) {
+    if running.finish() {
+        applog::info("Sair: a aplicação terminou, o app fecha");
+        app.exit(0);
+    }
+}
+
+/// The user confirmed "Sair" in the window during an apply: the app exits when the apply ends,
+/// or now when it already did.
+#[tauri::command]
+fn quit_confirmed(app: AppHandle) {
+    match quit::APPLYING.confirm_quit() {
+        quit::Quit::AfterApply => {
+            applog::info("Sair: confirmado, o app fecha quando a aplicação terminar");
+        }
+        _ => {
+            applog::info("Sair: confirmado");
+            app.exit(0);
+        }
+    }
 }
 
 fn apply_reviewed(
@@ -455,23 +476,27 @@ async fn rollback(
     reviewed_builds: Vec<ReviewedBuild>,
     third_party: bool,
     on_event: Channel<Event>,
+    app: AppHandle,
 ) -> Result<rollback::Reviewed, String> {
     applog::info("rollback: iniciado");
+    let running = quit::APPLYING.start();
     let done = tauri::async_runtime::spawn_blocking(move || {
         rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
             let _ = on_event.send(event.clone());
         })
     })
     .await
-    .map_err(|e| failed("rollback", e.to_string()))?
-    .map_err(|e| failed("rollback", format!("{e:#}")))?;
+    .map_err(|e| failed("rollback", e.to_string()))
+    .and_then(|done| done.map_err(|e| failed("rollback", format!("{e:#}"))));
     match &done {
-        rollback::Reviewed::Refused { reason } => {
+        Ok(rollback::Reviewed::Refused { reason }) => {
             applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
         }
-        rollback::Reviewed::Applied { applied } => applog::record_applied(applied),
+        Ok(rollback::Reviewed::Applied { applied }) => applog::record_applied(applied),
+        Err(_) => {}
     }
-    Ok(done)
+    exit_if_quit_due(&app, running);
+    done
 }
 
 /// What the tray icon and its menu show now: `machine.toml`, `pending.json` and the version the
@@ -484,28 +509,7 @@ async fn tray() -> Result<tray::TrayView, String> {
         .map_err(|e| failed("tray", format!("{e:#}")))
 }
 
-/// "Atualizar agsync": `agsync update --yes` of the CLI next to the app, after the window asked
-/// the user. Installed by Scoop or shipped by the app's installer it runs nothing, as
-/// `agsync update` would only tell to run `scoop update agsync` or the new installer. Returns what the CLI printed; the tray asks the CLI's version again.
-#[tauri::command]
-async fn update_cli(app: AppHandle) -> Result<String, String> {
-    if UPDATING.swap(true, Ordering::SeqCst) {
-        return Err("uma atualização já está rodando; espere ela terminar".to_string());
-    }
-    applog::info("atualizar agsync: iniciado pelo usuário");
-    let done = tauri::async_runtime::spawn_blocking(run_update).await;
-    UPDATING.store(false, Ordering::SeqCst);
-    forget_cli();
-    let _ = tauri::async_runtime::spawn_blocking(move || systray::refresh(&app)).await;
-    let output = done
-        .map_err(|e| failed("update_cli", e.to_string()))?
-        .map_err(|e| failed("update_cli", format!("{e:#}")))?;
-    applog::info(&format!("atualizar agsync: {output}"));
-    Ok(output)
-}
-
-/// An `agsync update` or the app's update runs: a second one would swap the same binaries at
-/// the same time.
+/// The app's update runs: a second one would swap the same binaries at the same time.
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
 /// "Atualizar agsync" in an app that updates itself (Windows installers, AppImage): downloads
@@ -552,38 +556,6 @@ async fn install_app(
         .install(&new.bytes)
         .map_err(|e| anyhow::anyhow!("a instalação do app {} falhou: {e}", new.version))?;
     Ok(new.version)
-}
-
-/// What the CLI printed goes out masked with the values of `secrets.env` too: the CLI resolved
-/// them in its own process, which this one never saw.
-fn run_update() -> anyhow::Result<String> {
-    let exe = cli()?;
-    if agsync_core::self_update::installed_by_scoop(&exe) {
-        anyhow::bail!(
-            "o agsync foi instalado pelo Scoop, que não atualiza um agsync em execução: rode `scoop update agsync` no terminal"
-        );
-    }
-    if agsync_core::self_update::installed_with_app(&exe) {
-        anyhow::bail!(
-            "a CLI agsync veio com o app: atualize pelo app, que atualiza os dois juntos (no deb, pelo pacote novo da página de releases)"
-        );
-    }
-    let mut command = agsync_core::process::command(&exe);
-    command
-        .args(["update", "--yes"])
-        .stdin(std::process::Stdio::null());
-    let out = command.output()?;
-    let printed = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let known = secret::file_values(&Dirs::from_env()?.config);
-    let text = secret::redact_with(printed.trim(), &known);
-    if !out.status.success() {
-        anyhow::bail!("agsync update saiu com {}: {text}", out.status);
-    }
-    Ok(text)
 }
 
 /// Opens the app log with the system's program for it and returns its path, to show. The path
@@ -683,7 +655,8 @@ fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
 }
 
 /// What the login entry starts: the `.AppImage` itself when the app runs from one (its
-/// `current_exe` is a temporary mount), else this executable.
+/// `current_exe` is a temporary mount), else this executable, under Scoop's `current` folder
+/// when Scoop installed it.
 fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     #[cfg(target_os = "linux")]
     if let Some(image) = app.env().appimage {
@@ -691,7 +664,7 @@ fn app_exe(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     }
     #[cfg(not(target_os = "linux"))]
     let _ = app;
-    Ok(std::env::current_exe()?)
+    Ok(login::login_exe(&std::env::current_exe()?))
 }
 
 /// The window starts hidden (`tauri.conf.json`) and shows here, unless the login started the app
@@ -715,7 +688,8 @@ fn show_at_start(app: &AppHandle) {
 }
 
 /// The tray icon is up: closing the window hides it, and only "Sair" in the tray menu closes the
-/// app. Without a tray (a Linux desktop with none), closing the window closes the app.
+/// app. Without a tray (a Linux desktop with none), closing the window closes the app, asking
+/// first during an apply as "Sair" does.
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
 
 fn main() {
@@ -759,11 +733,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && IN_TRAY.load(Ordering::SeqCst)
-            {
-                api.prevent_close();
-                let _ = window.hide();
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if IN_TRAY.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if quit::APPLYING.on_quit() == quit::Quit::Ask {
+                    api.prevent_close();
+                    systray::ask_quit(window.app_handle());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -783,12 +760,12 @@ fn main() {
             secret_set,
             check_now,
             apply,
+            quit_confirmed,
             rollback_plan,
             rollback,
             open_logs,
             log_ui_error,
             tray,
-            update_cli,
             update_app,
             autostart,
             autostart_set

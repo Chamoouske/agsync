@@ -50,7 +50,7 @@ fn use_releases(env: &mut Env, dir: &Path) {
 fn update_notices(env: &Env) -> Vec<String> {
     env.notifications()
         .into_iter()
-        .filter(|n| n.contains("disponivel"))
+        .filter(|n| n.contains("disponível"))
         .collect()
 }
 
@@ -64,8 +64,8 @@ fn check_neither_records_nor_notifies_a_new_version() {
     assert!(update_notices(&env).is_empty(), "{:?}", env.notifications());
     assert!(env.pending().is_some(), "config check did not run");
     let log = env.check_log();
-    assert!(!log.contains("versao nova do agsync"), "{log}");
-    assert!(!log.contains("disponivel"), "{log}");
+    assert!(!log.contains("versão nova do agsync"), "{log}");
+    assert!(!log.contains("disponível"), "{log}");
 }
 
 #[test]
@@ -78,15 +78,15 @@ fn a_leftover_update_json_is_ignored_by_hook_status_and_doctor() {
     ] {
         std::fs::write(env.data.join("update.json"), text).unwrap();
         let hook = env.ok(&["hook"]);
-        assert!(!hook.contains("disponivel"), "{text}: {hook}");
+        assert!(!hook.contains("disponível"), "{text}: {hook}");
         let status = env.ok(&["status"]);
-        assert!(!status.contains("disponivel"), "{text}: {status}");
+        assert!(!status.contains("disponível"), "{text}: {status}");
         let (_, doctor) = env.agsync(&["doctor"]);
         assert!(
             doctor.contains(&format!("info    agsync {CURRENT}")),
             "{doctor}"
         );
-        assert!(!doctor.contains("disponivel"), "{text}: {doctor}");
+        assert!(!doctor.contains("disponível"), "{text}: {doctor}");
     }
 }
 
@@ -97,7 +97,12 @@ const ASSET: &str = "agsync-x86_64-unknown-linux-musl";
 
 /// A copy of the agsync under test, so that an update never touches cargo's binary.
 fn agsync_copy(env: &Env) -> PathBuf {
-    let dir = env.root.path().join("bin");
+    agsync_copy_in(env, "bin")
+}
+
+/// A copy of the agsync binary under `dir`, relative to the test root.
+fn agsync_copy_in(env: &Env, dir: &str) -> PathBuf {
+    let dir = env.root.path().join(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_agsync"), &exe).unwrap();
@@ -219,11 +224,116 @@ fn update_next_to_the_desktop_app_points_to_the_app_and_changes_nothing() {
     assert!(out.contains("Atualizar agsync na bandeja"), "{out}");
     assert!(out.contains("deb novo da release"), "{out}");
     assert_eq!(
+        out.contains("winget upgrade Chamoouske.agsync"),
+        cfg!(windows),
+        "{out}"
+    );
+    assert_eq!(
         std::fs::read(&exe).unwrap(),
         before,
         "the app's CLI was replaced"
     );
     assert_eq!(common::count(exe.parent().unwrap()), 2);
+}
+
+#[cfg(windows)]
+#[test]
+fn update_from_winget_prints_the_winget_command_and_changes_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "WinGet/Packages/Chamoouske.agsync");
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("instalado pelo WinGet"), "{out}");
+    assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
+    assert!(out.contains("winget uninstall Chamoouske.agsync"), "{out}");
+    assert_eq!(
+        std::fs::read(&exe).unwrap(),
+        before,
+        "the WinGet install was replaced"
+    );
+    assert_eq!(common::count(exe.parent().unwrap()), 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn update_from_the_winget_links_folder_prints_the_winget_command() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "Microsoft/WinGet/Links");
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("winget upgrade Chamoouske.agsync"), "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+}
+
+#[cfg(windows)]
+#[test]
+fn winget_beats_the_desktop_app_when_both_match() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "WinGet/Packages/Chamoouske.agsync");
+    let app = exe.with_file_name(format!("agsync-desktop{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&app, "app").unwrap();
+    publish(
+        &mut env,
+        "99.0.0",
+        b"x",
+        &agsync_core::hash::hash_bytes(b"x"),
+    );
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("instalado pelo WinGet"), "{out}");
+    assert!(!out.contains("instalado com o app agsync-desktop"), "{out}");
+}
+
+#[test]
+fn scoop_beats_winget_when_both_match() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "WinGet/Packages/Chamoouske.agsync");
+    let repo = releases(&env, "releases", &["v99.0.0"]);
+    use_releases(&mut env, &repo);
+    fake_scoop(&mut env);
+    set_var(&mut env, "FAKE_SCOOP_EXIT", "3");
+    let scoop_root = env.root.path().join("WinGet").to_string_lossy().to_string();
+    set_var(&mut env, "SCOOP", &scoop_root);
+    let before = std::fs::read(&exe).unwrap();
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("scoop update agsync"), "{out}");
+    assert!(!out.contains("winget upgrade"), "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+}
+
+#[test]
+fn winget_at_the_latest_version_says_nothing_about_winget() {
+    let mut env = setup();
+    let exe = agsync_copy_in(&env, "WinGet/Packages/Chamoouske.agsync");
+    let repo = releases(&env, "releases", &["v0.0.1"]);
+    use_releases(&mut env, &repo);
+
+    let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains(&format!("agsync {CURRENT} já é a última versão")),
+        "{out}"
+    );
+    assert!(!out.to_lowercase().contains("winget"), "{out}");
 }
 
 #[test]
@@ -236,7 +346,7 @@ fn update_refuses_a_wrong_hash_and_changes_nothing() {
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("nao confere"), "{out}");
+    assert!(out.contains("não confere"), "{out}");
     assert!(out.contains("nada foi trocado"), "{out}");
     assert_eq!(std::fs::read(&exe).unwrap(), before);
     assert_eq!(common::count(exe.parent().unwrap()), 1);
@@ -264,7 +374,7 @@ fn update_at_the_latest_version_does_nothing() {
     use_releases(&mut env, &repo);
     let out = env.ok(&["update", "--yes"]);
     assert!(
-        out.contains(&format!("agsync {CURRENT} ja e a ultima versao")),
+        out.contains(&format!("agsync {CURRENT} já é a última versão")),
         "{out}"
     );
 }
@@ -300,7 +410,7 @@ fn sha256sums_without_the_asset_changes_nothing() {
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(!ok, "{out}");
     assert!(
-        out.contains(&format!("SHA256SUMS nao tem {ASSET}")),
+        out.contains(&format!("SHA256SUMS não tem {ASSET}")),
         "{out}"
     );
     assert_eq!(std::fs::read(&exe).unwrap(), before);
@@ -331,7 +441,7 @@ fn update_swaps_in_the_checked_binary() {
     assert!(run(&env, &exe, &["--version"]).0);
     let (ok, hook) = run(&env, &exe, &["hook"]);
     assert!(ok, "{hook}");
-    assert!(!hook.contains("disponivel"), "{hook}");
+    assert!(!hook.contains("disponível"), "{hook}");
 }
 
 #[test]
@@ -350,7 +460,7 @@ fn update_of_a_tag_without_binaries_says_so_and_changes_nothing() {
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("release v99.0.1 ainda sem binarios"), "{out}");
+    assert!(out.contains("release v99.0.1 ainda sem binários"), "{out}");
     assert_eq!(std::fs::read(&exe).unwrap(), before);
     assert_eq!(common::count(exe.parent().unwrap()), 1);
 }
@@ -369,8 +479,8 @@ fn update_to_a_binary_that_does_not_run_restores_the_old_one() {
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(!ok, "{out}");
-    assert!(out.contains("nao executa depois da troca"), "{out}");
-    assert!(out.contains("a versao anterior foi restaurada"), "{out}");
+    assert!(out.contains("não executa depois da troca"), "{out}");
+    assert!(out.contains("a versão anterior foi restaurada"), "{out}");
     assert_eq!(std::fs::read(&exe).unwrap(), before);
     assert_eq!(names(exe.parent().unwrap()).len(), 1);
     assert!(run(&env, &exe, &["--version"]).0);
@@ -388,7 +498,7 @@ fn update_next_to_the_desktop_app_at_the_latest_version_says_so() {
 
     let (code, out) = run_code(&env, &exe, &["update", "--yes"]);
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("ja e a ultima versao"), "{out}");
+    assert!(out.contains("já é a última versão"), "{out}");
     assert!(!out.contains("instalador"), "{out}");
     assert_eq!(std::fs::read(&exe).unwrap(), before);
 }

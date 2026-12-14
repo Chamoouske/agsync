@@ -67,7 +67,7 @@ fn two_agsync_in_path_warn_with_the_active_one_and_how_to_remove_the_other() {
     let line = lines[0];
     assert!(line.starts_with("AVISO   2 agsync no PATH"), "{out}");
     let active = first.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
-    let active = format!("o ativo e {}", active.display());
+    let active = format!("o ativo é {}", active.display());
     assert!(line.contains(&active), "{out}");
     assert!(line.contains(&shim.display().to_string()), "{out}");
     let scoop = line.contains("`scoop uninstall agsync`");
@@ -111,7 +111,7 @@ fn three_agsync_in_path_are_one_warning_naming_the_active_and_both_others() {
     let line = lines[0];
     assert!(line.starts_with("AVISO   3 agsync no PATH"), "{out}");
     assert!(
-        line.contains(&format!("o ativo e {}", exe(&dirs[0]).display())),
+        line.contains(&format!("o ativo é {}", exe(&dirs[0]).display())),
         "{out}"
     );
     assert!(line.contains(&exe(&dirs[1]).display().to_string()), "{out}");

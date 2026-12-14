@@ -106,7 +106,7 @@ pub fn copy_dir(src: &Path, dest: &Path) -> anyhow::Result<()> {
             .file_type()
             .with_context(|| format!("ler {}", from.display()))?;
         if kind.is_symlink() {
-            anyhow::bail!("link simbolico recusado: {}", from.display());
+            anyhow::bail!("link simbólico recusado: {}", from.display());
         }
         if kind.is_dir() {
             copy_dir(&from, &to)?;
@@ -279,7 +279,7 @@ mod tests {
         let dest = root.join("copy");
         let err = format!("{:#}", copy_dir(&src, &dest).unwrap_err());
         assert!(
-            err.contains("link simbolico") && err.contains("ssh"),
+            err.contains("link simbólico") && err.contains("ssh"),
             "{err}"
         );
         assert!(!dest.join("ssh").join("id_rsa").exists());
@@ -295,7 +295,7 @@ mod tests {
             "{:#}",
             copy_dir(&src, &tmp.path().join("copy")).unwrap_err()
         );
-        assert!(err.contains("link simbolico"), "{err}");
+        assert!(err.contains("link simbólico"), "{err}");
     }
 
     #[cfg(windows)]
@@ -308,10 +308,10 @@ mod tests {
         let src = skill(tmp.path(), "v1");
         junction(&outside, &src.join("ssh")).unwrap();
         let hash_err = format!("{:#}", hash_dir(&src).unwrap_err());
-        assert!(hash_err.contains("link simbolico"), "{hash_err}");
+        assert!(hash_err.contains("link simbólico"), "{hash_err}");
         let dest = tmp.path().join("copy");
         let copy_err = format!("{:#}", copy_dir(&src, &dest).unwrap_err());
-        assert!(copy_err.contains("link simbolico"), "{copy_err}");
+        assert!(copy_err.contains("link simbólico"), "{copy_err}");
         assert!(!dest.join("ssh").join("id_rsa").exists());
     }
 }

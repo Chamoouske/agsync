@@ -114,9 +114,8 @@ fn read_remote(import: &Import, sha: &str, cache: &Path) -> anyhow::Result<Manif
     }
     let snapshot = Snapshot::fetch(&import.git, import.git_ref(), sha)?;
     let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"))
-        .map_err(|_| anyhow::anyhow!("agsync.yaml nao encontrado"))?;
-    let manifest = Manifest::parse(&text)?;
-    manifest.check_skill_dirs(snapshot.path())?;
+        .map_err(|_| anyhow::anyhow!("agsync.yaml não encontrado"))?;
+    let manifest = Manifest::load(&text, snapshot.path())?;
     snapshot.close()?;
     if let Err(e) = import_cache::save(cache, &import.git, sha, &text) {
         crate::say::err!(
@@ -199,13 +198,13 @@ impl Merge {
         for name in &import.excludes {
             if !names.contains(name) {
                 self.warnings
-                    .push(format!("{origin}: excludes '{name}' nao existe na origem"));
+                    .push(format!("{origin}: excludes '{name}' não existe na origem"));
             }
         }
         let nested = remote.imports.kinds().iter().any(|(_, e)| !e.is_empty());
         if nested {
             self.warnings.push(format!(
-                "{origin}: imports do repo importado ignorados (so um nivel)"
+                "{origin}: imports do repo importado ignorados (só um nível)"
             ));
         }
     }
@@ -225,7 +224,7 @@ impl Merge {
         let key = (kind, name.to_string());
         if let Some(owner) = self.owners.0.get(&key) {
             self.warnings.push(format!(
-                "{origin}: {kind} '{name}' ignorado; ja vem de {owner}"
+                "{origin}: {kind} '{name}' ignorado; já vem de {owner}"
             ));
             return false;
         }
@@ -237,7 +236,7 @@ impl Merge {
     /// An item whose git is a local path only makes sense inside its own repo.
     fn skip_local(&mut self, kind: &str, name: &str, field: &str, origin: &str) {
         self.skipped.push(format!(
-            "{kind} {name}: {field} local em {origin} nao vale fora do repo de origem"
+            "{kind} {name}: {field} local em {origin} não vale fora do repo de origem"
         ));
     }
 
@@ -516,7 +515,7 @@ imports:
         let plugins: Vec<_> = c.manifest.plugins.iter().map(|p| &p.value.name).collect();
         assert_eq!(plugins, ["p1"]);
         assert!(c.skipped[0].contains("plugin plocal"), "{:?}", c.skipped);
-        assert!(c.warnings.iter().any(|w| w.contains("so um nivel")));
+        assert!(c.warnings.iter().any(|w| w.contains("só um nível")));
         assert_eq!(c.watched.len(), 2, "{:?}", c.watched);
         assert!(c.watched.iter().all(|w| w.git_ref == "main"));
         assert!(c.manifest.imports.mcps.is_empty());
@@ -807,9 +806,9 @@ imports:
             msg
         };
         assert!(fail(&missing, "main").contains("git"));
-        assert!(fail(&empty.url, "main").contains("agsync.yaml nao encontrado"));
+        assert!(fail(&empty.url, "main").contains("agsync.yaml não encontrado"));
         assert!(fail(&invalid.url, "main").contains("version 2"));
         assert!(fail(&no_skill_md.url, "main").contains("SKILL.md"));
-        assert!(fail(&empty.url, "nope").contains("nao encontrada"));
+        assert!(fail(&empty.url, "nope").contains("não encontrada"));
     }
 }
