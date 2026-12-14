@@ -101,17 +101,25 @@ jobs:
           cargo build --locked
           scripts/place-sidecar.sh target/debug/agsync.exe
 
+      - name: Check that the desktop Cargo.lock matches its manifests, as the release build needs
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          if ! cargo metadata --locked --format-version 1 > /dev/null; then
+            echo "::error file=crates/agsync-desktop/Cargo.lock::crates/agsync-desktop/Cargo.lock is out of date (it is a separate workspace that Dependabot does not update). Run 'cargo update -p <crate> --precise <version>' in crates/agsync-desktop to match the root Cargo.lock, and commit it."
+            exit 1
+          fi
+
       - name: Check formatting
         if: steps.changes.outputs.run == 'true'
         run: cargo fmt --check
 
       - name: Run clippy with warnings as errors
         if: steps.changes.outputs.run == 'true'
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Run every test
         if: steps.changes.outputs.run == 'true'
-        run: cargo test --all-targets --no-fail-fast
+        run: cargo test --locked --all-targets --no-fail-fast
 
       - name: Test the user Path script on a scratch registry key
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
