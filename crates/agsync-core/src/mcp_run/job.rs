@@ -1,18 +1,15 @@
 //! Windows Job Object that kills the MCP child when `agsync mcp-run` goes away.
 
-use std::os::windows::io::AsRawHandle;
-use std::process::Child;
-
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject,
 };
+use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-/// A job holding the child: when its last handle closes (this value dropped, or the wrapper
-/// killed), Windows kills every process in it.
-pub struct Job(HANDLE);
+/// A job whose processes Windows kills when its last handle closes.
+struct Job(HANDLE);
 
 impl Drop for Job {
     fn drop(&mut self) {
@@ -20,33 +17,48 @@ impl Drop for Job {
     }
 }
 
-/// Puts `child` in a new job that kills it once the job is closed.
-pub fn kill_on_close(child: &Child) -> std::io::Result<Job> {
-    let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-    if handle.is_null() {
-        return Err(std::io::Error::last_os_error());
+impl Job {
+    fn kill_on_close() -> std::io::Result<Job> {
+        let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let job = Job(handle);
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        let info_ptr = (&raw const info).cast();
+        let set = unsafe {
+            SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, info_ptr, size)
+        };
+        if set == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(job)
     }
-    let job = Job(handle);
-    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
-    let info_ptr = (&raw const info).cast();
-    let set = unsafe {
-        SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, info_ptr, size)
-    };
-    if set == 0 {
-        return Err(std::io::Error::last_os_error());
+
+    fn assign(&self, process: HANDLE) -> std::io::Result<()> {
+        if unsafe { AssignProcessToJobObject(self.0, process) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
     }
-    let assigned = unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle()) };
-    if assigned == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(job)
+}
+
+/// Puts this process in a new kill-on-close job, before any child starts: every child joins
+/// it at birth, and when this process ends, however it ends, Windows kills them. The job
+/// handle is kept open until then on purpose.
+pub fn tie_children_to_this_process() -> std::io::Result<()> {
+    let job = Job::kill_on_close()?;
+    job.assign(unsafe { GetCurrentProcess() })?;
+    std::mem::forget(job);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::io::AsRawHandle;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
@@ -58,7 +70,8 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let job = kill_on_close(&child).unwrap();
+        let job = Job::kill_on_close().unwrap();
+        job.assign(child.as_raw_handle()).unwrap();
         assert!(child.try_wait().unwrap().is_none());
         drop(job);
         let deadline = Instant::now() + Duration::from_secs(10);

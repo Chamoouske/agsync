@@ -20,18 +20,28 @@ pub fn start(mut cmd: Command) -> anyhow::Result<i32> {
     Err(anyhow::anyhow!("iniciar {program}: {e}"))
 }
 
-/// Runs `cmd` in a job that dies with this process and returns its exit code.
+/// Runs `cmd` in a job that dies with this process and returns its exit code. Ctrl+C and
+/// Ctrl+Break reach the child, which shares the console, and it decides when to exit.
 #[cfg(windows)]
 pub fn start(mut cmd: Command) -> anyhow::Result<i32> {
     let program = cmd.get_program().to_string_lossy().to_string();
+    if let Err(e) = super::job::tie_children_to_this_process() {
+        crate::say::err!("aviso: {program} não vai morrer junto com o mcp-run (Job Object: {e})");
+    }
+    leave_console_events_to_the_child();
     let mut child = cmd
         .spawn()
         .map_err(|e| anyhow::anyhow!("iniciar {program}: {e}"))?;
-    let job = super::job::kill_on_close(&child);
-    if let Err(e) = &job {
-        crate::say::err!("aviso: {program} não vai morrer junto com o mcp-run (Job Object: {e})");
-    }
     let status = child.wait()?;
-    drop(job);
     Ok(status.code().unwrap_or(1))
+}
+
+/// Keeps Ctrl+C and Ctrl+Break from ending this process; the handler is not inherited.
+#[cfg(windows)]
+fn leave_console_events_to_the_child() {
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    unsafe extern "system" fn handled(_event: u32) -> windows_sys::core::BOOL {
+        1
+    }
+    unsafe { SetConsoleCtrlHandler(Some(handled), 1) };
 }
