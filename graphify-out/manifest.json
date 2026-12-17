@@ -1744,9 +1744,9 @@
     "semantic_hash": ""
   },
   "docs/src/referencia/cli-help.md": {
-    "mtime": 1797545502.197603,
-    "seen": 1797547170.4069467,
-    "ast_hash": "c37984a2145756b25699862d9d838499",
+    "mtime": 1797551285.726939,
+    "seen": 1797551887.0200627,
+    "ast_hash": "1eb980ddf838768e4b26b95dbf178727",
     "semantic_hash": ""
   },
   "docs/src/referencia/cli.md": {
@@ -2014,9 +2014,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/wrapper.rs": {
-    "mtime": 1797550279.1198556,
-    "seen": 1797550408.3949273,
-    "ast_hash": "a34815724018ccf467af85a677e58da2",
+    "mtime": 1797551700.1589088,
+    "seen": 1797551887.0197682,
+    "ast_hash": "bb52a18078d235e3e28686fb137234e8",
     "semantic_hash": ""
   },
   "tests/wrapper.rs": {

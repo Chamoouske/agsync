@@ -3,7 +3,6 @@
 //! write there and marks the references `mcp-run` resolves in the command and args.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use crate::mcp::McpSpec;
 use crate::secret::substitute;
@@ -70,18 +69,27 @@ pub fn kept(name: &str, spec: &McpSpec) -> Option<PathBuf> {
         && path
             .file_stem()
             .is_some_and(|stem| stem.eq_ignore_ascii_case("agsync"));
-    (wraps_name && is_agsync && resolves_markers(&path)).then_some(path)
+    (wraps_name && is_agsync && knows_markers(&path)).then_some(path)
 }
 
-/// Whether the program at `path` runs and its `mcp-run` knows the markers.
-fn resolves_markers(path: &Path) -> bool {
-    crate::process::command(path)
-        .args(["mcp-run", "--help"])
-        .stdin(Stdio::null())
-        .output()
-        .is_ok_and(|out| {
-            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("$agsync{")
-        })
+/// Whether the program at `path` is a file whose `mcp-run` knows the markers. It is only
+/// read, never run: the path comes from a config other tools can edit.
+fn knows_markers(path: &Path) -> bool {
+    // A Scoop shim is a small launcher; the program is the one its `.shim` file names.
+    let target = std::fs::read_to_string(path.with_extension("shim"))
+        .ok()
+        .and_then(|shim| shim_target(&shim))
+        .filter(|_| path.is_file());
+    let marker = b"$agsync{";
+    std::fs::read(target.as_deref().unwrap_or(path))
+        .is_ok_and(|bytes| bytes.windows(marker.len()).any(|w| w == marker))
+}
+
+/// The `path = "..."` line of a Scoop `.shim` file.
+fn shim_target(shim: &str) -> Option<PathBuf> {
+    let line = shim.lines().find_map(|l| l.strip_prefix("path"))?;
+    let value = line.trim_start().strip_prefix('=')?.trim();
+    Some(PathBuf::from(value.trim_matches('"')))
 }
 
 fn cli_name() -> &'static str {
@@ -153,6 +161,21 @@ mod tests {
     fn touch(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "x").unwrap();
+    }
+
+    #[test]
+    fn a_path_is_kept_by_what_the_file_holds_following_a_scoop_shim() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let shim = tmp.path().join(cli_name());
+        touch(&shim);
+        assert!(!knows_markers(&shim));
+        let real = tmp.path().join("app").join(cli_name());
+        touch(&real);
+        std::fs::write(&real, "..$agsync{..").unwrap();
+        assert!(knows_markers(&real));
+        let line = format!("path = \"{}\"\r\n", real.display());
+        std::fs::write(shim.with_extension("shim"), line).unwrap();
+        assert!(knows_markers(&shim));
     }
 
     /// Scoop and WinGet keep the program in a folder an update replaces.
