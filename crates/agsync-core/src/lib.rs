@@ -24,6 +24,7 @@ pub mod lock;
 pub mod machine;
 pub mod manifest;
 pub mod mcp;
+pub mod mcp_run;
 pub mod notify;
 pub mod panel;
 pub mod paths;
