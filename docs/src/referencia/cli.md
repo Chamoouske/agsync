@@ -69,11 +69,11 @@ Válido, imprime `<caminho> valido` e sai com `0`. Inválido, imprime o primeiro
 - `NOME`: o MCP, como está no `agsync.yaml`.
 - `COMANDO [ARGS]...`: o servidor e seus argumentos, depois de `--`. Um nome sem caminho é procurado no `PATH` (no Windows, também `.cmd` e os demais do `PATHEXT`).
 
-Lê o `agsync.yaml` do commit aplicado no cache local, sem rede, e põe no ambiente do filho só as entradas de `env` que o MCP `NOME` declara, com cada `${VAR}` resolvido do ambiente do processo e depois do `secrets.env`. O resto do `secrets.env` não vai para o filho, e o `command` e os `args` da entrada não são usados: o servidor é o que vem depois de `--`.
+Lê o `agsync.yaml` do commit aplicado no cache local, sem rede, e põe no ambiente do filho só as entradas de `env` que o MCP `NOME` declara, com cada `${VAR}` resolvido do ambiente do processo e depois do `secrets.env`, e `{dir}` trocado pela pasta da fonte git aplicada. O resto do `secrets.env` não vai para o filho, e o `command` e os `args` da entrada não são usados: o servidor é o que vem depois de `--`.
 
-O filho usa a stdin, a stdout e a stderr do `mcp-run`, sem cópia nem buffer, e o código de saída dele é o do `mcp-run`. No Linux e no macOS o `mcp-run` dá lugar ao filho (`exec`). No Windows o filho fica num Job Object e morre junto quando o `mcp-run` é encerrado; ele não abre janela de console.
+O filho usa a stdin, a stdout e a stderr do `mcp-run`, sem cópia nem buffer, e o código de saída dele é o do `mcp-run`. No Linux e no macOS o `mcp-run` dá lugar ao filho (`exec`). No Windows o filho fica num Job Object e morre junto quando o `mcp-run` é encerrado; ele não abre janela de console, e o Ctrl+C fica com ele.
 
-MCP desconhecido, MCP http, variável ausente, nada aplicado ou commit fora do cache: sai com `1` antes de iniciar o filho, com o erro na stderr, que só nomeia as variáveis. Não imprime a linha de pendência. MCPs que vêm de `imports` ainda não são aceitos.
+MCP desconhecido, de outro perfil ou http, variável ausente, fonte git ainda não aplicada, nada aplicado ou commit fora do cache: sai com `1` antes de iniciar o filho, com o erro na stderr, que só nomeia as variáveis. Não imprime a linha de pendência. MCPs que vêm de `imports` ainda não são aceitos.
 
 ## check
 
