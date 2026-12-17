@@ -23,7 +23,13 @@ pub fn run(name: &str, command: &[String]) -> anyhow::Result<i32> {
     let spec = applied::spec(&dirs, name)?;
     let secrets = Secrets::load(&secret::file_path(&dirs.config))?;
     let vars = env::child_env(&spec, name, &secrets)?;
-    let mut cmd = crate::process::command(start::program(program));
+    let resolve = |text: &String| env::argument(&spec, name, &secrets, text);
+    let program = resolve(program)?;
+    let args = args
+        .iter()
+        .map(resolve)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let mut cmd = crate::process::command(start::program(&program));
     cmd.args(args)
         .envs(&vars)
         .stdin(Stdio::inherit())

@@ -55,7 +55,7 @@ skills:
     assert!(ok, "{out}");
 
     env.ok(&["apply", "--yes"]);
-    let arg = env.args_of("built")[0].as_str().unwrap().to_string();
+    let arg = env.args_of("built")[4].as_str().unwrap().to_string();
     assert!(arg.contains(' '), "{arg}");
     let built = std::fs::read_to_string(&arg).unwrap();
     assert_eq!(built.trim(), "built");

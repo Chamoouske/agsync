@@ -158,10 +158,8 @@ fn opencode_end_to_end() {
     let s = servers(&env);
     assert_eq!(s["plain"]["command"], serde_json::json!(["node", "v1.js"]));
     assert_eq!(s["envref"]["environment"]["TOKEN"], "{env:E2E_OC_ENV}");
-    assert_eq!(
-        s["fileval"]["environment"]["TOKEN"],
-        format!("Bearer {FILE_SECRET}")
-    );
+    assert_eq!(s["fileval"]["command"][1], "mcp-run");
+    assert!(s["fileval"]["environment"]["TOKEN"].is_null());
     assert_eq!(s["remote"]["type"], "remote");
     assert_eq!(s["remote"]["url"], "https://example.com/mcp");
     let headers = &s["remote"]["headers"];

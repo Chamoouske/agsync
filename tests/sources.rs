@@ -153,7 +153,10 @@ fn built(dir: &Path) -> bool {
 }
 
 fn arg0(env: &Env, name: &str) -> String {
-    env.args_of(name)[0].as_str().unwrap().to_string()
+    let args = env.args_of(name);
+    // Wrapped entries: `mcp-run NAME -- COMMAND` comes before the server's own args.
+    let first = if args[0] == "mcp-run" { 4 } else { 0 };
+    args[first].as_str().unwrap().to_string()
 }
 
 #[test]
@@ -230,7 +233,7 @@ fn git_sources_secrets_cleanup_and_doctor() {
     let tagged_env = &servers["tagged"]["env"];
     assert_eq!(tagged_env["ROOT"], tagged_dir.display().to_string());
     assert_eq!(tagged_env["TOKEN"], "${E2E_ENV_SECRET}");
-    assert_eq!(tagged_env["FILE_TOKEN"], FILE_SECRET);
+    assert!(tagged_env["FILE_TOKEN"].is_null(), "{tagged_env}");
     assert!(checkout(&env, "pinned", &sha1).join("out.txt").is_file());
     let broken_dir = checkout(&env, "broken", &sha1);
     assert!(broken_dir.is_dir() && !built(&broken_dir));

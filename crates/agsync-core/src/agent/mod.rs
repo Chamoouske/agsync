@@ -24,6 +24,11 @@ pub trait Adapter {
     fn keeps_ref(&self, _spot: RefSpot<'_>) -> bool {
         true
     }
+    /// True if a stdio MCP with a secret from `secrets.env` is written for this agent as a
+    /// call of `agsync mcp-run`.
+    fn wraps_stdio(&self) -> bool {
+        true
+    }
     /// Current MCP entries: name to content hash.
     fn mcps(&self) -> anyhow::Result<BTreeMap<String, String>>;
     /// One MCP entry in the neutral form; `None` when absent or of a shape agsync does
