@@ -3,7 +3,9 @@
 //! write there and marks the references `mcp-run` resolves in the command and args.
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
+use crate::mcp::McpSpec;
 use crate::secret::substitute;
 
 /// What stands for `${VAR}` in the command and args of a wrapped entry. The agents expand
@@ -53,6 +55,33 @@ pub fn exe() -> Option<PathBuf> {
         return installed_outside_appimage();
     }
     cli.is_file().then(|| stable(&cli))
+}
+
+/// The `agsync` already written in `spec`, the agent's entry of the MCP `name`: kept while
+/// it works, so two installations (Scoop and the app) do not take turns rewriting it.
+pub fn kept(name: &str, spec: &McpSpec) -> Option<PathBuf> {
+    let McpSpec::Stdio { command, args, .. } = spec else {
+        return None;
+    };
+    let wraps_name =
+        args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
+    let path = PathBuf::from(command);
+    let is_agsync = path.is_absolute()
+        && path
+            .file_stem()
+            .is_some_and(|stem| stem.eq_ignore_ascii_case("agsync"));
+    (wraps_name && is_agsync && resolves_markers(&path)).then_some(path)
+}
+
+/// Whether the program at `path` runs and its `mcp-run` knows the markers.
+fn resolves_markers(path: &Path) -> bool {
+    crate::process::command(path)
+        .args(["mcp-run", "--help"])
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|out| {
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("$agsync{")
+        })
 }
 
 fn cli_name() -> &'static str {

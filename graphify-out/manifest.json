@@ -238,9 +238,9 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/deliver.rs": {
-    "mtime": 1797547053.301647,
-    "seen": 1797547170.406364,
-    "ast_hash": "19afe3e3d8918abf47a7259ef65eae48",
+    "mtime": 1797549539.2051384,
+    "seen": 1797550408.3948119,
+    "ast_hash": "6801725ad7cf4f1d44eec39248a08f86",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/desired.rs": {
@@ -466,9 +466,9 @@
     "semantic_hash": "fe6903101ef49986ff19255489667c5d"
   },
   "crates/agsync-core/src/report.rs": {
-    "mtime": 1797547053.3046472,
-    "seen": 1797547170.40644,
-    "ast_hash": "3e3bd477cf929b8bc3f49743e6123497",
+    "mtime": 1797550277.9108624,
+    "seen": 1797550408.3948753,
+    "ast_hash": "dc2da42dd0139ab4ae26a593adeef0bf",
     "semantic_hash": ""
   },
   "crates/agsync-core/src/report/view.rs": {
@@ -1150,9 +1150,9 @@
     "semantic_hash": ""
   },
   "src/main.rs": {
-    "mtime": 1797545502.304715,
-    "seen": 1797547170.4067042,
-    "ast_hash": "e3bb086300e37aa7b53e496d63343f15",
+    "mtime": 1797550277.91186,
+    "seen": 1797550408.3950846,
+    "ast_hash": "ffedafff3d1023d1a3575c71ff5bae0d",
     "semantic_hash": ""
   },
   "src/prompt.rs": {
@@ -1696,9 +1696,9 @@
     "semantic_hash": ""
   },
   "docs/src/guias/segredos.md": {
-    "mtime": 1797547053.3056526,
-    "seen": 1797547170.4069288,
-    "ast_hash": "b3bfee2fcdf5956379f52ee6b6b521bc",
+    "mtime": 1797550395.1957414,
+    "seen": 1797550408.395205,
+    "ast_hash": "b2b55025c7ba458f55c04ed1734cfbeb",
     "semantic_hash": ""
   },
   "docs/src/guias/wsl.md": {
@@ -2014,15 +2014,15 @@
     "semantic_hash": ""
   },
   "crates/agsync-core/src/wrapper.rs": {
-    "mtime": 1797547053.416422,
-    "seen": 1797547170.4065068,
-    "ast_hash": "e13b91c78c2e9bb1f324252842ec1a89",
+    "mtime": 1797550279.1198556,
+    "seen": 1797550408.3949273,
+    "ast_hash": "a34815724018ccf467af85a677e58da2",
     "semantic_hash": ""
   },
   "tests/wrapper.rs": {
-    "mtime": 1797547053.417408,
-    "seen": 1797547170.4068506,
-    "ast_hash": "b56eab99e0781bcd028863a5c5a64757",
+    "mtime": 1797550277.3745966,
+    "seen": 1797550408.3951619,
+    "ast_hash": "0fb31465fdb50da4932435d48e63aca0",
     "semantic_hash": ""
   },
   "crates/agsync-desktop/ui/package-lock.json": {
