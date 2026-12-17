@@ -124,6 +124,10 @@ impl Codex {
 }
 
 impl Adapter for Codex {
+    fn wraps_stdio(&self) -> bool {
+        false
+    }
+
     fn keeps_ref(&self, spot: RefSpot<'_>) -> bool {
         keeps_ref(spot)
     }

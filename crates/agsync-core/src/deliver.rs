@@ -1,13 +1,15 @@
 //! Turning an MCP entry with `${VAR}` references into what one agent gets.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use crate::hash::hash_bytes;
 use crate::mcp::{McpSpec, RefSpot};
 use crate::plan::Want;
 use crate::secret::key::Key;
-use crate::secret::{Origin, Secrets, substitute};
+use crate::secret::{Origin, Secrets, refs, substitute};
 use crate::state::{Tracked, state_key};
+use crate::wrapper;
 
 /// The agent's answer to "may a `${VAR}` at this spot stay a reference?"
 pub type KeepsRef<'a> = &'a dyn Fn(RefSpot<'_>) -> bool;
@@ -62,6 +64,52 @@ impl McpWant {
             sha,
             from_file,
         })
+    }
+
+    /// Turns a stdio entry that takes a value from `secrets.env` into the call of
+    /// `agsync mcp-run`, by the CLI at `exe`. Its `env` entries with such a value are left
+    /// out (`mcp-run` sets them), and in the command and args they become markers.
+    /// Returns whether the entry was wrapped.
+    pub fn wrap(&mut self, name: &str, exe: &Path, secrets: &Secrets, keeps_ref: KeepsRef) -> bool {
+        let McpSpec::Stdio { command, args, env } = &self.shown else {
+            return false;
+        };
+        let McpSpec::Stdio { env: written, .. } = &self.write else {
+            return false;
+        };
+        if self.from_file.is_empty() {
+            return false;
+        }
+        let from_file = |var: &str| self.from_file.contains_key(var);
+        let marked = |spot: RefSpot<'_>| {
+            let keep = keeps_ref(spot);
+            wrapper::mark(spot.text(), from_file, |var| match secrets.lookup(var) {
+                Some((Origin::Env, _)) if keep => None,
+                other => other.map(|(_, value)| value),
+            })
+        };
+        let mut wrapped_args = vec!["mcp-run".to_string(), name.to_string(), "--".to_string()];
+        wrapped_args.push(marked(RefSpot::Command(command)));
+        wrapped_args.extend(args.iter().map(|arg| marked(RefSpot::Arg(arg))));
+        let has_value = |key: &String| {
+            env.get(key)
+                .is_some_and(|text| refs(text).iter().any(|var| from_file(var)))
+        };
+        let exe = exe.display().to_string();
+        let env = written
+            .iter()
+            .filter(|(key, _)| !has_value(key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        // Part of the state hash: an entry written literally before, or with the CLI
+        // somewhere else, is an update on the next apply.
+        self.hash = hash_bytes(format!("{}\nmcp-run={exe}", self.hash).as_bytes());
+        self.write = McpSpec::Stdio {
+            command: exe,
+            args: wrapped_args,
+            env,
+        };
+        true
     }
 
     /// State entry, with the prints of the `secrets.env` values written when `key` is set.

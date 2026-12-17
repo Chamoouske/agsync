@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::deliver::missing_hint;
 use crate::mcp::McpSpec;
 use crate::secret::Secrets;
+use crate::wrapper;
 
 /// The `env` entries of `spec`, the stdio MCP `name`, each `${VAR}` resolved by `secrets`
 /// (process environment first, then `secrets.env`). Nothing else of `secrets.env` goes in.
@@ -34,6 +35,36 @@ pub fn child_env(
         anyhow::bail!("mcp {name}: {}", hints.join("; "));
     }
     Ok(resolved)
+}
+
+/// One word of the command line with its `$agsync{VAR}` markers resolved. Only the
+/// variables the `command` and `args` of `spec` declare are filled in.
+pub fn argument(
+    spec: &McpSpec,
+    name: &str,
+    secrets: &Secrets,
+    text: &str,
+) -> anyhow::Result<String> {
+    let McpSpec::Stdio { command, args, .. } = spec else {
+        anyhow::bail!("mcp {name} não é stdio; mcp-run só inicia servidores stdio");
+    };
+    let declared: Vec<String> = std::iter::once(command)
+        .chain(args)
+        .flat_map(|text| crate::secret::refs(text))
+        .collect();
+    let marked = crate::secret::refs(&wrapper::unmark(text));
+    for var in marked.iter().filter(|var| declared.contains(var)) {
+        if secrets.lookup(var).is_none() {
+            anyhow::bail!("mcp {name}: {}", missing_hint(var));
+        }
+    }
+    Ok(wrapper::resolve(text, |var| {
+        let known = declared.iter().any(|d| d == var);
+        secrets
+            .lookup(var)
+            .filter(|_| known)
+            .map(|(_, value)| value)
+    }))
 }
 
 #[cfg(test)]

@@ -51,3 +51,4 @@ pub mod update;
 pub mod validate;
 pub mod watch;
 pub mod which;
+pub mod wrapper;

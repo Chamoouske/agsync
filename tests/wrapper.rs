@@ -1,0 +1,98 @@
+//! A stdio MCP with a secret from `secrets.env` reaches the agent as a call of
+//! `agsync mcp-run`, never as the value. Fake Antigravity in a temp HOME.
+
+mod common;
+
+use std::process::Command;
+
+use common::{Env, fake_bin, git, path_with};
+use serde_json::Value;
+
+const TOKEN: &str = "tok-wrapper-111";
+const ARG: &str = "arg-wrapper-222";
+
+fn yaml(label: &str) -> String {
+    format!(
+        "version: 1\nmcps:\n  tool:\n    command: sh\n    args: [\"-c\", 'printf \"%s %s %s\" \"$TOKEN\" \"$1\" \"$2\"', x, \"--key=${{WRAP_ARG}}\", {label}]\n    env: {{TOKEN: \"${{WRAP_TOKEN}}\", PLAIN: \"p\"}}\n"
+    )
+}
+
+fn config(env: &Env) -> String {
+    std::fs::read_to_string(env.home.join(".gemini/config/mcp_config.json")).unwrap()
+}
+
+fn tool(env: &Env) -> Value {
+    serde_json::from_str::<Value>(&config(env)).unwrap()["mcpServers"]["tool"].clone()
+}
+
+/// Runs the entry as the agent would.
+fn start(env: &Env) -> String {
+    let entry = tool(env);
+    let mut cmd = Command::new(entry["command"].as_str().unwrap());
+    cmd.args(
+        entry["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap()),
+    );
+    env.isolate(&mut cmd);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{}", common::text(&out));
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn assert_wrapped(env: &Env, label: &str) {
+    let text = config(env);
+    assert!(!text.contains(TOKEN) && !text.contains(ARG), "{text}");
+    let entry = tool(env);
+    assert_eq!(entry["args"][0], "mcp-run", "{entry}");
+    assert_eq!(entry["env"]["PLAIN"], "p", "{entry}");
+    assert!(entry["env"].get("TOKEN").is_none(), "{entry}");
+    assert_eq!(start(env), format!("{TOKEN} --key={ARG} {label}"));
+}
+
+#[test]
+fn literal_config_moves_to_the_wrapper_and_stays_there_through_rollback() {
+    let mut env = Env::new();
+    let bin = fake_bin(&env, &["agy"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    env.vars.push((
+        "FAKE_AGENT_LOG".into(),
+        env.root.path().join("fake.log").to_string_lossy().into(),
+    ));
+    env.forbidden = vec![TOKEN.into(), ARG.into()];
+    std::fs::create_dir_all(env.home.join(".gemini/config")).unwrap();
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    env.push(&yaml("one"));
+    env.ok(&["init", &env.remote.to_string_lossy(), "--profile", "work"]);
+    for (name, value) in [("WRAP_TOKEN", TOKEN), ("WRAP_ARG", ARG)] {
+        let (ok, out) = env.agsync_with_input(&["secret", "set", name], Some(value));
+        assert!(ok, "{out}");
+    }
+
+    // A binary with no fixed path writes the values, as agsync did before the wrapper.
+    let old = env
+        .root
+        .path()
+        .join(format!("old{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_agsync"), &old).unwrap();
+    let mut cmd = Command::new(&old);
+    cmd.args(["apply", "--yes"]);
+    env.isolate(&mut cmd);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{}", common::text(&out));
+    assert!(common::text(&out).contains("sem caminho fixo"));
+    assert!(config(&env).contains(TOKEN));
+
+    let out = env.ok(&["apply", "--yes"]);
+    assert!(out.contains("mcp tool: ok (atualizar)"), "{out}");
+    assert_wrapped(&env, "one");
+    assert!(env.ok(&["status"]).contains("nada a mudar"));
+
+    env.push(&yaml("two"));
+    env.ok(&["apply", "--yes"]);
+    assert_wrapped(&env, "two");
+    env.ok(&["rollback", "--yes"]);
+    assert_wrapped(&env, "one");
+}

@@ -1,33 +1,33 @@
-# Graph Report - per-123-mcp-run  (2026-12-17)
+# Graph Report - agsync  (2026-12-17)
 
 ## Corpus Check
-- 285 files · ~210,984 words
+- 287 files · ~212,528 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 15 file(s) not represented in the graph (top: (none) 7, .toml 3, .manifest 1)
+- Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .toml 3, .manifest 1)
 
 ## Summary
-- 4246 nodes · 10711 edges · 213 communities (180 shown, 33 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 813 edges (avg confidence: 0.83)
+- 4274 nodes · 10800 edges · 205 communities (176 shown, 29 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 827 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ec29cd32`
+- Built from commit: `e8404d7a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - checklog.rs
 - tray/tests.rs
-- systray.rs
-- doctor.rs
+- source.rs
+- git.rs
 - quit/tests.rs
 - self_update.rs
 - app_update.rs
-- streams.rs
+- doctor.rs
 - agsync-core/src/rollback.rs
 - el
 - revisao.js
-- Confirm
+- McpSpec
 - codex.rs
 - Claude
 - painel.js
@@ -35,7 +35,7 @@
 - agsync-core/src/apply.rs
 - steps
 - Env
-- OpenCode
+- agent/opencode.rs
 - Dirs
 - manifest.rs
 - saude-segredos.js
@@ -46,7 +46,7 @@
 - json_config.rs
 - mock.js
 - PluginSpec
-- src/report.rs
+- Action
 - FakeElement
 - applog/tests.rs
 - acl.rs
@@ -58,10 +58,10 @@
 - tests/opencode.rs
 - historico.js
 - ./erro.js?banner
-- ref_node_assert
+- main.js
 - src/check.rs
 - agsync-desktop/src/main.rs
-- src/init.rs
+- doctor_saude.rs
 - Cmd
 - state.rs
 - env
@@ -93,7 +93,7 @@
 - command
 - history.rs
 - tests/update.rs
-- tray.rs
+- style.test.js
 - source.rs
 - applog.rs
 - style.test.js
@@ -104,12 +104,12 @@
 - fake_agents.rs
 - import_cache.rs
 - apply/tests.rs
-- agent/opencode.rs
+- cleanup.rs
 - with
 - init_golden.rs
-- Leftover
+- Desired
 - secret/file.rs
-- panel/tests.rs
+- src/wrapper.rs
 - reapply.rs
 - Manifest
 - apply_golden.rs
@@ -125,36 +125,36 @@
 - jobs
 - include
 - env
-- command
-- tests/antigravity.rs
+- fake_bin
+- hash_bytes
 - body
 - test-merge-pr.sh
-- panel.rs
-- toast.rs
-- quit/tests.rs
+- legacy.rs
+- tests/wrapper.rs
+- tests/hook.rs
 - Chamoouske.agsync.installer.yaml
 - linux_schedule_chain.rs
-- src/hook.rs
+- link_fallback.rs
 - accents.rs
 - desktop
 - winget
 - toast.rs
-- info
+- write_atomic
 - applied.rs
 - publish
 - test-manifests.sh
 - stale.rs
 - merge-pr.sh
-- path
+- super
 - contact_links
 - test-patchelf-keep-sidecar.sh
-- src/prompt.rs
+- Confirm
 - schedule/mod.rs
 - test-user-path.ps1
 - check-manifests.sh
 - test-check-bundles.sh
 - test-deb-prerm.sh
-- Yaml
+- ref_node_assert
 - download
 - test-check-conventional.sh
 - test-check-sidecar.sh
@@ -178,40 +178,35 @@
 - report_golden.rs
 - PowerShell
 - manifests
-- Machine
-- src/apply.rs
+- Context
+- hint
 - mcp_run.rs
 - test-check-release-ref.sh
 - init_probe.rs
 - job.rs
 - src/validate.rs
-- saude.test.js
+- home
 - prompt_golden.rs
-- Notifier
-- sair.test.js
+- toast.rs
+- rollback_golden.rs
 - body
 - check-release-ref.sh
 - on
 - RefSpot
 - init_steps.rs
 - secret_saude.rs
-- host/wsl.rs
 - tests/legacy/windows.rs
-- fake_bin
+- tests/rollback.rs
 - test-check-master-pr.sh
 - test-updater-manifest.sh
 - skills.rs
 - check-master-pr.sh
 - updater-manifest.sh
 - Mcp
-- Task
-- apm.rs
-- var_name
 - agsync_path.rs
 - agsync-core/src/init.rs
 - Leftover
-- Status
-- Fish
+- Cron
 - read_dacl
 - plugin.rs
 - secret_reapply.rs
@@ -221,21 +216,18 @@
 - command
 - doctor_golden.rs
 - run
-- schedule.rs
-- json
-- build.rs
 
 ## God Nodes (most connected - your core abstractions)
-1. `Env` - 189 edges
-2. `git()` - 128 edges
+1. `Env` - 194 edges
+2. `git()` - 130 edges
 3. `el()` - 109 edges
 4. `Dirs` - 104 edges
-5. `path_with()` - 96 edges
-6. `fake_bin()` - 75 edges
-7. `McpSpec` - 66 edges
+5. `path_with()` - 98 edges
+6. `fake_bin()` - 77 edges
+7. `McpSpec` - 68 edges
 8. `TempDir` - 57 edges
 9. `Manifest` - 48 edges
-10. `Confirm` - 42 edges
+10. `Adapter` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `unreadable_imports_fail_with_origin()` --references--> `fail`  [INFERRED]
@@ -271,135 +263,135 @@
 - 5-file cycle: `crates/agsync-core/src/agent/codex.rs -> crates/agsync-desktop/src/tray.rs -> crates/agsync-core/src/paths.rs -> crates/agsync-core/src/desired.rs -> crates/agsync-core/src/deliver.rs -> crates/agsync-core/src/agent/codex.rs`
 - 5-file cycle: `crates/agsync-core/src/agent/codex.rs -> crates/agsync-desktop/src/tray.rs -> crates/agsync-core/src/update.rs -> crates/agsync-core/src/desired.rs -> crates/agsync-core/src/deliver.rs -> crates/agsync-core/src/agent/codex.rs`
 
-## Communities (213 total, 33 thin omitted)
+## Communities (205 total, 29 thin omitted)
 
 ### Community 0 - "checklog.rs"
-Cohesion: 0.16
-Nodes (33): a_crlf_log_gives_the_time_of_the_last_event(), a_date_past_the_year_9999_has_no_text(), a_failed_check_with_a_multi_line_error_still_gives_its_time(), a_line_of_the_check_log_never_holds_a_secret(), a_line_with_a_malformed_time_is_not_an_event(), a_log_with_only_an_error_through_write_gives_a_time(), a_multi_line_error_in_the_current_log_wins_over_the_rotated_one(), a_single_error_line_gives_its_time() (+25 more)
+Cohesion: 0.15
+Nodes (34): a_crlf_log_gives_the_time_of_the_last_event(), a_date_past_the_year_9999_has_no_text(), a_failed_check_with_a_multi_line_error_still_gives_its_time(), a_line_of_the_check_log_never_holds_a_secret(), a_line_with_a_malformed_time_is_not_an_event(), a_log_with_only_an_error_through_write_gives_a_time(), a_multi_line_error_in_the_current_log_wins_over_the_rotated_one(), a_single_error_line_gives_its_time() (+26 more)
 
 ### Community 1 - "tray/tests.rs"
-Cohesion: 0.16
-Nodes (43): load(), a_broken_machine_toml_is_a_problem(), a_corrupt_pending_json_is_ignored(), a_deb_install_never_updates_itself(), a_leftover_update_json_is_no_news(), a_machine_with_nothing_found_is_up_to_date(), a_machine_without_machine_toml_is_offered_the_setup(), a_newer_release_offers_the_update_with_its_version() (+35 more)
+Cohesion: 0.05
+Nodes (81): ask_quit(), EVERY, image(), install(), menu(), on_item(), open(), quit() (+73 more)
 
-### Community 2 - "systray.rs"
-Cohesion: 0.11
-Nodes (22): ask_quit(), EVERY, image(), install(), menu(), on_item(), open(), quit() (+14 more)
+### Community 2 - "source.rs"
+Cohesion: 0.13
+Nodes (22): Fetched, mcp_source(), McpSource, a_failing_build_keeps_its_exit_line_and_the_error_names_the_log(), build(), build_failure_leaves_checkout_unbuilt_and_names_log(), build_id(), build_ok_marks_and_logs() (+14 more)
 
-### Community 3 - "doctor.rs"
-Cohesion: 0.06
-Nodes (72): git_repo(), a_timeout_gets_no_tls_or_auth_hint(), Check, check_agents(), check_backups(), check_config_repo(), check_git(), check_items() (+64 more)
+### Community 3 - "git.rs"
+Cohesion: 0.13
+Nodes (31): a_network_timeout_says_the_remote_did_not_answer(), batch_mode_is_appended_to_the_users_ssh_command(), batch_mode_skips_ssh_that_is_not_openssh(), cached_snapshot_survives_close(), checkout(), clone_fallback_checks_head(), clone_ref(), fetch_sha() (+23 more)
 
 ### Community 4 - "quit/tests.rs"
-Cohesion: 0.19
-Nodes (8): Applying, APPLYING, Quit, AfterApply, Ask, Now, Running, State
+Cohesion: 0.09
+Nodes (9): Applying, APPLYING, Quit, AfterApply, Ask, Now, Running, State (+1 more)
 
 ### Community 5 - "self_update.rs"
 Cohesion: 0.11
 Nodes (32): a_binary_under_scoop_apps_was_installed_by_scoop(), curl(), curl_gets_https_or_file_and_nothing_else(), DEFENDER_GUIDE, download(), expected_hash(), finds_the_hash_with_or_without_star(), from_scoop() (+24 more)
 
 ### Community 6 - "app_update.rs"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (15): ASK_TIMEOUT, download(), Downloaded, FOUND, look(), LOOK_EVERY, newer(), next_look() (+7 more)
 
-### Community 7 - "streams.rs"
-Cohesion: 0.44
-Nodes (8): hook_pending_line_goes_to_stdout_only(), machine_with_pending(), missing_schedule_status_goes_to_stdout(), schedule_results_go_to_stdout(), Split, split(), uninstall_report_goes_to_stdout(), warning_commands_put_the_pending_line_on_stderr()
+### Community 7 - "doctor.rs"
+Cohesion: 0.22
+Nodes (22): check_agents(), check_backups(), check_config_repo(), check_git(), check_items(), check_private(), check_remote(), check_schedule() (+14 more)
 
 ### Community 8 - "agsync-core/src/rollback.rs"
-Cohesion: 0.15
-Nodes (15): ensure_reviewed(), Inputs, a_rollback_runs_only_between_the_commits_the_user_reviewed(), ensure_reviewed(), forget_watch(), ForgetOnYes, plan_view(), Planned (+7 more)
+Cohesion: 0.14
+Nodes (16): ensure_reviewed(), ReviewedBuild, Inputs, a_rollback_runs_only_between_the_commits_the_user_reviewed(), ensure_reviewed(), forget_watch(), ForgetOnYes, plan_view() (+8 more)
 
 ### Community 9 - "el"
 Cohesion: 0.10
-Nodes (48): addProfiles(), formErrors(), hookSummary(), lastStep(), normalizeProfile(), probeSummary(), schedulerNote(), scheduleSummary() (+40 more)
+Nodes (44): addProfiles(), formErrors(), hookSummary(), lastStep(), normalizeProfile(), probeSummary(), schedulerNote(), scheduleSummary() (+36 more)
 
 ### Community 10 - "revisao.js"
-Cohesion: 0.10
-Nodes (56): agentsWithChanges(), canAdopt(), changes(), closing(), conflicts(), countChanges(), describe(), isEmpty() (+48 more)
+Cohesion: 0.08
+Nodes (75): errorView(), banner(), button(), el(), logButton(), errorView(), statusBanner(), swatch() (+67 more)
 
-### Community 11 - "Confirm"
-Cohesion: 0.13
-Nodes (14): init_confirm(), init_plan(), silent_update_never_skips_confirming_an_imported_build(), write_first(), answer(), Confirm, confirm(), confirm_follows_the_fake_answer() (+6 more)
+### Community 11 - "McpSpec"
+Cohesion: 0.17
+Nodes (8): describe_hides_values(), dir_is_replaced_in_command_args_and_env_only(), json_matches_claude_shape(), keys(), McpSpec, Http, Stdio, YAML
 
 ### Community 12 - "codex.rs"
 Cohesion: 0.15
-Nodes (18): cli_args(), cli_only_when_no_env_var_is_passed_through(), CONFIG, entry_hash(), file_edit_keeps_the_rest_and_round_trips(), Headers, insert_map(), native() (+10 more)
+Nodes (19): cli_args(), cli_only_when_no_env_var_is_passed_through(), CONFIG, entry_hash(), file_edit_keeps_the_rest_and_round_trips(), Headers, insert_map(), native() (+11 more)
 
 ### Community 13 - "Claude"
 Cohesion: 0.10
 Nodes (8): Cache, Claude, InstalledPlugin, MarketplaceEntry, reads_one_entry_without_type_as_stdio(), reads_servers_and_skills_without_cli(), hash_value(), read_hash_ignores_defaults_and_extra_fields()
 
 ### Community 14 - "painel.js"
-Cohesion: 0.13
-Nodes (40): ago(), alerts(), appliedStamp(), clock(), counters(), describeCheck(), invalid(), ITEM_STATUS (+32 more)
+Cohesion: 0.12
+Nodes (41): pill(), withHidden(), ago(), alerts(), appliedStamp(), clock(), counters(), describeCheck() (+33 more)
 
 ### Community 15 - "deploy"
 Cohesion: 0.05
 Nodes (41): name, runs-on, steps, concurrency, cancel-in-progress, group, environment, if (+33 more)
 
 ### Community 16 - "agsync-core/src/apply.rs"
-Cohesion: 0.15
-Nodes (28): AfterClean, apply_agent(), apply_mcp(), apply_plugin(), apply_skill(), failed(), managed_plugins(), Event (+20 more)
+Cohesion: 0.09
+Nodes (35): AfterClean, apply_agent(), apply_mcp(), apply_plugin(), apply_skill(), failed(), managed_plugins(), Event (+27 more)
 
 ### Community 17 - "steps"
 Cohesion: 0.05
 Nodes (40): run, defaults, name, runs-on, steps, strategy, BASE_REF, PATCHELF (+32 more)
 
 ### Community 18 - "Env"
-Cohesion: 0.08
-Nodes (21): Env, backup_dir(), CODEX, HERMES, init_with_tdd(), migrate_legacy_backs_up_and_removes_the_old_setup(), OPENCODE, plant_agents() (+13 more)
+Cohesion: 0.09
+Nodes (12): antigravity_gets_mcps_skills_and_plugins(), config(), FIXTURE, gemini_dir(), last_call(), REF, SECRET, servers() (+4 more)
 
-### Community 19 - "OpenCode"
-Cohesion: 0.17
-Nodes (3): run(), OpenCode, read()
+### Community 19 - "agent/opencode.rs"
+Cohesion: 0.08
+Nodes (22): json(), output(), run(), add_args(), config_dir(), cut_keeps_comments_and_other_entries(), entry_hash(), env_syntax_round_trips() (+14 more)
 
 ### Community 20 - "Dirs"
-Cohesion: 0.10
-Nodes (13): Lock, open(), second_taker_is_refused_until_release(), take_within(), Dirs, delete_local_state(), print_plan(), purge_dir() (+5 more)
+Cohesion: 0.07
+Nodes (20): detach(), last_success(), check_overdue(), hook(), modified(), older_than(), start_check(), Lock (+12 more)
 
 ### Community 21 - "manifest.rs"
 Cohesion: 0.08
 Nodes (25): agent_targeting(), check_paths_entry(), check_relative(), checks_skill_md_exists(), err(), every_git_field_rejects_options_and_credentials(), FULL, git_paths_become_one_skill_per_folder() (+17 more)
 
 ### Community 22 - "saude-segredos.js"
-Cohesion: 0.10
-Nodes (38): askBefore(), askReplace(), clearMessages(), content(), define, draw(), failure, fieldError() (+30 more)
+Cohesion: 0.11
+Nodes (35): askBefore(), askReplace(), clearMessages(), define, failure, fieldError(), form(), formState (+27 more)
 
 ### Community 23 - "agsync-core/src/report.rs"
 Cohesion: 0.13
-Nodes (18): agents(), claude_config_dir_elsewhere_is_not_seen_by_opencode(), diff_view(), duplicate_items(), needed_builds(), plan_plugins(), plugin_also_declared_as_mcp_or_skill_is_warned_per_agent(), reach() (+10 more)
+Nodes (21): agents(), claude_config_dir_elsewhere_is_not_seen_by_opencode(), diff_view(), duplicate_items(), needed_builds(), plan_plugins(), plugin_also_declared_as_mcp_or_skill_is_warned_per_agent(), reach() (+13 more)
 
 ### Community 24 - "tests/plugins.rs"
 Cohesion: 0.13
-Nodes (28): claude_missing(), claude_plugins(), codex(), codex_marketplace_ref(), codex_version(), commit(), has_plugin(), market_yaml() (+20 more)
+Nodes (27): claude_missing(), claude_plugins(), codex(), codex_marketplace_ref(), codex_version(), commit(), has_plugin(), market_yaml() (+19 more)
 
 ### Community 25 - "rollback_reviewed.rs"
-Cohesion: 0.21
-Nodes (22): Untouched, a_reviewed_rollback_applies_the_previous_commit_and_records_it(), a_reviewed_rollback_is_refused_when_only_the_target_differs(), a_reviewed_rollback_is_refused_when_the_history_moved_after_the_review(), a_reviewed_rollback_whose_previous_commit_cannot_be_read_is_refused(), a_reviewed_rollback_without_a_previous_commit_is_refused_with_nothing_written(), an_applied_reviewed_rollback_serializes_with_the_applied_result_under_its_key(), codex_config() (+14 more)
+Cohesion: 0.24
+Nodes (21): a_reviewed_rollback_applies_the_previous_commit_and_records_it(), a_reviewed_rollback_is_refused_when_only_the_target_differs(), a_reviewed_rollback_is_refused_when_the_history_moved_after_the_review(), a_reviewed_rollback_whose_previous_commit_cannot_be_read_is_refused(), a_reviewed_rollback_without_a_previous_commit_is_refused_with_nothing_written(), an_applied_reviewed_rollback_serializes_with_the_applied_result_under_its_key(), codex_config(), enter() (+13 more)
 
 ### Community 26 - "src/legacy/windows.rs"
-Cohesion: 0.10
-Nodes (4): command_line(), kill_trees(), process_ids(), system32()
+Cohesion: 0.08
+Nodes (8): broadcast_environment_change(), command_line(), delete_user_var(), kill_trees(), process_ids(), system32(), Task, UserVar
 
 ### Community 27 - "json_config.rs"
-Cohesion: 0.12
-Nodes (7): Antigravity, entry_hash(), installed_plugin_needs_the_mark_of_the_same_spec(), MARK, reads_and_writes_mcp_config_without_cli(), to_spec(), URL_KEY
+Cohesion: 0.11
+Nodes (9): Antigravity, entry_hash(), installed_plugin_needs_the_mark_of_the_same_spec(), MARK, reads_and_writes_mcp_config_without_cli(), to_spec(), URL_KEY, entry_hash() (+1 more)
 
 ### Community 28 - "mock.js"
 Cohesion: 0.11
-Nodes (34): agents, appliedAt, apply(), asStatus, autostartSet(), checkNow(), commands, done (+26 more)
+Nodes (33): agents, appliedAt, apply(), asStatus, autostartSet(), checkNow(), commands, done (+25 more)
 
 ### Community 29 - "PluginSpec"
-Cohesion: 0.12
+Cohesion: 0.10
 Nodes (10): add_args(), add_args_pass_ref_only_when_given(), AddedMarketplace, Codex, Installed, Marketplace, marketplaces(), PluginList (+2 more)
 
-### Community 30 - "src/report.rs"
-Cohesion: 0.25
-Nodes (16): AgentChanges, ChangeView, DiffView, StatusView, detail_note(), diff(), imported_items_name_their_origin(), manual() (+8 more)
+### Community 30 - "Action"
+Cohesion: 0.09
+Nodes (28): a_failure_in_an_event_never_quotes_a_token(), TOKEN, Action, Add, Adopt, Conflict, Forget, Keep (+20 more)
 
 ### Community 32 - "applog/tests.rs"
 Cohesion: 0.14
-Nodes (27): clean(), path(), a_clean_apply_is_one_info_line(), a_git_error_that_quotes_the_repo_url_does_not_leak_its_credential(), a_line_has_time_level_and_text(), a_missing_secrets_file_is_no_secrets(), a_secret_at_the_cut_is_masked_before_cutting_not_left_in_half(), a_secret_of_secrets_env_that_the_core_resolved_is_masked_under_any_name() (+19 more)
+Nodes (28): clean(), a_clean_apply_is_one_info_line(), a_git_error_that_quotes_the_repo_url_does_not_leak_its_credential(), a_line_has_time_level_and_text(), a_missing_secrets_file_is_no_secrets(), a_secret_at_the_cut_is_masked_before_cutting_not_left_in_half(), a_secret_of_secrets_env_that_the_core_resolved_is_masked_under_any_name(), a_secret_that_contains_another_is_not_left_in_pieces() (+20 more)
 
 ### Community 34 - "tests/check.rs"
 Cohesion: 0.14
@@ -414,60 +406,60 @@ Cohesion: 0.08
 Nodes (36): desktop_entry_on(), desktop_turned_off(), entry(), is_on(), login_exe(), set(), stable_exe(), a_scoop_app_already_under_current_keeps_its_path() (+28 more)
 
 ### Community 37 - "secret/mod.rs"
-Cohesion: 0.09
-Nodes (34): a_failure_in_an_event_never_quotes_a_token(), a_command_masks_what_was_resolved_and_keeps_the_shell_code(), a_command_shows_shell_code_between_scheme_and_at_as_it_is(), a_command_still_masks_a_credential_of_a_url(), a_log_line_masks_a_password_with_shell_characters(), env_wins_over_file(), finds_refs(), lookup_remembers_every_value_it_hands_out_whichever_the_source() (+26 more)
+Cohesion: 0.11
+Nodes (30): a_command_masks_what_was_resolved_and_keeps_the_shell_code(), a_command_shows_shell_code_between_scheme_and_at_as_it_is(), a_command_still_masks_a_credential_of_a_url(), a_log_line_masks_a_password_with_shell_characters(), env_wins_over_file(), lookup_remembers_every_value_it_hands_out_whichever_the_source(), MASK, mask_userinfo() (+22 more)
 
 ### Community 38 - "primeiro-uso.test.js"
-Cohesion: 0.17
-Nodes (7): settle(), answers, fillAndTest(), invalid, reachable, screen, unreachable
+Cohesion: 0.08
+Nodes (15): answering(), installDom(), settle(), answers, fillAndTest(), invalid, reachable, screen (+7 more)
 
 ### Community 39 - "tests/opencode.rs"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (27): count(), end_to_end_with_real_claude(), ENV_SECRET, FILE_SECRET, HELLO, SECRET, yaml(), config_text() (+19 more)
 
 ### Community 40 - "historico.js"
-Cohesion: 0.14
-Nodes (31): pill(), backupsPanel(), checksPanel(), content(), draw(), errorView(), loadingView(), message() (+23 more)
+Cohesion: 0.15
+Nodes (30): stamp(), backupsPanel(), checksPanel(), content(), draw(), loadingView(), message(), mountHistory() (+22 more)
 
 ### Community 41 - "./erro.js?banner"
-Cohesion: 0.09
-Nodes (39): withHidden(), ./erro.js?banner, build(), counts, describeFailure(), dismiss(), failureKey(), install() (+31 more)
+Cohesion: 0.13
+Nodes (26): ./erro.js?banner, build(), counts, describeFailure(), dismiss(), failureKey(), install(), isNoise() (+18 more)
 
-### Community 42 - "ref_node_assert"
-Cohesion: 0.27
-Nodes (5): devScreens, screenFor(), screens, ids(), visibleScreens()
+### Community 42 - "main.js"
+Cohesion: 0.15
+Nodes (23): restore(), announceScreen(), head(), learnConfigured(), load(), main, nav, placeholder() (+15 more)
 
 ### Community 43 - "src/check.rs"
-Cohesion: 0.26
-Nodes (12): a_busy_lock_is_reported_not_run(), check(), check_in(), check_outcome(), mark_success(), Outcome, Busy, Done (+4 more)
+Cohesion: 0.16
+Nodes (15): a_busy_lock_is_reported_not_run(), check(), check_in(), check_outcome(), mark_success(), Outcome, Busy, Done (+7 more)
 
 ### Community 44 - "agsync-desktop/src/main.rs"
 Cohesion: 0.08
-Nodes (36): Probe, location(), ask_cli(), check_now(), cli(), CLI, cli_info(), cli_next_to() (+28 more)
+Nodes (47): core_line(), error(), info(), app_exe(), ask_cli(), autostart(), autostart_set(), check_now() (+39 more)
 
-### Community 45 - "src/init.rs"
-Cohesion: 0.18
-Nodes (13): FirstApply, Applied, Failed, NoTty, Unreachable, init(), print_access(), print_apply() (+5 more)
+### Community 45 - "doctor_saude.rs"
+Cohesion: 0.17
+Nodes (12): Check, Fix, Schedule, Secret, Level, Info, Ok, Problem (+4 more)
 
 ### Community 46 - "Cmd"
 Cohesion: 0.05
 Nodes (40): collect(), HEARD, line(), lines_reach_the_sink_in_order_with_their_stream(), err!, out!, set_sink(), Sink (+32 more)
 
 ### Community 47 - "state.rs"
-Cohesion: 0.14
-Nodes (12): a_failed_re_apply_or_rollback_keeps_the_rollback_target(), a_new_commit_keeps_the_one_before_as_previous(), a_partial_apply_makes_the_last_clean_commit_the_rollback_target(), keys(), LinkMode, Copy, Junction, Symlink (+4 more)
+Cohesion: 0.26
+Nodes (7): a_failed_re_apply_or_rollback_keeps_the_rollback_target(), a_new_commit_keeps_the_one_before_as_previous(), a_partial_apply_makes_the_last_clean_commit_the_rollback_target(), keys(), partial_applies_in_a_row_keep_the_last_clean_commit(), state_key(), Tracked
 
 ### Community 48 - "env"
 Cohesion: 0.06
 Nodes (30): env, name, runs-on, steps, concurrency, cancel-in-progress, group, GH_REPO (+22 more)
 
 ### Community 49 - "link.rs"
-Cohesion: 0.16
-Nodes (27): cache_then_link_then_clear(), clear(), copy_dir(), copy_mode_is_a_full_copy(), copy_refuses_link_loop(), copy_refuses_link_outside(), ensure_cache(), forced_to_fail() (+19 more)
+Cohesion: 0.21
+Nodes (22): cache_then_link_then_clear(), clear(), copy_dir(), copy_mode_is_a_full_copy(), copy_refuses_link_loop(), copy_refuses_link_outside(), ensure_cache(), forced_to_fail() (+14 more)
 
 ### Community 50 - "TempDir"
-Cohesion: 0.13
-Nodes (24): Desired, desired(), git_items_use_checkout_and_sha(), held_sources_are_left_out(), linked_skill_with_trailing_slash_is_held(), mcp_spec(), mcp_with_missing_secret_is_held(), names() (+16 more)
+Cohesion: 0.18
+Nodes (20): desired(), git_items_use_checkout_and_sha(), held_sources_are_left_out(), linked_skill_with_trailing_slash_is_held(), mcp_with_missing_secret_is_held(), names(), remote_skill_with_missing_checkout_is_held_alone(), selects_by_profile_and_agent() (+12 more)
 
 ### Community 51 - "task.rs"
 Cohesion: 0.21
@@ -491,11 +483,11 @@ Nodes (19): all(), backup(), Candidate, candidates(), Hooked, AlreadyThere, Decl
 
 ### Community 56 - "bandeja.js"
 Cohesion: 0.15
-Nodes (28): content(), draw(), errorView(), ICONS, icons(), megabytes(), updateAsked(), updateDialog() (+20 more)
+Nodes (27): content(), draw(), ICONS, icons(), megabytes(), updateAsked(), updateDialog(), updateProgress() (+19 more)
 
 ### Community 57 - "saude.js"
-Cohesion: 0.13
-Nodes (36): FAILURES, fixLabel(), fixOf(), levelOf(), LEVELS, reinstallSummary(), summary(), banner() (+28 more)
+Cohesion: 0.18
+Nodes (20): FAILURES, fixLabel(), fixOf(), levelOf(), LEVELS, reinstallSummary(), summary(), content() (+12 more)
 
 ### Community 58 - "promote"
 Cohesion: 0.07
@@ -506,28 +498,28 @@ Cohesion: 0.07
 Nodes (26): concurrency, cancel-in-progress, group, GH_REPO, GH_TOKEN, jobs, sync, name (+18 more)
 
 ### Community 60 - "src/legacy/linux.rs"
-Cohesion: 0.15
-Nodes (11): ExportLine, has_export(), is_export(), Linux, only_the_export_line_goes(), unit_dir(), Units, units() (+3 more)
+Cohesion: 0.13
+Nodes (13): ExportLine, has_export(), is_export(), Linux, only_the_export_line_goes(), unit_dir(), Units, units() (+5 more)
 
 ### Community 61 - "retention.rs"
-Cohesion: 0.15
-Nodes (30): clean_caches(), clean(), clean_removes_stale_dirs_and_empty_names(), pair(), remove(), rule_keeps_only_pairs_in_state(), stale(), tracked() (+22 more)
+Cohesion: 0.27
+Nodes (19): a_backups_failure_still_prunes_the_logs_and_is_reported(), a_file_and_a_folder_of_the_same_label_are_counted_apart(), a_folder_in_logs_named_like_a_build_log_is_kept(), a_name_that_is_not_utf8_is_kept(), a_read_only_backup_is_still_pruned(), builds_of_one_source_at_different_commits_share_a_label(), cache_folders_are_pruned_per_name(), dirs() (+11 more)
 
 ### Community 62 - "path_with"
-Cohesion: 0.17
-Nodes (25): path_with(), a_wrapper_next_to_agsync_in_the_same_folder_is_not_another_install(), agsync_in(), agsync_lines(), doctor(), make_executable(), one_agsync_in_path_adds_nothing(), one_folder_listed_twice_is_still_one_agsync() (+17 more)
+Cohesion: 0.19
+Nodes (22): path_with(), a_wrapper_next_to_agsync_in_the_same_folder_is_not_another_install(), agsync_in(), agsync_lines(), doctor(), make_executable(), one_agsync_in_path_adds_nothing(), one_folder_listed_twice_is_still_one_agsync() (+14 more)
 
 ### Community 63 - "report/view.rs"
-Cohesion: 0.17
-Nodes (18): Origins, a_build_escapes_bidi_in_its_repo_ref_and_origin(), a_build_escapes_every_bidi_character_of_its_commands(), a_build_escapes_invisible_and_line_breaking_characters_of_its_commands(), a_build_escapes_lookalike_and_blank_looking_characters_of_its_commands(), a_build_masks_a_credential_url_and_escapes_bidi_in_the_same_command(), a_build_never_shows_a_token_in_its_repo_commands_or_origin(), a_build_shows_bidi_and_control_characters_of_its_commands_escaped() (+10 more)
+Cohesion: 0.18
+Nodes (17): Origins, a_build_escapes_bidi_in_its_repo_ref_and_origin(), a_build_escapes_every_bidi_character_of_its_commands(), a_build_escapes_invisible_and_line_breaking_characters_of_its_commands(), a_build_escapes_lookalike_and_blank_looking_characters_of_its_commands(), a_build_masks_a_credential_url_and_escapes_bidi_in_the_same_command(), a_build_never_shows_a_token_in_its_repo_commands_or_origin(), a_build_shows_bidi_and_control_characters_of_its_commands_escaped() (+9 more)
 
 ### Community 64 - "Version"
 Cohesion: 0.15
 Nodes (7): highest_semver_tag_wins(), highest_tag(), latest(), number(), RELEASES_URL, RELEASES_VAR, Version
 
 ### Community 65 - "pending.rs"
-Cohesion: 0.08
-Nodes (30): a_corrupt_file_is_no_pending(), a_file_of_a_future_format_is_no_pending(), a_file_without_format_is_the_first_format(), a_missing_file_is_no_pending(), a_valid_file_loads(), Build, changes(), changes_text() (+22 more)
+Cohesion: 0.05
+Nodes (68): embed(), main(), AgentView, detect_agents(), items(), ItemStatus, Changed, Manual (+60 more)
 
 ### Community 66 - "tests/validate.rs"
 Cohesion: 0.17
@@ -538,8 +530,8 @@ Cohesion: 0.16
 Nodes (29): backup_path(), a_backup_folder_is_found_by_its_name_too(), a_backup_is_found_only_by_its_plain_name(), a_backup_name_that_exists_only_outside_the_backups_folder_is_refused(), a_backup_name_with_a_stream_or_a_root_is_refused(), a_backup_without_millis_in_its_name_is_dated_by_its_time(), a_cache_entry_of_another_repo_gives_no_date(), a_date_past_the_clock_is_left_out_instead_of_failing() (+21 more)
 
 ### Community 68 - "McpSpec"
-Cohesion: 0.12
-Nodes (22): an_entry_without_refs_has_no_prints(), codex_keeps_refs_only_in_its_native_spots(), env_only_secrets_are_never_printed(), env_refs_stay_for_expanding_agents_and_file_values_are_written(), ENV_VAR, KeepsRef, McpWant, missing_secrets_are_listed() (+14 more)
+Cohesion: 0.19
+Nodes (17): an_entry_without_refs_has_no_prints(), codex_keeps_refs_only_in_its_native_spots(), env_only_secrets_are_never_printed(), env_refs_stay_for_expanding_agents_and_file_values_are_written(), ENV_VAR, KeepsRef, McpWant, missing_secrets_are_listed() (+9 more)
 
 ### Community 69 - "updates"
 Cohesion: 0.09
@@ -554,16 +546,16 @@ Cohesion: 0.15
 Nodes (16): apply_uses_private_modes_symlinks_and_sh(), codex_env(), dirs_of(), hook_runs_in_real_interactive_bash_zsh_and_fish(), mode(), notification_daemon_running(), notify_send_shows_a_real_notification(), source_repo() (+8 more)
 
 ### Community 72 - "systemd.rs"
-Cohesion: 0.23
-Nodes (11): exec_line(), frozen_path_note(), long_path_with_spaces_and_parentheses_is_one_quoted_word(), quote(), service_runs_check_with_frozen_path(), service_text(), status_compares_exec_start(), systemctl() (+3 more)
+Cohesion: 0.24
+Nodes (10): exec_line(), long_path_with_spaces_and_parentheses_is_one_quoted_word(), quote(), service_runs_check_with_frozen_path(), service_text(), status_compares_exec_start(), systemctl(), Systemd (+2 more)
 
 ### Community 73 - "snapshot_cache.rs"
 Cohesion: 0.15
-Nodes (30): age(), checks_out_once_per_url_and_sha(), COMMITTED, committed_at(), dir_age(), entry(), evict(), evicts_only_old_entries() (+22 more)
+Nodes (29): age(), checks_out_once_per_url_and_sha(), COMMITTED, committed_at(), dir_age(), entry(), evict(), evicts_only_old_entries() (+21 more)
 
 ### Community 74 - "command"
-Cohesion: 0.25
-Nodes (16): comment(), cron_line(), every(), exec_line(), line_only_runs_the_script(), long_path(), marked(), read_table() (+8 more)
+Cohesion: 0.23
+Nodes (17): comment(), cron_line(), every(), exec_line(), line_only_runs_the_script(), long_path(), marked(), read_table() (+9 more)
 
 ### Community 75 - "history.rs"
 Cohesion: 0.15
@@ -573,21 +565,21 @@ Nodes (22): applied_items(), backup(), backups(), BackupView, check_line(), Chec
 Cohesion: 0.20
 Nodes (37): a_leftover_update_json_is_ignored_by_hook_status_and_doctor(), agsync_copy(), agsync_copy_in(), ASSET, check_neither_records_nor_notifies_a_new_version(), check_with_a_leftover_update_json_leaves_it_alone_and_stays_quiet(), CURRENT, fake_scoop() (+29 more)
 
-### Community 77 - "tray.rs"
-Cohesion: 0.13
-Nodes (16): Action, Health, Panel, Quit, Review, Setup, Update, installs_updates() (+8 more)
+### Community 77 - "style.test.js"
+Cohesion: 0.16
+Nodes (10): channel(), contrast(), css, dark, darkOwn, fieldRules, light, luminance() (+2 more)
 
 ### Community 78 - "source.rs"
-Cohesion: 0.06
-Nodes (46): Fetched, a_failing_build_keeps_its_exit_line_and_the_error_names_the_log(), build(), build_failure_leaves_checkout_unbuilt_and_names_log(), build_id(), build_ok_marks_and_logs(), BUILT_MARK, checkout_dir() (+38 more)
+Cohesion: 0.08
+Nodes (34): a_broken_key_file_is_replaced(), BLOCK, from_hex(), hex(), hmac_matches_rfc_4231_case_2(), hmac_sha256(), key_is_created_once_private_and_reused(), LEN (+26 more)
 
 ### Community 79 - "applog.rs"
-Cohesion: 0.10
-Nodes (22): Applied, Admit, Drop, Log, apply_lines(), core_line(), error(), Level (+14 more)
+Cohesion: 0.11
+Nodes (21): Applied, Admit, Drop, Log, apply_lines(), Level, Error, Info (+13 more)
 
 ### Community 80 - "style.test.js"
-Cohesion: 0.08
-Nodes (26): devDependencies, @fontsource/ibm-plex-mono@^5.3.2, @fontsource/ibm-plex-sans@^5.3.1, @fontsource/space-grotesk@^5.3.1, vite@^8.4.2, name, private, scripts (+18 more)
+Cohesion: 0.15
+Nodes (16): devDependencies, @fontsource/ibm-plex-mono@^5.3.2, @fontsource/ibm-plex-sans@^5.3.1, @fontsource/space-grotesk@^5.3.1, vite@^8.4.2, name, private, scripts (+8 more)
 
 ### Community 81 - "fake_agent.rs"
 Cohesion: 0.29
@@ -598,8 +590,8 @@ Cohesion: 0.22
 Nodes (15): Check(), Check-NoWindow(), Invoke-Agsync(), Restore-Env(), Set-EnvVar(), Set-Sandbox(), Test-Hook(), Test-RealScheduler() (+7 more)
 
 ### Community 83 - "McpSpec"
-Cohesion: 0.12
-Nodes (3): installed(), Adapter, boxed()
+Cohesion: 0.09
+Nodes (5): Adapter, AGENTS, boxed(), Detect, names()
 
 ### Community 84 - "secret/view.rs"
 Cohesion: 0.21
@@ -614,12 +606,12 @@ Cohesion: 0.28
 Nodes (17): read_remote(), age(), corrupt_entry_is_a_miss(), entry(), evict(), evicts_only_old_entries(), hit_marks_use_at_most_once_a_day(), load() (+9 more)
 
 ### Community 87 - "apply/tests.rs"
-Cohesion: 0.06
-Nodes (63): a_build_that_moved_since_the_review_is_refused_naming_it(), a_build_the_review_never_showed_is_refused_naming_it(), a_build_whose_commands_changed_at_the_same_sha_is_refused_naming_it(), a_changed_secret_is_reapplied_and_the_written_print_follows_it(), a_changed_secret_on_a_hand_edited_entry_is_still_manual_drift(), a_clean_apply_keeps_only_the_newest_copies_of_each_label(), a_first_ever_partial_apply_records_no_commit(), a_hand_edit_that_only_touches_the_secret_value_is_manual_drift() (+55 more)
+Cohesion: 0.07
+Nodes (53): a_build_that_moved_since_the_review_is_refused_naming_it(), a_build_the_review_never_showed_is_refused_naming_it(), a_build_whose_commands_changed_at_the_same_sha_is_refused_naming_it(), a_changed_secret_is_reapplied_and_the_written_print_follows_it(), a_changed_secret_on_a_hand_edited_entry_is_still_manual_drift(), a_clean_apply_keeps_only_the_newest_copies_of_each_label(), a_first_ever_partial_apply_records_no_commit(), a_hand_edit_that_only_touches_the_secret_value_is_manual_drift() (+45 more)
 
-### Community 88 - "agent/opencode.rs"
-Cohesion: 0.16
-Nodes (18): add_args(), config_dir(), cut_keeps_comments_and_other_entries(), entry_hash(), env_syntax_round_trips(), FILES, from_native(), JSONC (+10 more)
+### Community 88 - "cleanup.rs"
+Cohesion: 0.35
+Nodes (11): clean_caches(), clean(), clean_removes_stale_dirs_and_empty_names(), pair(), remove(), rule_keeps_only_pairs_in_state(), stale(), tracked() (+3 more)
 
 ### Community 89 - "with"
 Cohesion: 0.12
@@ -629,25 +621,25 @@ Nodes (17): with, body_path, cache, cache-dependency-path, fail_on_unmatched_fil
 Cohesion: 0.21
 Nodes (16): ASKED_OUT, init_questions_output_is_stable(), init_silent_update_output_is_stable(), init_unreachable_repo_output_is_stable(), init_without_a_tty_output_is_stable(), init_without_answers_output_is_stable(), names(), NO_ANSWER_ERR (+8 more)
 
-### Community 91 - "Leftover"
-Cohesion: 0.31
-Nodes (7): manual_commands(), migrate_legacy(), print_commands(), System, system(), TEST_NAME_VAR, TEST_VAR_VAR
+### Community 91 - "Desired"
+Cohesion: 0.26
+Nodes (4): Desired, skill_hash(), SkillSrc, Want
 
 ### Community 92 - "secret/file.rs"
 Cohesion: 0.18
-Nodes (15): restrict(), restrict_dir(), create_private(), file_is_private_and_round_trips(), list(), names(), private_dir(), private_dir_covers_files_copied_in() (+7 more)
+Nodes (16): restrict(), restrict_dir(), create_private(), file_is_private_and_round_trips(), list(), names(), private_dir(), private_dir_covers_files_copied_in() (+8 more)
 
-### Community 93 - "panel/tests.rs"
-Cohesion: 0.37
-Nodes (20): load_with(), a_check_that_failed_still_gives_the_time_of_the_last_check(), a_token_in_the_repo_url_never_reaches_the_view(), agent(), all_here(), an_invalid_agsync_yaml_is_pending_with_no_changes(), an_item_of_an_agent_that_is_gone_is_skipped_with_the_reason(), an_unreadable_machine_toml_is_an_error_naming_the_file() (+12 more)
+### Community 93 - "src/wrapper.rs"
+Cohesion: 0.31
+Nodes (12): argument(), cli_name(), exe(), installed_outside_appimage(), mark(), marker(), markers_resolve_only_known_names(), resolve() (+4 more)
 
 ### Community 94 - "reapply.rs"
 Cohesion: 0.28
-Nodes (12): changed_secrets(), items(), keep_only(), Outcome, Applied, Declined, plan(), Planned (+4 more)
+Nodes (12): read_manifest(), changed_secrets(), items(), keep_only(), Outcome, Applied, Declined, plan() (+4 more)
 
 ### Community 95 - "Manifest"
-Cohesion: 0.36
-Nodes (6): names(), check_agents(), check_git_url(), check_name(), check_ref(), Manifest
+Cohesion: 0.47
+Nodes (5): check_agents(), check_git_url(), check_name(), check_ref(), Manifest
 
 ### Community 96 - "apply_golden.rs"
 Cohesion: 0.18
@@ -662,12 +654,12 @@ Cohesion: 0.15
 Nodes (12): CONFIG, entry_hash(), Hermes, home_dir(), legacy_hermes_folder_is_only_flagged_on_windows(), legacy_home(), native(), reads_one_entry() (+4 more)
 
 ### Community 99 - "selected"
-Cohesion: 0.23
-Nodes (7): compose(), Merge, Owners, Remotes, Remotes<'a>, Import, is_local_marketplace()
+Cohesion: 0.21
+Nodes (9): compose(), Merge, Owners, Remotes, Remotes<'a>, Import, profile_selection(), selected() (+1 more)
 
 ### Community 100 - "Action"
-Cohesion: 0.10
-Nodes (27): TOKEN, Action, Add, Adopt, Conflict, Forget, Keep, Overwrite (+19 more)
+Cohesion: 0.24
+Nodes (16): decide(), drift_on_an_entry_still_as_written_is_a_secret_change(), entry_gone_from_yaml_is_removed(), key_and_written_hash_are_compared_separately(), manual_drift_is_overwritten(), manual_entries_outside_state_are_never_touched(), name_clash_with_manual_entry_is_conflict_unless_adopt(), new_entry_is_added() (+8 more)
 
 ### Community 101 - "version"
 Cohesion: 0.40
@@ -697,13 +689,13 @@ Nodes (13): name, needs, runs-on, strategy, asset, binary, bundles, cli (+5 more
 Cohesion: 0.22
 Nodes (20): steps, steps, CHECK_JSONSCHEMA, PATCHELF, TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD, WINGET_TOKEN, steps (+12 more)
 
-### Community 109 - "command"
-Cohesion: 0.12
-Nodes (18): hook_prints_pending_and_starts_an_overdue_check(), hook_with_a_corrupt_or_future_pending_file_prints_nothing_and_exits_zero(), median(), median_extra_millis(), run_millis(), setup(), wait_for(), enter() (+10 more)
+### Community 109 - "fake_bin"
+Cohesion: 0.07
+Nodes (32): fake_bin(), Untouched, enter(), the_assistant_schedules_the_cli_and_hooks_only_the_marked_shells(), plugin_for_agent_without_support_is_skipped(), enter(), FILE_SECRET, machine() (+24 more)
 
-### Community 110 - "tests/antigravity.rs"
-Cohesion: 0.16
-Nodes (15): antigravity_gets_mcps_skills_and_plugins(), config(), FIXTURE, gemini_dir(), last_call(), REF, SECRET, servers() (+7 more)
+### Community 110 - "hash_bytes"
+Cohesion: 0.29
+Nodes (10): installed(), collect_files(), dir_hash_refuses_link_loop(), dir_hash_refuses_link_outside(), dir_hash_tracks_names_and_content(), hash_bytes(), hash_dir(), hash_list() (+2 more)
 
 ### Community 111 - "body"
 Cohesion: 0.17
@@ -713,25 +705,29 @@ Nodes (11): description, label, body, attributes, id, type, validations, descrip
 Cohesion: 0.20
 Nodes (11): expect(), expect_log(), GH_CALLS, GH_MERGE_STATE, GH_PR_STATE, GH_REPLIES, GH_TOKEN, MERGE_PR_ATTEMPTS (+3 more)
 
-### Community 113 - "panel.rs"
-Cohesion: 0.17
-Nodes (17): AgentView, detect_agents(), items(), ItemStatus, Changed, Manual, New, Removed (+9 more)
+### Community 113 - "legacy.rs"
+Cohesion: 0.29
+Nodes (11): backup_dir(), CODEX, HERMES, init_with_tdd(), migrate_legacy_backs_up_and_removes_the_old_setup(), OPENCODE, plant_agents(), plant_home() (+3 more)
 
-### Community 114 - "toast.rs"
-Cohesion: 0.16
-Nodes (9): AUMID, escape(), real_toast(), TAG, Toast, toast_xml(), xml_escapes_text(), xml_escapes_title_and_quotes_and_is_well_formed() (+1 more)
+### Community 114 - "tests/wrapper.rs"
+Cohesion: 0.38
+Nodes (8): ARG, assert_wrapped(), config(), literal_config_moves_to_the_wrapper_and_stays_there_through_rollback(), start(), TOKEN, tool(), yaml()
+
+### Community 115 - "tests/hook.rs"
+Cohesion: 0.39
+Nodes (7): hook_prints_pending_and_starts_an_overdue_check(), hook_with_a_corrupt_or_future_pending_file_prints_nothing_and_exits_zero(), median(), median_extra_millis(), run_millis(), setup(), wait_for()
 
 ### Community 116 - "Chamoouske.agsync.installer.yaml"
 Cohesion: 0.15
 Nodes (12): Commands, Installers, Architecture, InstallerSha256, InstallerUrl, ProductCode, InstallerType, ManifestType (+4 more)
 
 ### Community 117 - "linux_schedule_chain.rs"
-Cohesion: 0.35
-Nodes (9): Cleanup, cron_has(), long_dirs(), probe(), read_crontab(), restore_crontab(), set_path(), systemd_then_cron_then_nothing() (+1 more)
+Cohesion: 0.21
+Nodes (12): Cleanup, cron_has(), long_dirs(), probe(), read_crontab(), restore_crontab(), set_path(), systemd_then_cron_then_nothing() (+4 more)
 
-### Community 118 - "src/hook.rs"
-Cohesion: 0.27
-Nodes (7): detach(), last_success(), check_overdue(), hook(), modified(), older_than(), start_check()
+### Community 118 - "link_fallback.rs"
+Cohesion: 0.58
+Nodes (8): is_link(), link(), refused_symlink_falls_back_to_copy(), refused_symlink_falls_back_to_junction_then_copy(), set_failing(), setup(), skill_repo(), skill_text()
 
 ### Community 119 - "accents.rs"
 Cohesion: 0.18
@@ -749,9 +745,9 @@ Nodes (12): GH_TOKEN, VERSION, winget, env, env, env, env, environment (+4 more)
 Cohesion: 0.23
 Nodes (11): arg0(), built(), checkout(), ENV_SECRET, FILE_SECRET, git_skill_paths_share_one_source(), git_sources_secrets_cleanup_and_doctor(), PROBE_JS (+3 more)
 
-### Community 123 - "info"
-Cohesion: 0.23
-Nodes (15): ReviewedBuild, info(), app_exe(), apply(), apply_reviewed(), autostart(), autostart_set(), exit_if_quit_due() (+7 more)
+### Community 123 - "write_atomic"
+Cohesion: 0.43
+Nodes (6): COUNTER, creates_and_replaces(), failed_rename_keeps_destination_contents_and_reports_target(), failed_rename_leaves_no_tmp(), write_atomic(), write_then_rename()
 
 ### Community 124 - "applied.rs"
 Cohesion: 0.29
@@ -766,16 +762,16 @@ Cohesion: 0.17
 Nodes (10): scoop-manifest.sh script, AGSYNC_PACKAGING_DIR, AGSYNC_RELEASE_BASE_URL, expect(), publish(), reset(), test-manifests.sh script, sha() (+2 more)
 
 ### Community 127 - "stale.rs"
-Cohesion: 0.47
-Nodes (10): Secrets, a_changed_value_names_the_secret_and_the_items(), a_secret_removed_from_the_file_is_no_news(), an_old_state_without_prints_is_no_news(), file(), key(), stale(), state_with() (+2 more)
+Cohesion: 0.53
+Nodes (10): a_changed_value_names_the_secret_and_the_items(), a_secret_removed_from_the_file_is_no_news(), an_old_state_without_prints_is_no_news(), file(), key(), Stale, stale(), state_with() (+2 more)
 
 ### Community 128 - "merge-pr.sh"
 Cohesion: 0.52
 Nodes (6): fail(), finish_merged_or_auto(), log_state(), pr_field(), run_merge(), merge-pr.sh script
 
-### Community 129 - "path"
-Cohesion: 0.07
-Nodes (20): copy(), two_files_with_the_same_label_keep_two_backups(), COUNTER, creates_and_replaces(), failed_rename_keeps_destination_contents_and_reports_target(), failed_rename_leaves_no_tmp(), write_atomic(), write_then_rename() (+12 more)
+### Community 129 - "super"
+Cohesion: 0.14
+Nodes (5): copy(), two_files_with_the_same_label_keep_two_backups(), Fish, fish_quote(), COUNTER
 
 ### Community 130 - "contact_links"
 Cohesion: 0.33
@@ -785,13 +781,13 @@ Nodes (5): blank_issues_enabled, contact_links, about, name, url
 Cohesion: 0.47
 Nodes (5): CALLS, check(), REAL_PATCHELF, test-patchelf-keep-sidecar.sh script, via_parent()
 
-### Community 132 - "src/prompt.rs"
-Cohesion: 0.13
-Nodes (13): print_event(), reapply_users(), secret_list(), secret_set(), validate(), main(), an_empty_answer_is_yes_when_yes_is_the_default(), from_flag() (+5 more)
+### Community 132 - "Confirm"
+Cohesion: 0.06
+Nodes (35): init_confirm(), init_plan(), InitPlan, Ready, Skipped, write_first(), answer(), Confirm (+27 more)
 
 ### Community 133 - "schedule/mod.rs"
-Cohesion: 0.15
-Nodes (14): current_exe(), current_frozen_path(), for_this_machine(), frozen_path(), frozen_path_keeps_existing_dirs_of_this_os_once(), install(), interval(), NAME (+6 more)
+Cohesion: 0.09
+Nodes (30): schedule(), schedule_exe(), Scheduling, scheduling(), Failed, Scheduled, current_exe(), FileScheduler (+22 more)
 
 ### Community 134 - "test-user-path.ps1"
 Cohesion: 0.70
@@ -809,21 +805,17 @@ Nodes (3): expect(), make_bundles(), test-check-bundles.sh script
 Cohesion: 0.83
 Nodes (3): check(), run(), test-deb-prerm.sh script
 
-### Community 138 - "Yaml"
-Cohesion: 0.67
-Nodes (3): Yaml, Invalid, Valid
-
 ### Community 145 - "Bash"
 Cohesion: 0.14
-Nodes (8): default_config(), default_data(), env_dir(), home(), Bash, posix_body(), sh_quote(), Zsh
+Nodes (4): Bash, posix_body(), sh_quote(), Zsh
 
 ### Community 161 - "agsync-core"
 Cohesion: 0.67
 Nodes (3): agsync, agsync-core, agsync-desktop
 
 ### Community 162 - "super"
-Cohesion: 0.36
-Nodes (12): current(), missing_requires(), candidates(), extensions(), find(), find_all(), finds_git_and_not_nonsense(), foreign() (+4 more)
+Cohesion: 0.32
+Nodes (13): current(), missing_requires(), requires_lookup(), candidates(), extensions(), find(), find_all(), finds_git_and_not_nonsense() (+5 more)
 
 ### Community 163 - "painel.test.js"
 Cohesion: 0.48
@@ -841,9 +833,13 @@ Nodes (8): graphical(), needs_a_display(), NotifySend, var(), body_quotes_the_pa
 Cohesion: 0.25
 Nodes (8): manifests, environment, if, name, needs, permissions, runs-on, pull-requests
 
-### Community 168 - "src/apply.rs"
-Cohesion: 0.20
-Nodes (11): InitPlan, Ready, Skipped, apply(), finish(), init_apply(), print_note(), write() (+3 more)
+### Community 167 - "Context"
+Cohesion: 0.33
+Nodes (4): Context, mcp_spec(), Resolved, SkillSource
+
+### Community 168 - "hint"
+Cohesion: 0.33
+Nodes (7): a_timeout_gets_no_tls_or_auth_hint(), hint(), hints_for_tls_and_auth(), ssh_failure_shows_the_agent_hint_once(), ssh_hint(), timeout_hint(), timeout_hint_knows_git_and_ssh_timeouts()
 
 ### Community 169 - "mcp_run.rs"
 Cohesion: 0.24
@@ -862,24 +858,24 @@ Cohesion: 0.17
 Nodes (3): closing_the_job_kills_the_child(), Job, tie_children_to_this_process()
 
 ### Community 173 - "src/validate.rs"
-Cohesion: 0.23
+Cohesion: 0.21
 Nodes (13): unlisted_secret(), Mcp, Source, bad_ref(), check(), dir_of(), lone_dollar_and_braces_without_dollar_pass(), looks_like_a_name() (+5 more)
 
-### Community 174 - "saude.test.js"
-Cohesion: 0.20
-Nodes (5): answers, doctor, logged, main, withFix
+### Community 174 - "home"
+Cohesion: 0.57
+Nodes (4): default_config(), default_data(), env_dir(), home()
 
 ### Community 175 - "prompt_golden.rs"
 Cohesion: 0.25
 Nodes (8): APPLY_NO_TTY, APPLY_YES, confirmation_output_is_stable(), HOOK_NO_TTY, PLAN, run(), setup(), UNINSTALL_NO_TTY
 
-### Community 176 - "Notifier"
-Cohesion: 0.14
-Nodes (9): detect(), Host, Native, FileNotifier, for_this_machine(), Notifier, system(), TerminalOnly (+1 more)
+### Community 176 - "toast.rs"
+Cohesion: 0.06
+Nodes (27): detect(), Host, Native, detects_wsl_from_release_or_variable(), doctor_says_wsl_uses_the_linux_home(), is_wsl(), mount_root(), never_notifies() (+19 more)
 
-### Community 177 - "sair.test.js"
-Cohesion: 0.31
-Nodes (3): answering(), installDom(), calls
+### Community 177 - "rollback_golden.rs"
+Cohesion: 0.38
+Nodes (6): manifest(), NO_PREVIOUS, NO_TTY, rollback(), rollback_output_is_stable(), YES
 
 ### Community 178 - "body"
 Cohesion: 0.12
@@ -890,28 +886,24 @@ Cohesion: 0.40
 Nodes (5): on, push, workflow_dispatch, branches, paths-ignore
 
 ### Community 181 - "RefSpot"
-Cohesion: 0.29
+Cohesion: 0.25
 Nodes (7): keeps_ref(), RefSpot, Arg, Command, Env, Header, Url
 
 ### Community 182 - "init_steps.rs"
-Cohesion: 0.22
+Cohesion: 0.25
 Nodes (3): enter(), No, run_returns_each_step_as_data()
 
 ### Community 183 - "secret_saude.rs"
-Cohesion: 0.21
+Cohesion: 0.24
 Nodes (8): enter(), fixes(), FROM_ENV, NEXT, row(), secrets_are_listed_and_set_and_no_value_reaches_the_window(), VALUE, YAML
-
-### Community 184 - "host/wsl.rs"
-Cohesion: 0.23
-Nodes (9): detects_wsl_from_release_or_variable(), doctor_says_wsl_uses_the_linux_home(), is_wsl(), mount_root(), never_notifies(), reads_the_automount_root(), windows_drives_are_foreign(), Wsl (+1 more)
 
 ### Community 185 - "tests/legacy/windows.rs"
 Cohesion: 0.29
 Nodes (9): APM_HINT, create_task(), escape(), Fake, pings(), powershell(), schtasks(), user_var() (+1 more)
 
-### Community 186 - "fake_bin"
-Cohesion: 0.15
-Nodes (21): fake_bin(), enter(), the_assistant_schedules_the_cli_and_hooks_only_the_marked_shells(), a_clean_apply_after_partial_ones_keeps_the_last_clean_commit_as_previous(), a_first_ever_partial_apply_leaves_nothing_to_roll_back(), args(), broken_yaml(), checkouts() (+13 more)
+### Community 186 - "tests/rollback.rs"
+Cohesion: 0.44
+Nodes (12): a_clean_apply_after_partial_ones_keeps_the_last_clean_commit_as_previous(), a_first_ever_partial_apply_leaves_nothing_to_roll_back(), args(), broken_yaml(), checkouts(), codex_args(), rollback_after_a_partial_apply_goes_back_to_the_last_clean_commit(), rollback_applies_the_previous_commit_through_the_normal_plan() (+4 more)
 
 ### Community 187 - "test-check-master-pr.sh"
 Cohesion: 0.70
@@ -922,36 +914,24 @@ Cohesion: 0.90
 Nodes (4): check(), expect(), field(), test-updater-manifest.sh script
 
 ### Community 189 - "skills.rs"
-Cohesion: 0.24
-Nodes (10): AGENTS, Detect, active_names(), entries(), lists_copies_and_foreign_links_but_not_agsync_links(), print(), skill_dirs(), profile_selection() (+2 more)
+Cohesion: 0.60
+Nodes (5): active_names(), entries(), lists_copies_and_foreign_links_but_not_agsync_links(), print(), skill_dirs()
 
 ### Community 192 - "Mcp"
-Cohesion: 0.20
-Nodes (12): creates_a_missing_or_blank_file(), entries_round_trip_with_the_url_key(), entry(), entry_hash(), FIXTURE, input(), JsonConfig, parse() (+4 more)
-
-### Community 193 - "Task"
-Cohesion: 0.20
-Nodes (4): broadcast_environment_change(), delete_user_var(), Task, UserVar
-
-### Community 195 - "var_name"
-Cohesion: 0.40
-Nodes (3): var_name(), user_var(), Windows
+Cohesion: 0.23
+Nodes (10): creates_a_missing_or_blank_file(), entries_round_trip_with_the_url_key(), entry(), FIXTURE, input(), JsonConfig, parse(), set_and_remove_keep_comments_and_other_entries() (+2 more)
 
 ### Community 196 - "agsync_path.rs"
 Cohesion: 0.27
 Nodes (13): ELSEWHERE, from_scoop(), from_winget(), none_or_one_is_no_warning(), off_windows_no_windows_package_manager_is_named(), paths(), removal(), SCOOP (+5 more)
 
 ### Community 197 - "agsync-core/src/init.rs"
-Cohesion: 0.14
-Nodes (27): Access, Reachable, Unreachable, check_access(), first_apply(), Hook, hook(), Failed (+19 more)
+Cohesion: 0.08
+Nodes (39): Access, Reachable, Unreachable, check_access(), first_apply(), FirstApply, Applied, Failed (+31 more)
 
 ### Community 198 - "Leftover"
-Cohesion: 0.22
-Nodes (7): is_proxy(), leftovers(), NAME, only_a_stdio_entry_running_1mcp_is_the_proxy(), ProxyEntry, Leftover, print_found()
-
-### Community 199 - "Status"
-Cohesion: 0.13
-Nodes (9): Cron, FileScheduler, Linux, describe(), Scheduler, Status, Current, Missing (+1 more)
+Cohesion: 0.10
+Nodes (17): is_proxy(), leftovers(), NAME, only_a_stdio_entry_running_1mcp_is_the_proxy(), ProxyEntry, ApmDir, leftover(), Leftover (+9 more)
 
 ### Community 201 - "read_dacl"
 Cohesion: 0.24
@@ -966,7 +946,7 @@ Cohesion: 0.25
 Nodes (8): a_no_keeps_the_old_value_pending_and_a_yes_rewrites_only_the_users(), Answer, answer(), codex_config(), enter(), NEW, OLD, YAML
 
 ### Community 204 - "env.rs"
-Cohesion: 0.47
+Cohesion: 0.40
 Nodes (9): missing_hint(), child_env(), declared_env_is_resolved_and_nothing_else_goes_in(), http_mcp_is_an_error(), missing_variables_are_named_without_values(), process_environment_wins_over_the_file(), secrets(), spec() (+1 more)
 
 ### Community 205 - "block.rs"
@@ -986,32 +966,28 @@ Cohesion: 0.38
 Nodes (5): DOCTOR, doctor_output_is_stable(), normalize(), setup(), YAML
 
 ### Community 209 - "run"
-Cohesion: 0.53
+Cohesion: 0.43
 Nodes (4): run(), leave_console_events_to_the_child(), program(), start()
-
-### Community 210 - "schedule.rs"
-Cohesion: 0.53
-Nodes (3): Guard, real_task_is_created_checked_and_deleted(), unique_name()
 
 ## Knowledge Gaps
 - **131 isolated node(s):** `agsync`, `Skipped`, `Ready`, `BuildStarted`, `BuildDone` (+126 more)
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 1047 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 1051 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `TempDir` connect `TempDir` to `checklog.rs`, `path`, `tray/tests.rs`, `doctor.rs`, `self_update.rs`, `codex.rs`, `Claude`, `Env`, `json_config.rs`, `applog/tests.rs`, `tests/check.rs`, `startup/tests.rs`, `src/check.rs`, `link.rs`, `compose.rs`, `retention.rs`, `Mcp`, `pending.rs`, `history/tests.rs`, `snapshot_cache.rs`, `source.rs`, `secret/view.rs`, `import_cache.rs`, `apply/tests.rs`, `agent/opencode.rs`, `secret/file.rs`, `panel/tests.rs`, `hermes.rs`, `applied.rs`, `stale.rs`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
-- **Are the 76 inferred relationships involving `git()` (e.g. with `setup()` and `setup()`) actually correct?**
-  _`git()` has 76 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `Dirs` connect `Dirs` to `checklog.rs`, `tray/tests.rs`, `source.rs`, `Confirm`, `schedule/mod.rs`, `doctor.rs`, `agsync-core/src/rollback.rs`, `agsync-core/src/apply.rs`, `agsync-core/src/report.rs`, `Context`, `src/check.rs`, `agsync-desktop/src/main.rs`, `init_probe.rs`, `home`, `shell/mod.rs`, `secret_saude.rs`, `skills.rs`, `retention.rs`, `pending.rs`, `history/tests.rs`, `agsync-core/src/init.rs`, `Leftover`, `history.rs`, `secret_reapply.rs`, `applog.rs`, `run`, `secret/view.rs`, `apply/tests.rs`, `cleanup.rs`, `reapply.rs`, `applied.rs`?**
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
+- **Are the 77 inferred relationships involving `git()` (e.g. with `setup()` and `setup()`) actually correct?**
+  _`git()` has 77 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `agsync`, `Skipped`, `Ready` to the rest of the system?**
   _131 weakly-connected nodes found - possible missing edges._
-- **Should `systray.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.10810810810810811 - nodes in this community are weakly interconnected._
-- **Why does `Env` connect `Env` to `doctor.rs`, `streams.rs`, `tests/plugins.rs`, `rollback_reviewed.rs`, `tests/check.rs`, `report_golden.rs`, `tests/opencode.rs`, `mcp_run.rs`, `init_probe.rs`, `prompt_golden.rs`, `TempDir`, `tests/init.rs`, `init_steps.rs`, `secret_saude.rs`, `tests/legacy/windows.rs`, `fake_bin`, `path_with`, `tests/validate.rs`, `linux_real.rs`, `secret_reapply.rs`, `tests/update.rs`, `source.rs`, `notices_golden.rs`, `doctor_golden.rs`, `schedule.rs`, `fake_agents.rs`, `init_golden.rs`, `apply_golden.rs`, `tests/legacy/linux.rs`, `secret_set.rs`, `command`, `tests/antigravity.rs`, `linux_schedule_chain.rs`, `toast.rs`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
-- **Are the 56 inferred relationships involving `path_with()` (e.g. with `setup()` and `setup()`) actually correct?**
-  _`path_with()` has 56 INFERRED edges - model-reasoned connections that need verification._
-- **Should `doctor.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.057971014492753624 - nodes in this community are weakly interconnected._
+- **Should `checklog.rs` be split into smaller, more focused modules?**
+  _Cohesion score 0.1495798319327731 - nodes in this community are weakly interconnected._
+- **Why does `Env` connect `Env` to `tests/plugins.rs`, `rollback_reviewed.rs`, `tests/check.rs`, `report_golden.rs`, `tests/opencode.rs`, `mcp_run.rs`, `init_probe.rs`, `doctor_saude.rs`, `prompt_golden.rs`, `rollback_golden.rs`, `TempDir`, `tests/init.rs`, `init_steps.rs`, `secret_saude.rs`, `tests/legacy/windows.rs`, `tests/rollback.rs`, `path_with`, `tests/validate.rs`, `linux_real.rs`, `secret_reapply.rs`, `tests/update.rs`, `source.rs`, `notices_golden.rs`, `doctor_golden.rs`, `fake_agents.rs`, `init_golden.rs`, `apply_golden.rs`, `tests/legacy/linux.rs`, `secret_set.rs`, `fake_bin`, `legacy.rs`, `tests/wrapper.rs`, `tests/hook.rs`, `linux_schedule_chain.rs`, `link_fallback.rs`, `toast.rs`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **Are the 57 inferred relationships involving `path_with()` (e.g. with `setup()` and `setup()`) actually correct?**
+  _`path_with()` has 57 INFERRED edges - model-reasoned connections that need verification._
+- **Should `tray/tests.rs` be split into smaller, more focused modules?**
+  _Cohesion score 0.053009883198562445 - nodes in this community are weakly interconnected._
