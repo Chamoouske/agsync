@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The program as the agent would find it: a bare name goes through `PATH` (and `PATHEXT`
-/// on Windows, so `npx` finds `npx.cmd`); a path stays as given.
+/// on Windows, so `npx` finds `npx.cmd`); a path stays as given. A hit through a relative
+/// `PATH` entry such as `.` is ignored, so the current folder never supplies the server.
 pub fn program(name: &str) -> PathBuf {
     let bare = Path::new(name).components().count() == 1;
     let found = if bare { crate::which::find(name) } else { None };
-    found.unwrap_or_else(|| PathBuf::from(name))
+    let absolute = found.filter(|exe| exe.is_absolute());
+    absolute.unwrap_or_else(|| PathBuf::from(name))
 }
 
 /// Replaces this process with `cmd`; only returns when it could not start.
