@@ -26,6 +26,7 @@ Commands:
   update          Replace this binary with the latest release, for the CLI on its own (with Scoop, WinGet or the desktop app: tells how to update there)
   secret          Manage secrets.env, the local file for `${VAR}` values
   validate        Check an agsync.yaml with the rules of apply, without applying; no machine.toml, secrets.env, agents or network needed
+  mcp-run         Start a stdio MCP server with the `env` its entry declares in the applied agsync.yaml, `${VAR}` read from the environment, then secrets.env; no network. Exits with its code
   help            Print this message or the help of the given subcommand(s)
 
 Options:
@@ -297,6 +298,21 @@ Usage: agsync validate [PATH]
 
 Arguments:
   [PATH]  File to check [default: agsync.yaml]
+
+Options:
+  -h, --help  Print help
+```
+
+## `agsync mcp-run`
+
+```text
+Start a stdio MCP server with the `env` its entry declares in the applied agsync.yaml, `${VAR}` read from the environment, then secrets.env; no network. Exits with its code
+
+Usage: agsync mcp-run <NAME> -- <COMMAND>...
+
+Arguments:
+  <NAME>        MCP name, as in agsync.yaml
+  <COMMAND>...  Server command and its args, after `--`
 
 Options:
   -h, --help  Print help

@@ -27,6 +27,7 @@ commands=(
   "secret set"
   "secret list"
   "validate"
+  "mcp-run"
 )
 
 {

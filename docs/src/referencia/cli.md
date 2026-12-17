@@ -18,6 +18,7 @@ Visão de cada comando. A saída exata de `--help` de cada um está em [Ajuda da
 | `agsync schedule status` | diz se o `check` está registrado e roda este binário |
 | `agsync secret set NOME [--yes]` | grava um valor no `secrets.env`, lido sem eco ou da stdin, e reaplica os MCPs que o usam (pergunta; `--yes` não pergunta) |
 | `agsync secret list` | lista os nomes do `secrets.env`, nunca os valores |
+| `agsync mcp-run NOME -- COMANDO [ARGS]...` | inicia um MCP stdio com o `env` que a entrada `NOME` declara no `agsync.yaml` aplicado, resolvendo `${VAR}` do ambiente e depois do `secrets.env`; sem rede |
 | `agsync validate [<caminho>]` | confere um `agsync.yaml` com as regras do `apply`, sem aplicar; não precisa de `machine.toml`, `secrets.env`, agentes nem rede |
 | `agsync doctor` | confere git, repo, agentes, `requires`, segredos, permissões, agendamento e repos de fonte |
 | `agsync update [--yes]` | troca o binário pela última release, para a CLI instalada sozinha; instalado pelo Scoop ou com o app desktop, só diz como atualizar por lá (veja [Atualizar o agsync](../guias/atualizar.md)) |
@@ -34,7 +35,7 @@ Responder não a confirmação encerra o comando sem mudar nada e com código `0
 
 ## Linha de pendência
 
-Todo comando, menos `hook`, `check`, `apply`, `update` e `validate`, imprime antes na stderr a linha de pendência, se houver. O `hook` imprime a mesma linha na stdout.
+Todo comando, menos `hook`, `check`, `apply`, `update`, `validate` e `mcp-run`, imprime antes na stderr a linha de pendência, se houver. O `hook` imprime a mesma linha na stdout.
 
 ## init
 
@@ -62,6 +63,17 @@ Planeja e aplica o commit guardado em `previous` no `state.json`. Falha se não 
 Usa o mesmo parse e as mesmas regras do `apply`: campos, `version`, perfis, nomes repetidos, `command` ou `url`, refs e a pasta com `SKILL.md` de cada skill local, procurada ao lado do arquivo. Também confere a forma das referências em `command`, `url`, `args`, `env` e `headers` dos MCPs, sem ler o valor: recusa `${` sem `}`, `${}` e nomes com caractere inválido, como `${DB-TOKEN}`. Expansões de shell, como `${HOME:-/tmp}` e `${1}`, passam, porque o `apply` as entrega como estão. Os `imports` são conferidos só pela estrutura; nada é baixado.
 
 Válido, imprime `<caminho> valido` e sai com `0`. Inválido, imprime o primeiro erro, com o campo e a linha quando dá, e sai com `1`; num arquivo com outro nome, o erro começa pelo caminho. Feito para CI: roda sem `machine.toml`, `secrets.env`, agentes instalados e rede, e não imprime a linha de pendência.
+
+## mcp-run
+
+- `NOME`: o MCP, como está no `agsync.yaml`.
+- `COMANDO [ARGS]...`: o servidor e seus argumentos, depois de `--`. Um nome sem caminho é procurado no `PATH` (no Windows, também `.cmd` e os demais do `PATHEXT`).
+
+Lê o `agsync.yaml` do commit aplicado no cache local, sem rede, e põe no ambiente do filho só as entradas de `env` que o MCP `NOME` declara, com cada `${VAR}` resolvido do ambiente do processo e depois do `secrets.env`. O resto do `secrets.env` não vai para o filho, e o `command` e os `args` da entrada não são usados: o servidor é o que vem depois de `--`.
+
+O filho usa a stdin, a stdout e a stderr do `mcp-run`, sem cópia nem buffer, e o código de saída dele é o do `mcp-run`. No Linux e no macOS o `mcp-run` dá lugar ao filho (`exec`). No Windows o filho fica num Job Object e morre junto quando o `mcp-run` é encerrado; ele não abre janela de console.
+
+MCP desconhecido, MCP http, variável ausente, nada aplicado ou commit fora do cache: sai com `1` antes de iniciar o filho, com o erro na stderr, que só nomeia as variáveis. Não imprime a linha de pendência. MCPs que vêm de `imports` ainda não são aceitos.
 
 ## check
 

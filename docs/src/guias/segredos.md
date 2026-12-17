@@ -48,6 +48,10 @@ Depois de gravar, `secret set` lista os agentes e MCPs já aplicados que usam o 
 - Valor só no `secrets.env`: o agente recebe o valor.
 - Segredo ausente: o item é pulado e aparece em `status` e `doctor`.
 
+## Guardar só a chamada no agente
+
+Com `agsync mcp-run NOME -- COMANDO [ARGS]...` como comando do MCP no agente, o config do agente guarda só essa chamada, sem o valor. A cada início do MCP, o `mcp-run` lê o `secrets.env` e põe no ambiente do servidor as entradas de `env` que o MCP `NOME` declara no `agsync.yaml` aplicado. Trocar um valor no `secrets.env` vale no próximo início do MCP, sem reaplicar. O valor continua em texto puro no `secrets.env`; some só das cópias nos configs dos agentes. Veja [Comandos](../referencia/cli.md#mcp-run).
+
 ## Garantias
 
 - Valores de `env` e `headers` nunca aparecem na saída do agsync.
