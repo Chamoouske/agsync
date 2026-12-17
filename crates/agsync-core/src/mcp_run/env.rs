@@ -3,28 +3,24 @@
 use std::collections::BTreeMap;
 
 use crate::deliver::missing_hint;
-use crate::manifest::Manifest;
 use crate::mcp::McpSpec;
 use crate::secret::Secrets;
 
-/// The `env` entries the stdio MCP `name` declares in `manifest`, each `${VAR}` resolved by
-/// `secrets` (process environment first, then `secrets.env`). Nothing else of `secrets.env`
-/// goes in. Errors name the MCP or the missing variables, never a value.
+/// The `env` entries of `spec`, the stdio MCP `name`, each `${VAR}` resolved by `secrets`
+/// (process environment first, then `secrets.env`). Nothing else of `secrets.env` goes in.
+/// Errors name the MCP or the missing variables, never a value.
 pub fn child_env(
-    manifest: &Manifest,
+    spec: &McpSpec,
     name: &str,
     secrets: &Secrets,
 ) -> anyhow::Result<BTreeMap<String, String>> {
-    let Some(mcp) = manifest.mcps.get(name) else {
-        anyhow::bail!("mcp {name} não está no agsync.yaml aplicado");
-    };
-    let McpSpec::Stdio { env, .. } = McpSpec::from_manifest(&mcp.value) else {
+    let McpSpec::Stdio { env, .. } = spec else {
         anyhow::bail!("mcp {name} não é stdio; mcp-run só inicia servidores stdio");
     };
     let mut missing: Vec<String> = Vec::new();
     let mut resolved = BTreeMap::new();
     let lookup = |var: &str| secrets.lookup(var).map(|(_, value)| value);
-    for (key, value) in &env {
+    for (key, value) in env {
         for var in crate::secret::refs(value) {
             let absent = lookup(&var).is_none();
             if absent && !missing.contains(&var) {
@@ -43,6 +39,7 @@ pub fn child_env(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manifest::Manifest;
 
     const YAML: &str = r#"version: 1
 profiles: [work]
@@ -55,8 +52,9 @@ mcps:
     headers: {Authorization: "Bearer ${MCPRUN_TOKEN}"}
 "#;
 
-    fn manifest() -> Manifest {
-        Manifest::parse(YAML).unwrap()
+    fn spec(name: &str) -> McpSpec {
+        let manifest = Manifest::parse(YAML).unwrap();
+        McpSpec::from_manifest(&manifest.mcps[name].value)
     }
 
     fn secrets(pairs: &[(&str, &str)]) -> Secrets {
@@ -75,7 +73,7 @@ mcps:
             ("MCPRUN_HOST", "h.test"),
             ("MCPRUN_OTHER", "not-declared"),
         ]);
-        let env = child_env(&manifest(), "gh", &secrets).unwrap();
+        let env = child_env(&spec("gh"), "gh", &secrets).unwrap();
         let expected: BTreeMap<String, String> = [
             ("PLAIN", "x"),
             ("TOKEN", "tok-1"),
@@ -92,15 +90,16 @@ mcps:
         unsafe { std::env::set_var("MCPRUN_HOST_FROM_ENV", "env.test") };
         let yaml = "version: 1\nmcps:\n  a:\n    command: node\n    env: {H: \"${MCPRUN_HOST_FROM_ENV}\"}\n";
         let manifest = Manifest::parse(yaml).unwrap();
+        let spec = McpSpec::from_manifest(&manifest.mcps["a"].value);
         let secrets = secrets(&[("MCPRUN_HOST_FROM_ENV", "file.test")]);
-        let env = child_env(&manifest, "a", &secrets).unwrap();
+        let env = child_env(&spec, "a", &secrets).unwrap();
         assert_eq!(env["H"], "env.test");
     }
 
     #[test]
     fn missing_variables_are_named_without_values() {
         let secrets = secrets(&[("MCPRUN_TOKEN", "tok-secret-9")]);
-        let err = format!("{:#}", child_env(&manifest(), "gh", &secrets).unwrap_err());
+        let err = format!("{:#}", child_env(&spec("gh"), "gh", &secrets).unwrap_err());
         assert!(err.contains("MCPRUN_HOST"), "{err}");
         assert!(err.contains("agsync secret set MCPRUN_HOST"), "{err}");
         assert!(!err.contains("MCPRUN_TOKEN"), "{err}");
@@ -108,19 +107,12 @@ mcps:
     }
 
     #[test]
-    fn unknown_mcp_is_an_error() {
-        let err = format!(
-            "{:#}",
-            child_env(&manifest(), "nope", &secrets(&[])).unwrap_err()
-        );
-        assert!(err.contains("nope"), "{err}");
-        assert!(err.contains("agsync.yaml"), "{err}");
-    }
-
-    #[test]
     fn http_mcp_is_an_error() {
         let secrets = secrets(&[("MCPRUN_TOKEN", "tok-1")]);
-        let err = format!("{:#}", child_env(&manifest(), "web", &secrets).unwrap_err());
+        let err = format!(
+            "{:#}",
+            child_env(&spec("web"), "web", &secrets).unwrap_err()
+        );
         assert!(err.contains("web"), "{err}");
         assert!(err.contains("stdio"), "{err}");
         assert!(!err.contains("tok-1"), "{err}");

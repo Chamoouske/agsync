@@ -20,9 +20,9 @@ pub fn run(name: &str, command: &[String]) -> anyhow::Result<i32> {
         anyhow::bail!("falta o comando do MCP: agsync mcp-run {name} -- <comando> [args...]");
     };
     let dirs = Dirs::from_env()?;
-    let manifest = applied::manifest(&dirs)?;
+    let spec = applied::spec(&dirs, name)?;
     let secrets = Secrets::load(&secret::file_path(&dirs.config))?;
-    let vars = env::child_env(&manifest, name, &secrets)?;
+    let vars = env::child_env(&spec, name, &secrets)?;
     let mut cmd = crate::process::command(start::program(program));
     cmd.args(args)
         .envs(&vars)
