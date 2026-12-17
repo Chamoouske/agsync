@@ -107,6 +107,15 @@ enum Cmd {
         #[arg(default_value = "agsync.yaml")]
         path: std::path::PathBuf,
     },
+    /// Start a stdio MCP server with the `env` its entry declares in the applied agsync.yaml,
+    /// `${VAR}` read from the environment, then secrets.env; no network. Exits with its code.
+    McpRun {
+        /// MCP name, as in agsync.yaml.
+        name: String,
+        /// Server command and its args, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -148,7 +157,8 @@ enum SecretCmd {
 
 impl Cmd {
     /// Commands that print the pending line on stderr first: all but the ones that
-    /// handle `pending.json` themselves and `validate`, which knows no machine.
+    /// handle `pending.json` themselves, `validate`, which knows no machine, and `mcp-run`,
+    /// whose stderr the agent shows as the MCP's.
     fn warns_pending(&self) -> bool {
         !matches!(
             self,
@@ -157,6 +167,7 @@ impl Cmd {
                 | Cmd::Apply { .. }
                 | Cmd::Update { .. }
                 | Cmd::Validate { .. }
+                | Cmd::McpRun { .. }
         )
     }
 }
@@ -209,6 +220,9 @@ fn main() {
             command: SecretCmd::List,
         } => cmd::secret_list().map(|()| true),
         Cmd::Validate { path } => cmd::validate(&path).map(|()| true),
+        Cmd::McpRun { name, command } => {
+            agsync_core::mcp_run::run(&name, &command).map(|code| std::process::exit(code))
+        }
     };
     match result {
         Ok(true) => {}
