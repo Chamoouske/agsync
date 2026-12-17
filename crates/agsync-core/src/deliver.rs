@@ -177,6 +177,7 @@ mod tests {
     use super::*;
     use crate::agent::codex;
 
+    // Shared by tests that run in parallel: set, never removed.
     const ENV_VAR: &str = "AGSYNC_TEST_DELIVER_ENV";
 
     fn spec() -> McpSpec {
@@ -208,7 +209,6 @@ mod tests {
         assert_eq!(rotated.hash, want.hash);
         assert_ne!(rotated.want().write, want.want().write);
         assert!(!want.hash.contains("file-value"));
-        unsafe { std::env::remove_var(ENV_VAR) };
     }
 
     #[test]
@@ -304,7 +304,6 @@ mod tests {
         assert!(without.secrets.is_empty());
         assert_eq!(without.written, None);
         assert_eq!(without.hash, want.hash);
-        unsafe { std::env::remove_var(ENV_VAR) };
     }
 
     #[test]
