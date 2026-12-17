@@ -28,6 +28,9 @@ pub fn start(mut cmd: Command) -> anyhow::Result<i32> {
         .spawn()
         .map_err(|e| anyhow::anyhow!("iniciar {program}: {e}"))?;
     let job = super::job::kill_on_close(&child);
+    if let Err(e) = &job {
+        crate::say::err!("aviso: {program} não vai morrer junto com o mcp-run (Job Object: {e})");
+    }
     let status = child.wait()?;
     drop(job);
     Ok(status.code().unwrap_or(1))
