@@ -37,7 +37,7 @@ fn start(env: &Env) -> String {
             .map(|a| a.as_str().unwrap()),
     );
     env.isolate(&mut cmd);
-    let out = cmd.output().unwrap();
+    let out = common::output_retrying(&mut cmd).unwrap();
     assert!(out.status.success(), "{}", common::text(&out));
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -80,7 +80,7 @@ fn literal_config_moves_to_the_wrapper_and_stays_there_through_rollback() {
     let mut cmd = Command::new(&old);
     cmd.args(["apply", "--yes"]);
     env.isolate(&mut cmd);
-    let out = cmd.output().unwrap();
+    let out = common::output_retrying(&mut cmd).unwrap();
     assert!(out.status.success(), "{}", common::text(&out));
     assert!(common::text(&out).contains("sem caminho fixo"));
     assert!(config(&env).contains(TOKEN));
@@ -102,7 +102,7 @@ fn run(env: &Env, exe: &std::path::Path, args: &[&str]) -> String {
     let mut cmd = Command::new(exe);
     cmd.args(args);
     env.isolate(&mut cmd);
-    let out = cmd.output().unwrap();
+    let out = common::output_retrying(&mut cmd).unwrap();
     assert!(out.status.success(), "{}", common::text(&out));
     common::text(&out)
 }

@@ -184,6 +184,24 @@ impl Env {
     }
 }
 
+/// `cmd.output()` for a program a test just copied. On Linux, `exec` of a file that some
+/// process still holds open for writing fails with ETXTBSY ("Text file busy"): tests run in
+/// parallel threads, and a `fork` of another test's command can carry the copy's write
+/// descriptor until its own `exec` closes it. That ends in milliseconds, so wait and retry.
+pub fn output_retrying(cmd: &mut Command) -> std::io::Result<Output> {
+    const ETXTBSY: i32 = 26;
+    let mut tries = 0;
+    loop {
+        match cmd.output() {
+            Err(e) if cfg!(unix) && e.raw_os_error() == Some(ETXTBSY) && tries < 200 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Builds the fake agent example and copies it as each name into a fresh bin dir.
 pub fn fake_bin(env: &Env, names: &[&str]) -> PathBuf {
     let built = Command::new(env!("CARGO"))
