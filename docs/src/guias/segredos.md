@@ -50,6 +50,7 @@ Depois de gravar, `secret set` lista os agentes e MCPs já aplicados que usam o 
 
 - O Codex só expande em alguns campos: env com o próprio nome, header `${VAR}` e `Authorization: Bearer ${VAR}`.
 - Segredo ausente: o item é pulado e aparece em `status` e `doctor`.
+- `agsync doctor` confere o caminho do `agsync` gravado nos MCP via `mcp-run`: se sumiu ou mudou, aparece como problema com o agente e o caminho; `agsync apply` grava o atual.
 
 ### MCP stdio com segredo do `secrets.env`
 

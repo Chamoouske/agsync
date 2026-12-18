@@ -84,6 +84,23 @@ pub fn kept(name: &str, spec: &McpSpec, imported: bool) -> Option<PathBuf> {
     (wraps_name && is_agsync && knows_markers(&path, imported)).then_some(path)
 }
 
+/// The path of the `agsync` that `spec`, the agent's entry of the MCP `name`, calls as
+/// `mcp-run`; `None` for any other entry.
+pub fn wrapped_exe(name: &str, spec: &McpSpec) -> Option<PathBuf> {
+    let McpSpec::Stdio { command, args, .. } = spec else {
+        return None;
+    };
+    let wraps_name =
+        args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
+    let path = PathBuf::from(command);
+    (wraps_name && path.is_absolute()).then_some(path)
+}
+
+/// Whether `path` is a file of an `agsync` that has `mcp-run` (read, never run).
+pub fn runs_mcp_run(path: &Path) -> bool {
+    knows_markers(path, false)
+}
+
 /// Whether the program at `path` is a file whose `mcp-run` knows the markers, and with
 /// `imported` also reads the imported MCPs file (the file name is in every such binary). It
 /// is only read, never run: the path comes from a config other tools can edit.
