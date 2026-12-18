@@ -4,6 +4,24 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.25.0] - 2026-12-18
+
+### Adicionado
+
+- Agsync mcp-run injeta secrets do secrets.env no MCP stdio (PER-123) (#243)
+- MCP stdio com segredo do secrets.env vai aos agentes via mcp-run (PER-124)
+
+### Corrigido
+
+- Duas instalações do agsync não alternam o caminho gravado no wrapper (PER-132)
+- O plano lê o agsync gravado no wrapper em vez de executá-lo (PER-132)
+
+### Documentação
+
+- Atualiza a ajuda gerada do mcp-run (PER-132)
+
+[0.25.0]: https://github.com/Chamoouske/agsync/compare/v0.24.1...v0.25.0
+
 ## [0.24.1] - 2026-12-14
 
 ### Corrigido
