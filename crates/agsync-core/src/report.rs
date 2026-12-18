@@ -16,7 +16,7 @@ use crate::resolved::{Resolved, Watched};
 use crate::secret::key::Key;
 use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
-use crate::state::{AgentState, State, Tracked, keys};
+use crate::state::{AgentState, ImportedMcps, State, Tracked, keys};
 use crate::wrapper;
 
 pub mod view;
@@ -122,6 +122,8 @@ pub struct Report {
     pub dirs: Dirs,
     pub machine: Machine,
     pub state: State,
+    /// Where each imported MCP came from; apply writes it for `agsync mcp-run`.
+    pub imported_mcps: ImportedMcps,
     pub remote: String,
     pub snapshot: Snapshot,
     pub agents: Vec<AgentPlan>,
@@ -145,6 +147,7 @@ fn wrap(
     adapter: &dyn Adapter,
     exe: Option<&Path>,
     secrets: &Secrets,
+    imported: &ImportedMcps,
 ) -> Vec<String> {
     let mut literal = Vec::new();
     for (name, want) in &mut desired.mcps {
@@ -157,7 +160,7 @@ fn wrap(
             .mcp_spec(name)
             .ok()
             .flatten()
-            .and_then(|spec| wrapper::kept(name, &spec));
+            .and_then(|spec| wrapper::kept(name, &spec, imported.0.contains_key(name)));
         match kept.as_deref().or(exe) {
             Some(exe) => {
                 want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
@@ -232,13 +235,12 @@ impl Report {
         let Inputs {
             dirs,
             machine,
-            mut state,
+            state,
             secrets,
             key,
         } = inputs;
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache())?;
-        // `agsync mcp-run` finds imported MCPs through the state, offline.
-        state.imported_mcps = composed.imported_mcps.clone();
+        let imported_mcps = ImportedMcps(composed.imported_mcps.clone());
         let manifest = &composed.manifest;
         let sources = Resolved::new(manifest, &machine.profiles, &dirs);
         let mut skipped = sources.skipped.clone();
@@ -268,6 +270,7 @@ impl Report {
                     adapter.as_ref(),
                     wrapper.as_deref(),
                     &secrets,
+                    &imported_mcps,
                 ));
             }
             skipped.extend(desired.skipped.iter().cloned());
@@ -300,6 +303,7 @@ impl Report {
             dirs,
             machine,
             state,
+            imported_mcps,
             remote,
             snapshot,
             agents,

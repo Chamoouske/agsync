@@ -200,5 +200,15 @@ fn imported_mcp_with_a_secret_moves_to_the_wrapper_and_runs_with_it() {
     assert!(out.contains("mcp tool: ok (atualizar)"), "{out}");
     assert!(!out.contains("texto no agente"), "{out}");
     assert_wrapped(&env, "one");
+    // The state stays readable by an agsync without import support; the map lives apart.
+    let state: Value = serde_json::from_str(&env.state()).unwrap();
+    for key in state.as_object().unwrap().keys() {
+        assert!(
+            ["commit", "previous", "agents"].contains(&key.as_str()),
+            "{key}"
+        );
+    }
+    let file = std::fs::read_to_string(env.data.join("imported-mcps.json")).unwrap();
+    assert!(file.contains("\"tool\"") && !file.contains(TOKEN), "{file}");
     assert!(env.ok(&["status"]).contains("nada a mudar"));
 }

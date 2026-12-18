@@ -133,7 +133,7 @@ fn read_remote(import: &Import, sha: &str, cache: &Path) -> anyhow::Result<Manif
 
 /// First `${NAME}` an imported MCP references outside `allowed`, in command, args,
 /// env, url or headers: an imported repo must not read secrets it was not given.
-fn unlisted_secret(mcp: &Mcp, allowed: &[String]) -> Option<String> {
+pub(crate) fn unlisted_secret(mcp: &Mcp, allowed: &[String]) -> Option<String> {
     let mut texts: Vec<&str> = Vec::new();
     texts.extend(mcp.command.as_deref());
     texts.extend(mcp.url.as_deref());
@@ -278,6 +278,7 @@ impl Merge {
             self.manifest.mcps.insert(name.clone(), mcp);
             let from = ImportedMcp {
                 git: import.git.clone(),
+                git_ref: import.git_ref().to_string(),
                 sha: sha.to_string(),
             };
             self.imported_mcps.insert(name.clone(), from);

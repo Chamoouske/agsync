@@ -440,6 +440,7 @@ fn imported_build_report(world: &World, agent: &Rc<Agent>) -> Report {
             check_interval_minutes: 60,
         },
         state: State::default(),
+        imported_mcps: Default::default(),
         remote: sha,
         snapshot,
         agents: vec![world.plan("claude", agent, world.desired("x", "s", "p"), false)],

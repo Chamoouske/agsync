@@ -21,6 +21,7 @@
 | caminho | conteúdo |
 |---|---|
 | `state.json` | o que o agsync escreveu em cada agente (MCPs, skills, plugins, com hash e, para fontes git, commit), mais o commit aplicado e o anterior |
+| `imported-mcps.json` | de qual import (repo, ref e commit) veio cada MCP importado, para o `mcp-run` achá-lo sem rede; fica fora do `state.json` para uma versão antiga do agsync ignorá-lo |
 | `pending.json` | o que o último `check` achou que o `apply` mudaria, ou que o `agsync.yaml` remoto é inválido; inclui as instalações manuais em conflito; veja [pending.json](pending-json.md) |
 | `watch.json` | o último commit planejado e as fontes móveis que ele usou; deixa o `check` parar depois do `ls-remote` quando nada mudou |
 | `last-check` | o mtime marca o último `check` que alcançou o remoto |

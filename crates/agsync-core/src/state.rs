@@ -65,12 +65,48 @@ pub struct AgentState {
     pub plugins: BTreeMap<String, Tracked>,
 }
 
-/// Repo and commit an imported MCP was read from.
+/// Repo, ref and commit an imported MCP was read from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImportedMcp {
     pub git: String,
+    #[serde(rename = "ref")]
+    pub git_ref: String,
     pub sha: String,
+}
+
+/// Where each imported MCP was read from, by name, so `agsync mcp-run` finds it offline.
+/// Kept in its own file, not in `state.json`: an older agsync rejects unknown fields there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ImportedMcps(pub BTreeMap<String, ImportedMcp>);
+
+impl ImportedMcps {
+    /// Missing file means no imported MCP.
+    pub fn load(path: &Path) -> anyhow::Result<ImportedMcps> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(ImportedMcps::default());
+            }
+            Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
+        };
+        serde_json::from_str(&text).with_context(|| format!("{} inválido", path.display()))
+    }
+
+    /// Writes the file; with nothing to write, removes it.
+    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
+        if self.0.is_empty() {
+            return match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(e).with_context(|| format!("remover {}", path.display()))
+                }
+                _ => Ok(()),
+            };
+        }
+        let text = serde_json::to_string_pretty(self)?;
+        crate::atomic::write_atomic(path, text.as_bytes())
+    }
 }
 
 /// Whole state file.
@@ -83,9 +119,6 @@ pub struct State {
     pub previous: Option<String>,
     #[serde(default)]
     pub agents: BTreeMap<String, AgentState>,
-    /// Where each imported MCP was read from, by name, so `agsync mcp-run` finds it offline.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub imported_mcps: BTreeMap<String, ImportedMcp>,
 }
 
 impl State {
