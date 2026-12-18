@@ -47,7 +47,7 @@ fn apply_from_copy(env: &Env) -> PathBuf {
     let mut cmd = std::process::Command::new(&exe);
     cmd.args(["apply", "--yes"]);
     env.isolate(&mut cmd);
-    let out = cmd.output().unwrap();
+    let out = common::output_retrying(&mut cmd).unwrap();
     assert!(out.status.success(), "{}", common::text(&out));
     exe
 }
