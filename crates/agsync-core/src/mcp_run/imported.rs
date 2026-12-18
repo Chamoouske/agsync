@@ -42,7 +42,7 @@ pub fn add(
         })?;
     if !selected(&import.profiles, active) || import.excludes.contains(&name.to_string()) {
         anyhow::bail!(
-            "mcp {name}: o import {}@{} não vale mais para esta máquina no agsync.yaml aplicado",
+            "mcp {name}: o import {}@{} não vale mais nos perfis desta máquina no agsync.yaml aplicado",
             from.git,
             from.git_ref
         );
@@ -161,13 +161,16 @@ mod tests {
             "{:#}",
             added("      profiles: [other]\n      secrets: [T]\n").unwrap_err()
         );
-        assert!(other.contains("não vale mais para esta máquina"), "{other}");
+        assert!(
+            other.contains("não vale mais nos perfis desta máquina"),
+            "{other}"
+        );
         let excluded = format!(
             "{:#}",
             added("      excludes: [tool]\n      secrets: [T]\n").unwrap_err()
         );
         assert!(
-            excluded.contains("não vale mais para esta máquina"),
+            excluded.contains("não vale mais nos perfis desta máquina"),
             "{excluded}"
         );
     }
