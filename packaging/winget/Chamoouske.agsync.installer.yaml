@@ -1,13 +1,13 @@
 PackageIdentifier: Chamoouske.agsync
-PackageVersion: 0.24.1
+PackageVersion: 0.25.0
 InstallerType: nullsoft
 Scope: user
 Commands:
 - agsync
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/Chamoouske/agsync/releases/download/v0.24.1/agsync-desktop-x86_64-setup.exe
-  InstallerSha256: ECAAF21B9CCE09026DC57E87C0E96F20AF9D0823BC653EB10E5F49281DF9DBAD
+  InstallerUrl: https://github.com/Chamoouske/agsync/releases/download/v0.25.0/agsync-desktop-x86_64-setup.exe
+  InstallerSha256: 7A7B1F8ED7B3AFE39CD048804910D657327C793400F51811135C9161564DD2DA
   ProductCode: agsync
 ManifestType: installer
 ManifestVersion: 1.6.0
