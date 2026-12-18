@@ -377,6 +377,7 @@ impl Merge {
         for name in drop_mcps {
             self.manifest.mcps.remove(&name);
             self.imported.remove(&("mcps", name.clone()));
+            self.imported_mcps.remove(&name);
             self.warnings.push(format!(
                 "mcp '{name}' importado ignorado: tem o mesmo nome de uma skill git"
             ));
@@ -692,6 +693,35 @@ imports:
         assert!(c.manifest.skills.is_empty());
         assert!(c.origins.is_empty());
         assert!(c.warnings[0].contains("skill 'tool'"), "{:?}", c.warnings);
+    }
+
+    #[test]
+    fn dropped_imported_mcp_leaves_no_record_but_others_keep_theirs() {
+        let a = Repo::new(
+            "version: 1\nmcps:\n  tool:\n    command: x\n    source: {git: https://x/t.git, ref: v1}\n  plain:\n    command: y\n",
+            &[],
+        );
+        let main = format!(
+            "version: 1\nskills:\n  - git: https://x/s.git\n    ref: v1\n    path: tool\nimports:\n  mcps:\n    - git: \"{}\"\n",
+            a.url
+        );
+        let c = compose_yaml(&main, &[]).unwrap();
+        assert!(!c.manifest.mcps.contains_key("tool"));
+        assert!(
+            c.warnings.iter().any(|w| w.contains("mcp 'tool'")),
+            "{:?}",
+            c.warnings
+        );
+        assert!(
+            !c.imported_mcps.contains_key("tool"),
+            "{:?}",
+            c.imported_mcps
+        );
+        assert!(
+            c.imported_mcps.contains_key("plain"),
+            "{:?}",
+            c.imported_mcps
+        );
     }
 
     #[test]
