@@ -13,6 +13,7 @@ use crate::secret::{self, Secrets};
 use crate::source;
 
 mod agsync_path;
+mod wrapper_path;
 
 /// How bad one check is; only `Problem` makes the exit code 1.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,6 +172,7 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
     let dirs = Dirs::from_env()?;
     check_version(checks);
     check_agents(checks);
+    wrapper_path::check(checks, &dirs);
     check_secrets_file(checks, &dirs);
     check_backups(checks, &dirs);
     check_schedule(checks, exe);
