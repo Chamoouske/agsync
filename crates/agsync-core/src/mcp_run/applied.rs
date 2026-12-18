@@ -18,7 +18,8 @@ use crate::state::State;
 pub fn spec(dirs: &Dirs, name: &str) -> anyhow::Result<McpSpec> {
     let machine = Machine::load(&dirs.machine_file())?;
     let state = State::load(&dirs.state_file())?;
-    let manifest = manifest(dirs, &machine, &state)?;
+    let mut manifest = manifest(dirs, &machine, &state)?;
+    super::imported::add(&mut manifest, &state, dirs, name)?;
     spec_in(&manifest, &machine.profiles, &state, &dirs.sources(), name)
 }
 

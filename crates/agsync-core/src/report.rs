@@ -144,7 +144,6 @@ fn wrap(
     desired: &mut Desired,
     adapter: &dyn Adapter,
     exe: Option<&Path>,
-    origins: &Origins,
     secrets: &Secrets,
 ) -> Vec<String> {
     let mut literal = Vec::new();
@@ -154,20 +153,15 @@ fn wrap(
         if !stdio_secret {
             continue;
         }
-        // `mcp-run` reads the main agsync.yaml only.
-        let imported = origins.contains_key(&("mcp", name.clone()));
         let kept = adapter
             .mcp_spec(name)
             .ok()
             .flatten()
             .and_then(|spec| wrapper::kept(name, &spec));
         match kept.as_deref().or(exe) {
-            Some(exe) if !imported => {
+            Some(exe) => {
                 want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
             }
-            Some(_) => literal.push(format!(
-                "mcp {name}: importado, o secret fica em texto no agente"
-            )),
             None => literal.push(format!(
                 "mcp {name}: CLI agsync sem caminho fixo, o secret fica em texto no agente"
             )),
@@ -238,11 +232,13 @@ impl Report {
         let Inputs {
             dirs,
             machine,
-            state,
+            mut state,
             secrets,
             key,
         } = inputs;
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache())?;
+        // `agsync mcp-run` finds imported MCPs through the state, offline.
+        state.imported_mcps = composed.imported_mcps.clone();
         let manifest = &composed.manifest;
         let sources = Resolved::new(manifest, &machine.profiles, &dirs);
         let mut skipped = sources.skipped.clone();
@@ -271,7 +267,6 @@ impl Report {
                     &mut desired,
                     adapter.as_ref(),
                     wrapper.as_deref(),
-                    &composed.origins,
                     &secrets,
                 ));
             }

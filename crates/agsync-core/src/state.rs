@@ -65,6 +65,14 @@ pub struct AgentState {
     pub plugins: BTreeMap<String, Tracked>,
 }
 
+/// Repo and commit an imported MCP was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportedMcp {
+    pub git: String,
+    pub sha: String,
+}
+
 /// Whole state file.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +83,9 @@ pub struct State {
     pub previous: Option<String>,
     #[serde(default)]
     pub agents: BTreeMap<String, AgentState>,
+    /// Where each imported MCP was read from, by name, so `agsync mcp-run` finds it offline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub imported_mcps: BTreeMap<String, ImportedMcp>,
 }
 
 impl State {
