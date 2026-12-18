@@ -19,7 +19,7 @@ pub fn spec(dirs: &Dirs, name: &str) -> anyhow::Result<McpSpec> {
     let machine = Machine::load(&dirs.machine_file())?;
     let state = State::load(&dirs.state_file())?;
     let mut manifest = manifest(dirs, &machine, &state)?;
-    super::imported::add(&mut manifest, dirs, name)?;
+    super::imported::add(&mut manifest, &machine.profiles, dirs, name)?;
     spec_in(&manifest, &machine.profiles, &state, &dirs.sources(), name)
 }
 

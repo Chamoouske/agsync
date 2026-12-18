@@ -2,14 +2,25 @@
 
 use crate::compose::unlisted_secret;
 use crate::import_cache;
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, selected};
 use crate::paths::Dirs;
 use crate::state::ImportedMcps;
 
 /// Adds the MCP `name` to `manifest.mcps` when the last apply took it from an import, as
-/// `compose` does: for the profiles of that import. Does nothing for any other name.
-pub fn add(manifest: &mut Manifest, dirs: &Dirs, name: &str) -> anyhow::Result<()> {
-    if manifest.mcps.contains_key(name) {
+/// `compose` does: for the profiles of that import, over a main MCP of the same name that
+/// is not of the `active` profiles. Does nothing for any other name, nor when the main
+/// `agsync.yaml` has one for this machine (it won, and the import was ignored).
+pub fn add(
+    manifest: &mut Manifest,
+    active: &[String],
+    dirs: &Dirs,
+    name: &str,
+) -> anyhow::Result<()> {
+    if manifest
+        .mcps
+        .get(name)
+        .is_some_and(|mcp| selected(&mcp.value.profiles, active))
+    {
         return Ok(());
     }
     let imported = ImportedMcps::load(&dirs.imported_mcps_file())?;
@@ -84,16 +95,37 @@ mod tests {
             "version: 1\nimports:\n  mcps:\n    - git: https://x.test/team.git\n      ref: main\n",
         )
         .unwrap();
-        let err = format!("{:#}", add(&mut manifest, &dirs, "tool").unwrap_err());
+        let err = format!("{:#}", add(&mut manifest, &[], &dirs, "tool").unwrap_err());
         assert!(err.contains("saiu do agsync.yaml"), "{err}");
         assert!(err.contains("@dev"), "{err}");
+    }
+
+    #[test]
+    fn a_main_mcp_of_this_machine_wins_and_one_of_other_profiles_does_not() {
+        let tmp = TempDir::new("mcp-run-imported").unwrap();
+        let dirs = dirs(&tmp);
+        record(&dirs, "main");
+        let yaml = |profile: &str| {
+            format!(
+                "version: 1\nprofiles: [work, other]\nmcps:\n  tool:\n    command: main\n    profiles: [{profile}]\nimports:\n  mcps:\n    - git: https://x.test/team.git\n      ref: main\n"
+            )
+        };
+        let active = ["work".to_string()];
+        // The main one is of this machine: nothing is looked up, so the cache is not needed.
+        let mut mine = Manifest::parse(&yaml("work")).unwrap();
+        add(&mut mine, &active, &dirs, "tool").unwrap();
+        assert_eq!(mine.mcps["tool"].value.command.as_deref(), Some("main"));
+        // Not of this machine: the import is looked up (and its cache is missing here).
+        let mut other = Manifest::parse(&yaml("other")).unwrap();
+        let err = format!("{:#}", add(&mut other, &active, &dirs, "tool").unwrap_err());
+        assert!(err.contains("fora do cache local"), "{err}");
     }
 
     #[test]
     fn without_the_file_nothing_is_added() {
         let tmp = TempDir::new("mcp-run-imported").unwrap();
         let mut manifest = Manifest::parse("version: 1\n").unwrap();
-        add(&mut manifest, &dirs(&tmp), "tool").unwrap();
+        add(&mut manifest, &[], &dirs(&tmp), "tool").unwrap();
         assert!(manifest.mcps.is_empty());
     }
 
