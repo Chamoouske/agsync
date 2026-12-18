@@ -50,10 +50,21 @@ pub fn exe() -> Option<PathBuf> {
         _ => return None,
     };
     // Inside an AppImage the CLI lives in a mount that changes on every run.
-    if std::env::var_os("APPIMAGE").is_some() && cli.starts_with(std::env::temp_dir()) {
+    let appimage = std::env::var_os("APPIMAGE").is_some();
+    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+    if appimage && in_appimage_mount(&cli, appdir.as_deref(), &std::env::temp_dir()) {
         return installed_outside_appimage();
     }
     cli.is_file().then(|| stable(&cli))
+}
+
+/// Whether `cli` is inside the AppImage's mount: under `APPDIR`, in a `.mount_*` folder
+/// (the runtime mounts in `/tmp`, or in `TMPDIR` when it is set), or under `tmp`.
+fn in_appimage_mount(cli: &Path, appdir: Option<&Path>, tmp: &Path) -> bool {
+    let mounted = cli
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with(".mount_"));
+    mounted || appdir.is_some_and(|dir| cli.starts_with(dir)) || cli.starts_with(tmp)
 }
 
 /// The `agsync` already written in `spec`, the agent's entry of the MCP `name`: kept while
@@ -160,6 +171,26 @@ mod tests {
         let lookup = |var: &str| (var == "A").then(|| "1".to_string());
         assert_eq!(resolve("x=$agsync{A},$agsync{B}", lookup), "x=1,$agsync{B}");
         assert_eq!(unmark(&marker("A")), "${A}");
+    }
+
+    #[test]
+    fn an_appimage_mount_is_found_even_when_tmpdir_is_not_tmp() {
+        let tmp = Path::new("/home/u/tmp");
+        let cli = Path::new("/tmp/.mount_agsyncAbC/usr/bin/agsync");
+        assert!(in_appimage_mount(cli, None, tmp));
+        let by_dir = Path::new("/opt/mnt/usr/bin/agsync");
+        assert!(in_appimage_mount(by_dir, Some(Path::new("/opt/mnt")), tmp));
+        assert!(in_appimage_mount(
+            Path::new("/home/u/tmp/x/agsync"),
+            None,
+            tmp
+        ));
+        let installed = Path::new("/home/u/.local/bin/agsync");
+        assert!(!in_appimage_mount(
+            installed,
+            Some(Path::new("/opt/mnt")),
+            tmp
+        ));
     }
 
     fn touch(path: &Path) {

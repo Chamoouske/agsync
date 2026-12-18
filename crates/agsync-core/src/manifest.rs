@@ -287,6 +287,10 @@ impl Manifest {
 
     fn validate_mcp(&self, name: &str, mcp: &Mcp) -> anyhow::Result<()> {
         check_name(name)?;
+        // `agsync mcp-run NAME` would read a leading `-` as a flag.
+        if name.starts_with('-') {
+            anyhow::bail!("nome de MCP '{name}' não pode começar com '-'");
+        }
         self.check_profiles(&mcp.profiles)?;
         check_agents(&mcp.agents)?;
         let is_stdio = mcp.command.is_some();
@@ -602,6 +606,18 @@ plugins:
         assert!(err(name).contains("inválido"));
         let path = "version: 1\nskills:\n  - path: ../fora\n";
         assert!(err(path).contains("relativo"));
+    }
+
+    #[test]
+    fn rejects_an_mcp_name_that_starts_with_a_dash() {
+        let flag = "version: 1\nmcps:\n  -x:\n    command: x\n";
+        assert!(
+            err(flag).contains("não pode começar com '-'"),
+            "{}",
+            err(flag)
+        );
+        let inner = "version: 1\nmcps:\n  a-x:\n    command: x\n";
+        assert!(Manifest::parse(inner).is_ok());
     }
 
     #[test]
