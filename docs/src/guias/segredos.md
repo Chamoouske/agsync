@@ -55,7 +55,7 @@ Depois de gravar, `secret set` lista os agentes e MCPs já aplicados que usam o 
 
 No agente, `command` vira o caminho absoluto do `agsync` e `args` vira `mcp-run NOME -- COMANDO [ARGS]...`. As entradas de `env` com segredo ficam de fora: o `mcp-run` lê o `secrets.env` e as põe no ambiente do servidor a cada início. Um `${VAR}` em `command` ou `args` é gravado como `$agsync{VAR}`, que os agentes não expandem e o `mcp-run` resolve. Quem tinha o valor gravado passa para a chamada no próximo `apply`, inclusive no `rollback`. Os backups e o `secrets.env` continuam com o valor em texto puro.
 
-O caminho gravado é o que sobrevive à atualização: o shim do Scoop, o link do WinGet ou o próprio executável (instalador do app, `install.sh`, `install.ps1`). Dentro do AppImage, a CLI instalada fora dele. Se o `agsync` mudar de lugar ou for removido, esses MCPs param até o próximo `apply`.
+O caminho gravado é o que sobrevive à atualização: o shim do Scoop, o link do WinGet ou o próprio executável (instalador do app, `install.sh`, `install.ps1`). Dentro do AppImage, a CLI instalada fora dele. Com duas instalações (por exemplo Scoop e o app), o caminho já gravado é mantido enquanto existir e for um `agsync` com `mcp-run`. Se o `agsync` mudar de lugar ou for removido, esses MCPs param até o próximo `apply`, que grava o caminho atual.
 
 O valor continua indo para o agente, com aviso no plano, quando não há um caminho fixo do `agsync` ou o MCP é importado de outro repo.
 

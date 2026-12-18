@@ -96,3 +96,64 @@ fn literal_config_moves_to_the_wrapper_and_stays_there_through_rollback() {
     env.ok(&["rollback", "--yes"]);
     assert_wrapped(&env, "one");
 }
+
+/// Runs the agsync installed at `exe`.
+fn run(env: &Env, exe: &std::path::Path, args: &[&str]) -> String {
+    let mut cmd = Command::new(exe);
+    cmd.args(args);
+    env.isolate(&mut cmd);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{}", common::text(&out));
+    common::text(&out)
+}
+
+/// A second (or third) installation: the binary under test copied to its own folder.
+fn install(env: &Env, folder: &str) -> std::path::PathBuf {
+    let dir = env.root.path().join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join(format!("agsync{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_agsync"), &exe).unwrap();
+    exe
+}
+
+#[test]
+fn two_installations_keep_the_path_already_written_while_it_works() {
+    let mut env = Env::new();
+    let bin = fake_bin(&env, &["agy"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    env.vars.push((
+        "FAKE_AGENT_LOG".into(),
+        env.root.path().join("fake.log").to_string_lossy().into(),
+    ));
+    std::fs::create_dir_all(env.home.join(".gemini/config")).unwrap();
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    env.push(&yaml("one"));
+    env.ok(&["init", &env.remote.to_string_lossy(), "--profile", "work"]);
+    for (name, value) in [("WRAP_TOKEN", TOKEN), ("WRAP_ARG", ARG)] {
+        let (ok, out) = env.agsync_with_input(&["secret", "set", name], Some(value));
+        assert!(ok, "{out}");
+    }
+    let (first, second) = (install(&env, "first"), install(&env, "second"));
+    let written = |env: &Env| std::path::PathBuf::from(tool(env)["command"].as_str().unwrap());
+
+    run(&env, &first, &["apply", "--yes"]);
+    assert_eq!(written(&env), first);
+
+    // The other installation sees nothing to change, and an update keeps the path.
+    assert!(run(&env, &second, &["status"]).contains("nada a mudar"));
+    run(&env, &second, &["check"]);
+    assert!(env.pending().is_none());
+    env.push(&yaml("two"));
+    run(&env, &second, &["apply", "--yes"]);
+    assert_eq!(written(&env), first);
+    assert!(run(&env, &first, &["status"]).contains("nada a mudar"));
+
+    // A file that is not an agsync with `mcp-run`, then no file at all.
+    std::fs::write(&first, "not a program").unwrap();
+    assert!(run(&env, &second, &["status"]).contains("mcp tool: atualizar"));
+    std::fs::remove_file(&first).unwrap();
+    assert!(run(&env, &second, &["status"]).contains("mcp tool: atualizar"));
+    run(&env, &second, &["apply", "--yes"]);
+    assert_eq!(written(&env), second);
+    assert_wrapped(&env, "two");
+}

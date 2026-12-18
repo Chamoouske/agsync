@@ -156,7 +156,12 @@ fn wrap(
         }
         // `mcp-run` reads the main agsync.yaml only.
         let imported = origins.contains_key(&("mcp", name.clone()));
-        match exe {
+        let kept = adapter
+            .mcp_spec(name)
+            .ok()
+            .flatten()
+            .and_then(|spec| wrapper::kept(name, &spec));
+        match kept.as_deref().or(exe) {
             Some(exe) if !imported => {
                 want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
             }

@@ -109,6 +109,7 @@ enum Cmd {
     },
     /// Start a stdio MCP server with the `env` its entry declares in the applied agsync.yaml,
     /// `${VAR}` read from the environment, then secrets.env; no network. Exits with its code.
+    /// A `$agsync{VAR}` in the command is resolved the same way.
     McpRun {
         /// MCP name, as in agsync.yaml.
         name: String,
