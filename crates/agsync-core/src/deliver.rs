@@ -25,7 +25,8 @@ pub struct McpWant {
     pub hash: String,
     /// Commit of the git source, if any.
     pub sha: Option<String>,
-    /// Values taken from `secrets.env`, by name: only their prints go to the state.
+    /// Values taken from `secrets.env`, by name: only their prints go to the state. Empty
+    /// once the entry is wrapped by `mcp-run`, which reads them at start.
     pub from_file: BTreeMap<String, String>,
 }
 
@@ -109,6 +110,9 @@ impl McpWant {
             args: wrapped_args,
             env,
         };
+        // `mcp-run` reads the value when the MCP starts: nothing of it is written, so no
+        // print is kept and a changed secret is no news for this entry.
+        self.from_file.clear();
         true
     }
 

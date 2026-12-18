@@ -70,7 +70,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
         Err(e) => return Ok(format!("remoto inacessível, nada mudou: {e:#}")),
     };
     mark_success(dirs);
-    let stale = match Key::read(&dirs.config) {
+    let raw = match Key::read(&dirs.config) {
         Ok(key) => stale(&inputs.state, &inputs.secrets, key.as_ref()),
         Err(e) => {
             checklog::write(dirs, &format!("aviso: {e:#}; segredos não conferidos"));
@@ -82,7 +82,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let told_secrets = told.as_ref().is_some_and(|p| !p.secrets.is_empty());
     let unreadable = told.is_none() && file.exists();
     let watch = Watch::load(&dirs.watch_file());
-    let quiet = stale.is_empty() && !told_secrets && !unreadable;
+    let quiet = raw.is_empty() && !told_secrets && !unreadable;
     if quiet && watch.is_some_and(|w| w.unchanged(&remote)) {
         return Ok(format!("sem novidade em {remote}"));
     }
@@ -93,8 +93,14 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let now = checklog::utc_now();
     let found = match read_manifest(&snapshot) {
         Ok(manifest) => {
+            let secrets = inputs.secrets.clone();
             let report = Report::plan(inputs, remote.clone(), snapshot, manifest, false)?;
-            let found = Pending::changes(&report, stale, now);
+            // The plan dropped the prints of entries that hold no value: recount with it.
+            let recount = match Key::read(&dirs.config) {
+                Ok(key) => stale(&report.state, &secrets, key.as_ref()),
+                Err(_) => Vec::new(),
+            };
+            let found = Pending::changes(&report, recount, now);
             save_watch(dirs, &remote, &report.watched)?;
             report.snapshot.close()?;
             found
