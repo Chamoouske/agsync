@@ -9,6 +9,7 @@ use crate::desired::{Context, Desired};
 use crate::git::{self, Snapshot};
 use crate::machine::Machine;
 use crate::manifest::{Manifest, selected, targets};
+use crate::mcp::McpSpec;
 use crate::paths::Dirs;
 use crate::plan::{Action, Change, plan, secret_changed};
 use crate::resolved::{Resolved, Watched};
@@ -16,6 +17,7 @@ use crate::secret::key::Key;
 use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
 use crate::state::{AgentState, State, Tracked, keys};
+use crate::wrapper;
 
 pub mod view;
 
@@ -136,6 +138,44 @@ pub struct Report {
     pub origins: Origins,
 }
 
+/// Wraps each stdio MCP of one agent that takes a secret from `secrets.env`. Returns why
+/// the others that take one keep it written literally.
+fn wrap(
+    desired: &mut Desired,
+    adapter: &dyn Adapter,
+    exe: Option<&Path>,
+    origins: &Origins,
+    secrets: &Secrets,
+) -> Vec<String> {
+    let mut literal = Vec::new();
+    for (name, want) in &mut desired.mcps {
+        let stdio_secret =
+            matches!(want.shown, McpSpec::Stdio { .. }) && !want.from_file.is_empty();
+        if !stdio_secret {
+            continue;
+        }
+        // `mcp-run` reads the main agsync.yaml only.
+        let imported = origins.contains_key(&("mcp", name.clone()));
+        let kept = adapter
+            .mcp_spec(name)
+            .ok()
+            .flatten()
+            .and_then(|spec| wrapper::kept(name, &spec));
+        match kept.as_deref().or(exe) {
+            Some(exe) if !imported => {
+                want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
+            }
+            Some(_) => literal.push(format!(
+                "mcp {name}: importado, o secret fica em texto no agente"
+            )),
+            None => literal.push(format!(
+                "mcp {name}: CLI agsync sem caminho fixo, o secret fica em texto no agente"
+            )),
+        }
+    }
+    literal
+}
+
 /// Local files every plan starts from.
 pub struct Inputs {
     pub dirs: Dirs,
@@ -215,6 +255,8 @@ impl Report {
             sources: &sources,
         };
         let mut agents = Vec::new();
+        let wrapper = wrapper::exe();
+        let mut literal = BTreeSet::new();
         for (agent, detect) in agent::AGENTS {
             let adapter = match detect() {
                 Ok(adapter) => adapter,
@@ -223,7 +265,16 @@ impl Report {
                     continue;
                 }
             };
-            let desired = Desired::for_agent(&ctx, agent, &|spot| adapter.keeps_ref(spot))?;
+            let mut desired = Desired::for_agent(&ctx, agent, &|spot| adapter.keeps_ref(spot))?;
+            if adapter.wraps_stdio() {
+                literal.extend(wrap(
+                    &mut desired,
+                    adapter.as_ref(),
+                    wrapper.as_deref(),
+                    &composed.origins,
+                    &secrets,
+                ));
+            }
             skipped.extend(desired.skipped.iter().cloned());
             let tracked = state.agent(agent);
             let plan = AgentPlan::new(
@@ -241,6 +292,7 @@ impl Report {
         let builds = needed_builds(&sources, &agents);
         let reach: Vec<SkillReach> = agents.iter().map(SkillReach::of).collect();
         let mut warnings = composed.warnings.clone();
+        warnings.extend(literal);
         warnings.extend(seen_anyway(manifest, &machine.profiles, &reach));
         warnings.extend(duplicate_items(
             agents.iter().map(|p| (p.agent, &p.desired)),

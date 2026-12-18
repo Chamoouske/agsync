@@ -217,7 +217,8 @@ fn assert_first_apply(env: &Env) {
     let h = hermes_servers(env);
     assert_eq!(h["envref"]["env"]["E2E_FAKE_ENV"], ENV_REF);
     assert_eq!(h["renamed"]["env"]["TOKEN"], ENV_REF);
-    assert_eq!(h["fileval"]["env"]["TOKEN"], FILE_SECRET);
+    assert_eq!(h["fileval"]["args"][0], "mcp-run");
+    assert!(h["fileval"]["env"]["TOKEN"].is_null());
     assert_eq!(h["untouched"]["args"], json!(["keep"]));
     let bearer = format!("Bearer {ENV_REF}");
     assert_eq!(h["remote"]["url"], "https://example.com/mcp");
