@@ -98,3 +98,53 @@ fn secret_set_asks_only_about_the_items_that_hold_the_value() {
     assert!(!out.contains("Reaplicar"), "{out}");
     assert!(env.pending().is_none());
 }
+
+/// The state a v0.25.0 apply left: the wrapped `tool` entry also holds the prints of the
+/// secrets it takes (any other print would do for the check; these are the real ones).
+fn with_v025_prints(env: &Env) {
+    let path = env.data.join("state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&env.state()).unwrap();
+    let mcps = state["agents"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .map(|agent| &mut agent["mcps"])
+        .find(|mcps| mcps.get("remote").is_some())
+        .unwrap();
+    let token = mcps["remote"]["secrets"]["WRAP_TOKEN"].clone();
+    assert!(token.is_string(), "{mcps}");
+    mcps["tool"]["secrets"] = serde_json::json!({"WRAP_TOKEN": token, "WRAP_ARG": "print-arg"});
+    mcps["tool"]["written"] = serde_json::json!("print-written");
+    std::fs::write(path, state.to_string()).unwrap();
+}
+
+#[test]
+fn the_state_of_v0_25_gives_no_false_news_and_loses_the_old_prints_on_apply() {
+    let env = setup();
+    with_v025_prints(&env);
+    env.ok(&["check"]);
+    assert!(env.pending().is_none(), "{:?}", env.pending());
+
+    std::fs::write(
+        env.config.join("secrets.env"),
+        format!("WRAP_TOKEN={TOKEN_NEW}\nWRAP_ARG={ARG_NEW}\n"),
+    )
+    .unwrap();
+    let token = items(&env, "WRAP_TOKEN");
+    assert_eq!(token.len(), 1, "{token:?}");
+    assert!(token[0].ends_with("mcp remote"), "{token:?}");
+    assert!(items(&env, "WRAP_ARG").is_empty());
+
+    env.ok(&["apply", "--yes"]);
+    let state: serde_json::Value = serde_json::from_str(&env.state()).unwrap();
+    let tool = state["agents"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find_map(|agent| agent["mcps"].get("tool"))
+        .unwrap();
+    assert!(
+        tool.get("secrets").is_none() && tool.get("written").is_none(),
+        "{tool}"
+    );
+}

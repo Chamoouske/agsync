@@ -59,7 +59,7 @@ pub fn plan(name: &str) -> anyhow::Result<Option<Planned>> {
     let users = items(&report, name, |_| true);
     if users.is_empty() {
         report.snapshot.close()?;
-        settle_pending(&dirs, &[])?;
+        settle_pending(&dirs, &report.state, &[])?;
         return Ok(None);
     }
     let outdated = items(&report, name, |action| action == Action::SecretChanged);
@@ -87,7 +87,7 @@ impl Planned {
         let agreed = confirm.can_answer() && confirm.ask("Reaplicar agora?")?;
         if !agreed {
             self.report.snapshot.close()?;
-            let line = record_pending(&self.report.dirs)?;
+            let line = record_pending(&self.report.dirs, &self.report.state)?;
             return Ok(Outcome::Declined { line });
         }
         let dirs = self.report.dirs.clone();
@@ -102,7 +102,7 @@ impl Planned {
                 _ => None,
             })
             .collect();
-        settle_pending(&dirs, &rewritten)?;
+        settle_pending(&dirs, &State::load(&dirs.state_file())?, &rewritten)?;
         Ok(Outcome::Applied { applied, rewritten })
     }
 
@@ -110,7 +110,7 @@ impl Planned {
     /// `pending.json` are recounted.
     pub fn close(self) -> anyhow::Result<()> {
         self.report.snapshot.close()?;
-        settle_pending(&self.report.dirs, &[])
+        settle_pending(&self.report.dirs, &self.report.state, &[])
     }
 }
 
@@ -154,9 +154,8 @@ fn keep_only(report: &mut Report, name: &str) {
 
 /// Writes the secrets changed since the last apply into `pending.json`, created at the
 /// applied commit when missing; returns the line the hook shows.
-fn record_pending(dirs: &Dirs) -> anyhow::Result<String> {
+fn record_pending(dirs: &Dirs, state: &State) -> anyhow::Result<String> {
     let file = dirs.pending_file();
-    let state = State::load(&dirs.state_file())?;
     let mut pending = Pending::load(&file).unwrap_or_else(|| Pending {
         commit: state.commit.clone().unwrap_or_default(),
         checked_at: crate::checklog::utc_now(),
@@ -169,20 +168,19 @@ fn record_pending(dirs: &Dirs) -> anyhow::Result<String> {
             builds: Vec::new(),
         },
     });
-    pending.secrets = changed_secrets(dirs, &state)?;
+    pending.secrets = changed_secrets(dirs, state)?;
     pending.save(&file)?;
     Ok(pending.line())
 }
 
 /// After a rewrite: the changed secrets are recounted and, at the applied commit, the
 /// rewritten items are no longer pending. A file left with no news is deleted.
-fn settle_pending(dirs: &Dirs, rewritten: &[String]) -> anyhow::Result<()> {
+fn settle_pending(dirs: &Dirs, state: &State, rewritten: &[String]) -> anyhow::Result<()> {
     let file = dirs.pending_file();
     let Some(mut pending) = Pending::load(&file) else {
         return Ok(());
     };
-    let state = State::load(&dirs.state_file())?;
-    pending.secrets = changed_secrets(dirs, &state)?;
+    pending.secrets = changed_secrets(dirs, state)?;
     let same_commit = state.commit.as_deref() == Some(pending.commit.as_str());
     if let Found::Changes { agents, .. } = &mut pending.found
         && same_commit

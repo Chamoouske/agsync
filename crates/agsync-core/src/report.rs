@@ -140,6 +140,21 @@ pub struct Report {
     pub origins: Origins,
 }
 
+/// An entry that holds no `secrets.env` value (wrapped by `mcp-run` since PER-124) needs no
+/// print of one: an apply of v0.25.0 kept them, and they would read as a changed secret.
+fn drop_old_prints(tracked: &mut AgentState, desired: &Desired) {
+    for (name, entry) in &mut tracked.mcps {
+        if desired
+            .mcps
+            .get(name)
+            .is_some_and(|w| w.from_file.is_empty())
+        {
+            entry.secrets.clear();
+            entry.written = None;
+        }
+    }
+}
+
 /// Wraps each stdio MCP of one agent that takes a secret from `secrets.env`. Returns why
 /// the others that take one keep it written literally.
 fn wrap(
@@ -235,7 +250,7 @@ impl Report {
         let Inputs {
             dirs,
             machine,
-            state,
+            mut state,
             secrets,
             key,
         } = inputs;
@@ -274,6 +289,7 @@ impl Report {
                 ));
             }
             skipped.extend(desired.skipped.iter().cloned());
+            drop_old_prints(state.agent_mut(agent), &desired);
             let tracked = state.agent(agent);
             let plan = AgentPlan::new(
                 agent,
