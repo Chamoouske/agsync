@@ -157,3 +157,58 @@ fn two_installations_keep_the_path_already_written_while_it_works() {
     assert_eq!(written(&env), second);
     assert_wrapped(&env, "two");
 }
+
+#[test]
+fn imported_mcp_with_a_secret_moves_to_the_wrapper_and_runs_with_it() {
+    let mut env = Env::new();
+    let bin = fake_bin(&env, &["agy"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    env.vars.push((
+        "FAKE_AGENT_LOG".into(),
+        env.root.path().join("fake.log").to_string_lossy().into(),
+    ));
+    env.forbidden = vec![TOKEN.into(), ARG.into()];
+    std::fs::create_dir_all(env.home.join(".gemini/config")).unwrap();
+    let team = env.root.path().join("team");
+    std::fs::create_dir_all(&team).unwrap();
+    git(&team, &["init", "-q", "-b", "main"]);
+    std::fs::write(team.join("agsync.yaml"), yaml("one")).unwrap();
+    git(&team, &["add", "-A"]);
+    git(&team, &["commit", "-q", "-m", "team"]);
+    let url = team.to_string_lossy().replace('\\', "/");
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    env.push(&format!(
+        "version: 1\nimports:\n  mcps:\n    - git: \"{url}\"\n      secrets: [WRAP_TOKEN, WRAP_ARG]\n"
+    ));
+    env.ok(&["init", &env.remote.to_string_lossy(), "--profile", "work"]);
+    for (name, value) in [("WRAP_TOKEN", TOKEN), ("WRAP_ARG", ARG)] {
+        let (ok, out) = env.agsync_with_input(&["secret", "set", name], Some(value));
+        assert!(ok, "{out}");
+    }
+
+    // An older binary has no fixed path and writes the values, as before the wrapper.
+    let old = env
+        .root
+        .path()
+        .join(format!("old{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_agsync"), &old).unwrap();
+    let out = run(&env, &old, &["apply", "--yes"]);
+    assert!(out.contains("sem caminho fixo"), "{out}");
+    assert!(config(&env).contains(TOKEN));
+
+    let out = env.ok(&["apply", "--yes"]);
+    assert!(out.contains("mcp tool: ok (atualizar)"), "{out}");
+    assert!(!out.contains("texto no agente"), "{out}");
+    assert_wrapped(&env, "one");
+    // The state stays readable by an agsync without import support; the map lives apart.
+    let state: Value = serde_json::from_str(&env.state()).unwrap();
+    for key in state.as_object().unwrap().keys() {
+        assert!(
+            ["commit", "previous", "agents"].contains(&key.as_str()),
+            "{key}"
+        );
+    }
+    let file = std::fs::read_to_string(env.data.join("imported-mcps.json")).unwrap();
+    assert!(file.contains("\"tool\"") && !file.contains(TOKEN), "{file}");
+    assert!(env.ok(&["status"]).contains("nada a mudar"));
+}

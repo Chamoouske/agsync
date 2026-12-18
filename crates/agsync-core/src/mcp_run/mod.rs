@@ -7,6 +7,7 @@ use crate::secret::{self, Secrets};
 
 pub mod applied;
 pub mod env;
+pub mod imported;
 #[cfg(windows)]
 pub mod job;
 pub mod start;
