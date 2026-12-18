@@ -77,11 +77,18 @@ pub fn kept(name: &str, spec: &McpSpec, imported: bool) -> Option<PathBuf> {
     let wraps_name =
         args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
     let path = PathBuf::from(command);
-    let is_agsync = path.is_absolute()
+    (wraps_name && works(&path, imported)).then_some(path)
+}
+
+/// Whether `path`, taken from a config other tools can edit, is the absolute path of a
+/// regular file named `agsync` whose `mcp-run` knows the markers (and, with `imported`,
+/// the imported MCPs file). Anything else is not read.
+pub fn works(path: &Path, imported: bool) -> bool {
+    let named = path.is_absolute()
         && path
             .file_stem()
             .is_some_and(|stem| stem.eq_ignore_ascii_case("agsync"));
-    (wraps_name && is_agsync && knows_markers(&path, imported)).then_some(path)
+    named && path.is_file() && knows_markers(path, imported)
 }
 
 /// The path of the `agsync` that `spec`, the agent's entry of the MCP `name`, calls as
@@ -96,11 +103,6 @@ pub fn wrapped_exe(name: &str, spec: &McpSpec) -> Option<PathBuf> {
     (wraps_name && path.is_absolute()).then_some(path)
 }
 
-/// Whether `path` is a file of an `agsync` that has `mcp-run` (read, never run).
-pub fn runs_mcp_run(path: &Path) -> bool {
-    knows_markers(path, false)
-}
-
 /// Whether the program at `path` is a file whose `mcp-run` knows the markers, and with
 /// `imported` also reads the imported MCPs file (the file name is in every such binary). It
 /// is only read, never run: the path comes from a config other tools can edit.
@@ -109,7 +111,7 @@ fn knows_markers(path: &Path, imported: bool) -> bool {
     let target = std::fs::read_to_string(path.with_extension("shim"))
         .ok()
         .and_then(|shim| shim_target(&shim))
-        .filter(|_| path.is_file());
+        .filter(|target| path.is_file() && target.is_file());
     let has = |bytes: &[u8], mark: &[u8]| bytes.windows(mark.len()).any(|w| w == mark);
     std::fs::read(target.as_deref().unwrap_or(path)).is_ok_and(|bytes| {
         has(&bytes, b"$agsync{")

@@ -7,33 +7,38 @@ use std::path::PathBuf;
 
 use super::Report;
 use crate::agent::{self, Adapter};
+use crate::paths::Dirs;
+use crate::state::ImportedMcps;
 use crate::wrapper;
 
-pub(super) fn check(checks: &mut Report) {
+pub(super) fn check(checks: &mut Report, dirs: &Dirs) {
+    let imported = ImportedMcps::load(&dirs.imported_mcps_file()).unwrap_or_default();
     for (name, detect) in agent::AGENTS {
         if let Ok(adapter) = detect() {
-            check_agent(checks, name, adapter.as_ref());
+            check_agent(checks, name, adapter.as_ref(), &imported);
         }
     }
 }
 
-fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter) {
+fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter, imported: &ImportedMcps) {
     let Ok(entries) = adapter.mcps() else { return };
-    let mut by_path: BTreeMap<PathBuf, Vec<&str>> = BTreeMap::new();
+    // An imported MCP needs an `agsync` that also finds imported MCPs: grouped apart.
+    let mut by_path: BTreeMap<(PathBuf, bool), Vec<&str>> = BTreeMap::new();
     for name in entries.keys() {
         let spec = adapter.mcp_spec(name).ok().flatten();
         if let Some(path) = spec.and_then(|spec| wrapper::wrapped_exe(name, &spec)) {
-            by_path.entry(path).or_default().push(name);
+            let is_imported = imported.0.contains_key(name);
+            by_path.entry((path, is_imported)).or_default().push(name);
         }
     }
-    for (path, names) in by_path {
+    for ((path, is_imported), names) in by_path {
         let who = format!("{agent}: mcp {}", names.join(", "));
-        if wrapper::runs_mcp_run(&path) {
-            checks.ok(&format!("{who} chamam {} mcp-run", path.display()));
+        let verb = if names.len() == 1 { "chama" } else { "chamam" };
+        if wrapper::works(&path, is_imported) {
+            checks.ok(&format!("{who} {verb} {path:?} mcp-run"));
         } else {
             checks.problem(&format!(
-                "{who}: {} não existe ou não é um agsync com mcp-run; rode `agsync apply` para gravar o caminho atual",
-                path.display()
+                "{who}: {path:?} não existe ou não é um agsync com mcp-run; rode `agsync apply` para gravar o caminho atual"
             ));
         }
     }

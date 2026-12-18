@@ -73,7 +73,7 @@ fn a_wrapped_mcp_with_a_live_path_is_ok_and_a_gone_one_is_a_problem() {
         found[0].starts_with("ok") && found[0].contains("mcp tool"),
         "{found:?}"
     );
-    assert!(found[0].contains(&exe.display().to_string()), "{found:?}");
+    assert!(found[0].contains(&format!("{exe:?}")), "{found:?}");
 
     std::fs::write(&exe, "not an agsync").unwrap();
     let (ok, found) = lines(&env);
@@ -83,7 +83,7 @@ fn a_wrapped_mcp_with_a_live_path_is_ok_and_a_gone_one_is_a_problem() {
         found[0].contains("mcp tool") && found[0].contains("agsync apply"),
         "{found:?}"
     );
-    assert!(found[0].contains(&exe.display().to_string()), "{found:?}");
+    assert!(found[0].contains(&format!("{exe:?}")), "{found:?}");
 
     std::fs::remove_file(&exe).unwrap();
     let (_, found) = lines(&env);
@@ -97,4 +97,26 @@ fn no_wrapped_mcp_means_no_line() {
     env.ok(&["apply", "--yes"]);
     let (_, found) = lines(&env);
     assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn a_path_not_named_agsync_is_a_problem_without_being_read() {
+    let env = setup(true);
+    let exe = apply_from_copy(&env);
+    // A real agsync, but under another name: the config could point anywhere.
+    let other = exe.with_file_name(format!("other{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(&exe, &other).unwrap();
+    let file = env.home.join(".gemini/config/mcp_config.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let from = serde_json::to_string(&exe.to_string_lossy()).unwrap();
+    let to = serde_json::to_string(&other.to_string_lossy()).unwrap();
+    assert!(text.contains(&from), "{text}");
+    std::fs::write(&file, text.replace(&from, &to)).unwrap();
+
+    let (ok, found) = lines(&env);
+    assert!(!ok);
+    assert!(
+        found[0].starts_with("PROBLEMA") && found[0].contains("other"),
+        "{found:?}"
+    );
 }

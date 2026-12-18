@@ -172,7 +172,7 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
     let dirs = Dirs::from_env()?;
     check_version(checks);
     check_agents(checks);
-    wrapper_path::check(checks);
+    wrapper_path::check(checks, &dirs);
     check_secrets_file(checks, &dirs);
     check_backups(checks, &dirs);
     check_schedule(checks, exe);
