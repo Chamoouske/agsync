@@ -212,3 +212,36 @@ fn imported_mcp_with_a_secret_moves_to_the_wrapper_and_runs_with_it() {
     assert!(file.contains("\"tool\"") && !file.contains(TOKEN), "{file}");
     assert!(env.ok(&["status"]).contains("nada a mudar"));
 }
+
+/// The main `agsync.yaml` has an MCP named like the imported one, for other profiles: it is
+/// not this machine's, so the imported one is added, written and run through `mcp-run`.
+#[test]
+fn an_imported_mcp_runs_when_the_main_yaml_has_the_same_name_for_other_profiles() {
+    let mut env = Env::new();
+    let bin = fake_bin(&env, &["agy"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    env.vars.push((
+        "FAKE_AGENT_LOG".into(),
+        env.root.path().join("fake.log").to_string_lossy().into(),
+    ));
+    env.forbidden = vec![TOKEN.into(), ARG.into()];
+    std::fs::create_dir_all(env.home.join(".gemini/config")).unwrap();
+    let team = env.root.path().join("team");
+    std::fs::create_dir_all(&team).unwrap();
+    git(&team, &["init", "-q", "-b", "main"]);
+    std::fs::write(team.join("agsync.yaml"), yaml("one")).unwrap();
+    git(&team, &["add", "-A"]);
+    git(&team, &["commit", "-q", "-m", "team"]);
+    let url = team.to_string_lossy().replace('\\', "/");
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    env.push(&format!(
+        "version: 1\nprofiles: [work, other]\nmcps:\n  tool:\n    command: sh\n    args: [\"-c\", 'printf main']\n    profiles: [other]\nimports:\n  mcps:\n    - git: \"{url}\"\n      secrets: [WRAP_TOKEN, WRAP_ARG]\n"
+    ));
+    env.ok(&["init", &env.remote.to_string_lossy(), "--profile", "work"]);
+    for (name, value) in [("WRAP_TOKEN", TOKEN), ("WRAP_ARG", ARG)] {
+        let (ok, out) = env.agsync_with_input(&["secret", "set", name], Some(value));
+        assert!(ok, "{out}");
+    }
+    env.ok(&["apply", "--yes"]);
+    assert_wrapped(&env, "one");
+}
