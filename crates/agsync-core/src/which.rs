@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 /// First executable named `name` in `PATH` that belongs to this OS.
 pub fn find(name: &str) -> Option<PathBuf> {
     let host = crate::host::current();
-    candidates(&extensions(name), name)
-        .into_iter()
-        .find(|exe| !host.foreign(exe))
+    candidates(&extensions(name), name).find(|exe| !host.foreign(exe))
 }
 
 /// Every executable named `name` in `PATH` that belongs to this OS, in lookup order: the
@@ -42,9 +40,10 @@ fn identity(path: &Path) -> PathBuf {
 /// First executable named `name` (or `name.exe`) that [`find`] skipped as foreign.
 pub fn foreign(name: &str) -> Option<PathBuf> {
     let host = crate::host::current();
-    let mut found = candidates(&extensions(name), name);
-    found.extend(candidates(&[String::new()], &format!("{name}.exe")));
-    found.into_iter().find(|exe| host.foreign(exe))
+    let exe_name = format!("{name}.exe");
+    candidates(&extensions(name), name)
+        .chain(candidates(&[String::new()], &exe_name))
+        .find(|exe| host.foreign(exe))
 }
 
 /// [`find`], or why `name` is not used.
@@ -61,19 +60,27 @@ pub fn require(name: &str) -> Result<PathBuf, String> {
     }
 }
 
-/// Executables `<dir>/<name><ext>` for every `PATH` dir and ext, in lookup order.
-fn candidates(exts: &[String], name: &str) -> Vec<PathBuf> {
+/// Executables `<dir>/<name><ext>` for every `PATH` dir and ext, in lookup order. Lazy: a
+/// caller that stops at the first match checks no further file.
+fn candidates<'a>(exts: &'a [String], name: &'a str) -> impl Iterator<Item = PathBuf> + 'a {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut found = Vec::new();
-    for dir in std::env::split_paths(&path) {
-        for ext in exts {
-            let candidate = dir.join(format!("{name}{ext}"));
-            if is_executable(&candidate) {
-                found.push(candidate);
-            }
-        }
-    }
-    found
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    candidates_in(dirs, exts, name, is_executable)
+}
+
+fn candidates_in<'a>(
+    dirs: Vec<PathBuf>,
+    exts: &'a [String],
+    name: &'a str,
+    executable: impl Fn(&Path) -> bool + 'a,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    dirs.into_iter()
+        .flat_map(move |dir| {
+            exts.iter()
+                .map(move |ext| dir.join(format!("{name}{ext}")))
+                .collect::<Vec<_>>()
+        })
+        .filter(move |candidate| executable(candidate))
 }
 
 /// Suffixes to try: `PATHEXT` entries on Windows (plus the bare name if it already has
@@ -113,6 +120,19 @@ mod tests {
     fn finds_git_and_not_nonsense() {
         assert!(find("git").is_some());
         assert!(find("agsync-no-such-tool-xyz").is_none());
+    }
+
+    #[test]
+    fn candidates_stop_checking_after_the_first_match() {
+        let checked = std::cell::Cell::new(0);
+        let dirs: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
+        let exts = [String::new(), ".x".to_string()];
+        let mut found = candidates_in(dirs, &exts, "tool", |p| {
+            checked.set(checked.get() + 1);
+            p.starts_with("b")
+        });
+        assert_eq!(found.next(), Some(PathBuf::from("b").join("tool")));
+        assert_eq!(checked.get(), 3);
     }
 
     #[cfg(windows)]
