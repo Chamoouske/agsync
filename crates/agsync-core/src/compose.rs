@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::git::{self, Snapshot};
+use crate::git::{Resolver, Snapshot};
 use crate::import_cache;
 use crate::manifest::{Import, Manifest, Mcp, selected};
 use crate::resolved::Watched;
@@ -33,6 +33,7 @@ pub fn compose(
     mut manifest: Manifest,
     active: &[String],
     cache: &Path,
+    resolver: &Resolver,
 ) -> anyhow::Result<Composed> {
     let imports = std::mem::take(&mut manifest.imports);
     let mut merge = Merge {
@@ -43,7 +44,7 @@ pub fn compose(
         skipped: Vec::new(),
         imported_mcps: BTreeMap::new(),
     };
-    let mut remotes = Remotes::new(cache);
+    let mut remotes = Remotes::new(cache, resolver);
     let mut watched = Vec::new();
     for (kind, entries) in imports.kinds() {
         for entry in entries {
@@ -77,37 +78,27 @@ pub fn compose(
 /// importing it reads the same commit, and each commit is read once.
 struct Remotes<'a> {
     cache: &'a Path,
-    shas: BTreeMap<(String, String), String>,
+    resolver: &'a Resolver,
     read: BTreeMap<(String, String), Manifest>,
 }
 
 impl<'a> Remotes<'a> {
-    fn new(cache: &'a Path) -> Remotes<'a> {
+    fn new(cache: &'a Path, resolver: &'a Resolver) -> Remotes<'a> {
         Remotes {
             cache,
-            shas: BTreeMap::new(),
+            resolver,
             read: BTreeMap::new(),
         }
     }
 
     fn get(&mut self, import: &Import) -> anyhow::Result<(String, &Manifest)> {
-        let sha = self.resolve(import)?;
+        let sha = self.resolver.resolve(&import.git, import.git_ref())?;
         let key = (import.git.clone(), sha.clone());
         if !self.read.contains_key(&key) {
             let manifest = read_remote(import, &sha, self.cache)?;
             self.read.insert(key.clone(), manifest);
         }
         Ok((sha, &self.read[&key]))
-    }
-
-    fn resolve(&mut self, import: &Import) -> anyhow::Result<String> {
-        let key = (import.git.clone(), import.git_ref().to_string());
-        if let Some(sha) = self.shas.get(&key) {
-            return Ok(sha.clone());
-        }
-        let sha = git::resolve(&import.git, import.git_ref())?;
-        self.shas.insert(key, sha.clone());
-        Ok(sha)
     }
 }
 
@@ -388,6 +379,7 @@ impl Merge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git;
     use crate::tmp::TempDir;
 
     struct Repo {
@@ -455,7 +447,12 @@ mod tests {
     fn compose_yaml(yaml: &str, active: &[&str]) -> anyhow::Result<Composed> {
         let active: Vec<String> = active.iter().map(|s| s.to_string()).collect();
         let cache = TempDir::new("agsync-test").unwrap();
-        compose(Manifest::parse(yaml).unwrap(), &active, cache.path())
+        compose(
+            Manifest::parse(yaml).unwrap(),
+            &active,
+            cache.path(),
+            &Resolver::default(),
+        )
     }
 
     fn command(c: &Composed, name: &str) -> String {
@@ -774,7 +771,8 @@ imports:
             secrets: None,
         };
         let cache = TempDir::new("agsync-test").unwrap();
-        let mut remotes = Remotes::new(cache.path());
+        let resolver = Resolver::default();
+        let mut remotes = Remotes::new(cache.path(), &resolver);
         let (first, _) = remotes.get(&import).unwrap();
         let moved = repo.commit(&mcps(&[("x", "two")]));
         let (again, remote) = remotes.get(&import).unwrap();

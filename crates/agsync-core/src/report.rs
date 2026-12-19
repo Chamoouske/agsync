@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::agent::{self, Adapter};
 use crate::compose::{Origins, compose};
 use crate::desired::{Context, Desired};
-use crate::git::{self, Snapshot};
+use crate::git::{Resolver, Snapshot};
 use crate::machine::Machine;
 use crate::manifest::{Manifest, selected, targets};
 use crate::mcp::McpSpec;
@@ -194,6 +194,8 @@ pub struct Inputs {
     pub secrets: Secrets,
     /// Print key of this machine; `None` when missing or unreadable.
     pub key: Option<Key>,
+    /// Remote commits asked in this run, shared by the check, the imports and the sources.
+    pub resolver: Resolver,
 }
 
 impl Inputs {
@@ -209,6 +211,7 @@ impl Inputs {
             state,
             secrets,
             key,
+            resolver: Resolver::default(),
         })
     }
 }
@@ -225,7 +228,9 @@ impl Report {
     /// miss) and plans each agent.
     pub fn build(adopt: bool) -> anyhow::Result<Report> {
         let inputs = Inputs::load()?;
-        let remote = git::resolve(&inputs.machine.repo, &inputs.machine.git_ref)?;
+        let remote = inputs
+            .resolver
+            .resolve(&inputs.machine.repo, &inputs.machine.git_ref)?;
         let snapshot = Snapshot::cached(
             &inputs.dirs.snapshot_cache(),
             &inputs.machine.repo,
@@ -251,11 +256,12 @@ impl Report {
             mut state,
             secrets,
             key,
+            resolver,
         } = inputs;
-        let composed = compose(manifest, &machine.profiles, &dirs.import_cache())?;
+        let composed = compose(manifest, &machine.profiles, &dirs.import_cache(), &resolver)?;
         let imported_mcps = ImportedMcps(composed.imported_mcps.clone());
         let manifest = &composed.manifest;
-        let sources = Resolved::new(manifest, &machine.profiles, &dirs);
+        let sources = Resolved::new(manifest, &machine.profiles, &dirs, &resolver);
         let mut skipped = sources.skipped.clone();
         skipped.extend(composed.skipped.iter().cloned());
         let ctx = Context {

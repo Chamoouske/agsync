@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::git::{self, Resolver};
 use crate::manifest::{Manifest, selected};
 use crate::paths::Dirs;
 use crate::source::{self, BuildJob};
@@ -61,7 +61,12 @@ pub struct Resolved {
 impl Resolved {
     /// Resolves refs to SHAs for items of active profiles. MCPs are not cloned here (that
     /// happens with the build, after confirmation); skills are checked out, never built.
-    pub fn new(manifest: &Manifest, active: &[String], dirs: &Dirs) -> Resolved {
+    pub fn new(
+        manifest: &Manifest,
+        active: &[String],
+        dirs: &Dirs,
+        resolver: &Resolver,
+    ) -> Resolved {
         let mut resolved = Resolved::default();
         let sources = std::path::absolute(dirs.sources()).unwrap_or_else(|_| dirs.sources());
         for (name, mcp) in &manifest.mcps {
@@ -74,6 +79,7 @@ impl Resolved {
             }
             let git_ref = src.git_ref.clone().unwrap_or_default();
             match mcp_source(
+                resolver,
                 name,
                 &src.git,
                 &git_ref,
@@ -91,7 +97,7 @@ impl Resolved {
                 }
             }
         }
-        let mut fetched = Fetched::default();
+        let mut fetched = Fetched::new(resolver);
         for skill in &manifest.skills {
             let skill = &skill.value;
             let (Some(url), Some(git_ref), Some(path)) = (&skill.git, &skill.git_ref, &skill.path)
@@ -124,6 +130,7 @@ impl Resolved {
 }
 
 fn mcp_source(
+    resolver: &Resolver,
     name: &str,
     url: &str,
     git_ref: &str,
@@ -131,7 +138,9 @@ fn mcp_source(
     build: &[String],
     sources: &Path,
 ) -> Result<McpSource, String> {
-    let sha = git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))?;
+    let sha = resolver
+        .resolve(url, git_ref)
+        .map_err(|e| format!("fonte inacessível: {e:#}"))?;
     let missing = source::missing_requires(requires);
     if !missing.is_empty() {
         return Err(format!(
@@ -153,13 +162,19 @@ fn mcp_source(
 
 /// Git work already done in this run, so skills from the same `git` and `ref` (as a
 /// `paths` entry gives) resolve the ref once and fetch the repo once.
-#[derive(Default)]
-struct Fetched {
-    shas: BTreeMap<(String, String), Result<String, String>>,
+struct Fetched<'a> {
+    resolver: &'a Resolver,
     checkouts: BTreeMap<(String, String), PathBuf>,
 }
 
-impl Fetched {
+impl<'a> Fetched<'a> {
+    fn new(resolver: &'a Resolver) -> Fetched<'a> {
+        Fetched {
+            resolver,
+            checkouts: BTreeMap::new(),
+        }
+    }
+
     fn skill_source(
         &mut self,
         name: &str,
@@ -168,7 +183,10 @@ impl Fetched {
         path: &str,
         sources: &Path,
     ) -> Result<SkillSource, String> {
-        let sha = self.resolve(url, git_ref)?;
+        let sha = self
+            .resolver
+            .resolve(url, git_ref)
+            .map_err(|e| format!("fonte inacessível: {e:#}"))?;
         let checkout = source::checkout_dir(sources, name, &sha);
         self.ensure_checkout(url, git_ref, &sha, &checkout)
             .map_err(|e| format!("checkout falhou: {e:#}"))?;
@@ -177,16 +195,6 @@ impl Fetched {
             return Err(format!("'{path}' sem SKILL.md em {url} ({sha})"));
         }
         Ok(SkillSource { sha, dir })
-    }
-
-    fn resolve(&mut self, url: &str, git_ref: &str) -> Result<String, String> {
-        let key = (url.to_string(), git_ref.to_string());
-        self.shas
-            .entry(key)
-            .or_insert_with(|| {
-                git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))
-            })
-            .clone()
     }
 
     /// Checks out `sha` into `dir`, from a checkout of the same commit made earlier in

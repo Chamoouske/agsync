@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::checklog;
-use crate::git::{self, Snapshot};
+use crate::git::Snapshot;
 use crate::lock::Lock;
 use crate::notify;
 use crate::paths::Dirs;
@@ -65,7 +65,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let inputs = Inputs::load()?;
     let repo = inputs.machine.repo.clone();
     let git_ref = inputs.machine.git_ref.clone();
-    let remote = match git::resolve(&repo, &git_ref) {
+    let remote = match inputs.resolver.resolve(&repo, &git_ref) {
         Ok(sha) => sha,
         Err(e) => return Ok(format!("remoto inacessível, nada mudou: {e:#}")),
     };
@@ -83,7 +83,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
     let unreadable = told.is_none() && file.exists();
     let watch = Watch::load(&dirs.watch_file());
     let quiet = raw.is_empty() && !told_secrets && !unreadable;
-    if quiet && watch.is_some_and(|w| w.unchanged(&remote)) {
+    if quiet && watch.is_some_and(|w| w.unchanged(&remote, &inputs.resolver)) {
         return Ok(format!("sem novidade em {remote}"));
     }
     let snapshot = match Snapshot::cached(&dirs.snapshot_cache(), &repo, &git_ref, &remote) {
