@@ -4,6 +4,9 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 
+/// Name of the file with the imported MCPs. Also the mark a binary that reads it carries.
+pub const IMPORTED_MCPS_FILE: &str = "imported-mcps.json";
+
 /// Where agsync keeps machine config and data.
 #[derive(Debug, Clone)]
 pub struct Dirs {
@@ -31,6 +34,11 @@ impl Dirs {
 
     pub fn state_file(&self) -> PathBuf {
         self.data.join("state.json")
+    }
+
+    /// Next to the state; an agsync without import support never reads it.
+    pub fn imported_mcps_file(&self) -> PathBuf {
+        self.data.join(IMPORTED_MCPS_FILE)
     }
 
     pub fn backups(&self) -> PathBuf {

@@ -50,39 +50,73 @@ pub fn exe() -> Option<PathBuf> {
         _ => return None,
     };
     // Inside an AppImage the CLI lives in a mount that changes on every run.
-    if std::env::var_os("APPIMAGE").is_some() && cli.starts_with(std::env::temp_dir()) {
+    let appimage = std::env::var_os("APPIMAGE").is_some();
+    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+    if appimage && in_appimage_mount(&cli, appdir.as_deref(), &std::env::temp_dir()) {
         return installed_outside_appimage();
     }
     cli.is_file().then(|| stable(&cli))
 }
 
+/// Whether `cli` is inside the AppImage's mount: under `APPDIR`, in a `.mount_*` folder
+/// (the runtime mounts in `/tmp`, or in `TMPDIR` when it is set), or under `tmp`.
+fn in_appimage_mount(cli: &Path, appdir: Option<&Path>, tmp: &Path) -> bool {
+    let mounted = cli
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with(".mount_"));
+    mounted || appdir.is_some_and(|dir| cli.starts_with(dir)) || cli.starts_with(tmp)
+}
+
 /// The `agsync` already written in `spec`, the agent's entry of the MCP `name`: kept while
 /// it works, so two installations (Scoop and the app) do not take turns rewriting it.
-pub fn kept(name: &str, spec: &McpSpec) -> Option<PathBuf> {
+/// For an `imported` MCP, only an `agsync` whose `mcp-run` also finds imported MCPs.
+pub fn kept(name: &str, spec: &McpSpec, imported: bool) -> Option<PathBuf> {
     let McpSpec::Stdio { command, args, .. } = spec else {
         return None;
     };
     let wraps_name =
         args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
     let path = PathBuf::from(command);
-    let is_agsync = path.is_absolute()
+    (wraps_name && works(&path, imported)).then_some(path)
+}
+
+/// Whether `path`, taken from a config other tools can edit, is the absolute path of a
+/// regular file named `agsync` whose `mcp-run` knows the markers (and, with `imported`,
+/// the imported MCPs file). Anything else is not read.
+pub fn works(path: &Path, imported: bool) -> bool {
+    let named = path.is_absolute()
         && path
             .file_stem()
             .is_some_and(|stem| stem.eq_ignore_ascii_case("agsync"));
-    (wraps_name && is_agsync && knows_markers(&path)).then_some(path)
+    named && path.is_file() && knows_markers(path, imported)
 }
 
-/// Whether the program at `path` is a file whose `mcp-run` knows the markers. It is only
-/// read, never run: the path comes from a config other tools can edit.
-fn knows_markers(path: &Path) -> bool {
+/// The path of the `agsync` that `spec`, the agent's entry of the MCP `name`, calls as
+/// `mcp-run`; `None` for any other entry.
+pub fn wrapped_exe(name: &str, spec: &McpSpec) -> Option<PathBuf> {
+    let McpSpec::Stdio { command, args, .. } = spec else {
+        return None;
+    };
+    let wraps_name =
+        args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
+    let path = PathBuf::from(command);
+    (wraps_name && path.is_absolute()).then_some(path)
+}
+
+/// Whether the program at `path` is a file whose `mcp-run` knows the markers, and with
+/// `imported` also reads the imported MCPs file (the file name is in every such binary). It
+/// is only read, never run: the path comes from a config other tools can edit.
+fn knows_markers(path: &Path, imported: bool) -> bool {
     // A Scoop shim is a small launcher; the program is the one its `.shim` file names.
     let target = std::fs::read_to_string(path.with_extension("shim"))
         .ok()
         .and_then(|shim| shim_target(&shim))
-        .filter(|_| path.is_file());
-    let marker = b"$agsync{";
-    std::fs::read(target.as_deref().unwrap_or(path))
-        .is_ok_and(|bytes| bytes.windows(marker.len()).any(|w| w == marker))
+        .filter(|target| path.is_file() && target.is_file());
+    let has = |bytes: &[u8], mark: &[u8]| bytes.windows(mark.len()).any(|w| w == mark);
+    std::fs::read(target.as_deref().unwrap_or(path)).is_ok_and(|bytes| {
+        has(&bytes, b"$agsync{")
+            && (!imported || has(&bytes, crate::paths::IMPORTED_MCPS_FILE.as_bytes()))
+    })
 }
 
 /// The `path = "..."` line of a Scoop `.shim` file.
@@ -158,6 +192,26 @@ mod tests {
         assert_eq!(unmark(&marker("A")), "${A}");
     }
 
+    #[test]
+    fn an_appimage_mount_is_found_even_when_tmpdir_is_not_tmp() {
+        let tmp = Path::new("/home/u/tmp");
+        let cli = Path::new("/tmp/.mount_agsyncAbC/usr/bin/agsync");
+        assert!(in_appimage_mount(cli, None, tmp));
+        let by_dir = Path::new("/opt/mnt/usr/bin/agsync");
+        assert!(in_appimage_mount(by_dir, Some(Path::new("/opt/mnt")), tmp));
+        assert!(in_appimage_mount(
+            Path::new("/home/u/tmp/x/agsync"),
+            None,
+            tmp
+        ));
+        let installed = Path::new("/home/u/.local/bin/agsync");
+        assert!(!in_appimage_mount(
+            installed,
+            Some(Path::new("/opt/mnt")),
+            tmp
+        ));
+    }
+
     fn touch(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "x").unwrap();
@@ -168,14 +222,26 @@ mod tests {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         let shim = tmp.path().join(cli_name());
         touch(&shim);
-        assert!(!knows_markers(&shim));
+        assert!(!knows_markers(&shim, false));
         let real = tmp.path().join("app").join(cli_name());
         touch(&real);
         std::fs::write(&real, "..$agsync{..").unwrap();
-        assert!(knows_markers(&real));
+        assert!(knows_markers(&real, false));
         let line = format!("path = \"{}\"\r\n", real.display());
         std::fs::write(shim.with_extension("shim"), line).unwrap();
-        assert!(knows_markers(&shim));
+        assert!(knows_markers(&shim, false));
+    }
+
+    #[test]
+    fn an_imported_mcp_keeps_only_a_path_that_reads_the_imports_file() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let exe = tmp.path().join(cli_name());
+        std::fs::write(&exe, "..$agsync{..").unwrap();
+        assert!(knows_markers(&exe, false));
+        assert!(!knows_markers(&exe, true));
+        let both = format!("..$agsync{{..{}..", crate::paths::IMPORTED_MCPS_FILE);
+        std::fs::write(&exe, both).unwrap();
+        assert!(knows_markers(&exe, true));
     }
 
     /// Scoop and WinGet keep the program in a folder an update replaces.

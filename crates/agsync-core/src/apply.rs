@@ -169,6 +169,9 @@ pub fn run(
     } else {
         state.partly_applied(&report.snapshot.commit);
     }
+    report
+        .imported_mcps
+        .save(&report.dirs.imported_mcps_file())?;
     state.save(&report.dirs.state_file())?;
     if clean {
         clean_caches(&report.dirs, &state, &mut emit);

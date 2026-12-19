@@ -7,6 +7,7 @@ use crate::git::{self, Snapshot};
 use crate::import_cache;
 use crate::manifest::{Import, Manifest, Mcp, selected};
 use crate::resolved::Watched;
+use crate::state::ImportedMcp;
 
 /// The manifest with its imports merged in, and what the merge has to say.
 pub struct Composed {
@@ -17,6 +18,8 @@ pub struct Composed {
     pub watched: Vec<Watched>,
     /// Import each imported item came from, by kind (`mcp`, `skill`, `plugin`) and name.
     pub origins: Origins,
+    /// Repo and commit each imported MCP was read from, by name.
+    pub imported_mcps: BTreeMap<String, ImportedMcp>,
 }
 
 /// Import an item came from, as `imports.<kind> <git>@<ref>`, by kind and name.
@@ -38,6 +41,7 @@ pub fn compose(
         imported: BTreeSet::new(),
         warnings: Vec::new(),
         skipped: Vec::new(),
+        imported_mcps: BTreeMap::new(),
     };
     let mut remotes = Remotes::new(cache);
     let mut watched = Vec::new();
@@ -65,6 +69,7 @@ pub fn compose(
         skipped: merge.skipped,
         watched,
         origins,
+        imported_mcps: merge.imported_mcps,
     })
 }
 
@@ -128,7 +133,7 @@ fn read_remote(import: &Import, sha: &str, cache: &Path) -> anyhow::Result<Manif
 
 /// First `${NAME}` an imported MCP references outside `allowed`, in command, args,
 /// env, url or headers: an imported repo must not read secrets it was not given.
-fn unlisted_secret(mcp: &Mcp, allowed: &[String]) -> Option<String> {
+pub(crate) fn unlisted_secret(mcp: &Mcp, allowed: &[String]) -> Option<String> {
     let mut texts: Vec<&str> = Vec::new();
     texts.extend(mcp.command.as_deref());
     texts.extend(mcp.url.as_deref());
@@ -179,6 +184,7 @@ struct Merge {
     imported: BTreeSet<(&'static str, String)>,
     warnings: Vec<String>,
     skipped: Vec<String>,
+    imported_mcps: BTreeMap<String, ImportedMcp>,
 }
 
 impl Merge {
@@ -191,7 +197,7 @@ impl Merge {
         origin: &str,
     ) {
         let names = match kind {
-            "mcps" => self.add_mcps(import, remote, origin),
+            "mcps" => self.add_mcps(import, sha, remote, origin),
             "skills" => self.add_skills(import, sha, remote, origin),
             _ => self.add_plugins(import, remote, origin),
         };
@@ -240,7 +246,13 @@ impl Merge {
         ));
     }
 
-    fn add_mcps(&mut self, import: &Import, remote: &Manifest, origin: &str) -> Vec<String> {
+    fn add_mcps(
+        &mut self,
+        import: &Import,
+        sha: &str,
+        remote: &Manifest,
+        origin: &str,
+    ) -> Vec<String> {
         for (name, mcp) in &remote.mcps {
             if import.excludes.contains(name) {
                 continue;
@@ -264,6 +276,12 @@ impl Merge {
             let mut mcp = mcp.clone();
             mcp.value.profiles = import.profiles.clone();
             self.manifest.mcps.insert(name.clone(), mcp);
+            let from = ImportedMcp {
+                git: import.git.clone(),
+                git_ref: import.git_ref().to_string(),
+                sha: sha.to_string(),
+            };
+            self.imported_mcps.insert(name.clone(), from);
         }
         remote.mcps.keys().cloned().collect()
     }
@@ -359,6 +377,7 @@ impl Merge {
         for name in drop_mcps {
             self.manifest.mcps.remove(&name);
             self.imported.remove(&("mcps", name.clone()));
+            self.imported_mcps.remove(&name);
             self.warnings.push(format!(
                 "mcp '{name}' importado ignorado: tem o mesmo nome de uma skill git"
             ));
@@ -674,6 +693,35 @@ imports:
         assert!(c.manifest.skills.is_empty());
         assert!(c.origins.is_empty());
         assert!(c.warnings[0].contains("skill 'tool'"), "{:?}", c.warnings);
+    }
+
+    #[test]
+    fn dropped_imported_mcp_leaves_no_record_but_others_keep_theirs() {
+        let a = Repo::new(
+            "version: 1\nmcps:\n  tool:\n    command: x\n    source: {git: https://x/t.git, ref: v1}\n  plain:\n    command: y\n",
+            &[],
+        );
+        let main = format!(
+            "version: 1\nskills:\n  - git: https://x/s.git\n    ref: v1\n    path: tool\nimports:\n  mcps:\n    - git: \"{}\"\n",
+            a.url
+        );
+        let c = compose_yaml(&main, &[]).unwrap();
+        assert!(!c.manifest.mcps.contains_key("tool"));
+        assert!(
+            c.warnings.iter().any(|w| w.contains("mcp 'tool'")),
+            "{:?}",
+            c.warnings
+        );
+        assert!(
+            !c.imported_mcps.contains_key("tool"),
+            "{:?}",
+            c.imported_mcps
+        );
+        assert!(
+            c.imported_mcps.contains_key("plain"),
+            "{:?}",
+            c.imported_mcps
+        );
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::resolved::{Resolved, Watched};
 use crate::secret::key::Key;
 use crate::secret::{self, Secrets};
 use crate::source::BuildJob;
-use crate::state::{AgentState, State, Tracked, keys};
+use crate::state::{AgentState, ImportedMcps, State, Tracked, keys};
 use crate::wrapper;
 
 pub mod view;
@@ -122,6 +122,8 @@ pub struct Report {
     pub dirs: Dirs,
     pub machine: Machine,
     pub state: State,
+    /// Where each imported MCP came from; apply writes it for `agsync mcp-run`.
+    pub imported_mcps: ImportedMcps,
     pub remote: String,
     pub snapshot: Snapshot,
     pub agents: Vec<AgentPlan>,
@@ -138,14 +140,29 @@ pub struct Report {
     pub origins: Origins,
 }
 
+/// An entry that holds no `secrets.env` value (wrapped by `mcp-run` since PER-124) needs no
+/// print of one: an apply of v0.25.0 kept them, and they would read as a changed secret.
+fn drop_old_prints(tracked: &mut AgentState, desired: &Desired) {
+    for (name, entry) in &mut tracked.mcps {
+        if desired
+            .mcps
+            .get(name)
+            .is_some_and(|w| w.from_file.is_empty())
+        {
+            entry.secrets.clear();
+            entry.written = None;
+        }
+    }
+}
+
 /// Wraps each stdio MCP of one agent that takes a secret from `secrets.env`. Returns why
 /// the others that take one keep it written literally.
 fn wrap(
     desired: &mut Desired,
     adapter: &dyn Adapter,
     exe: Option<&Path>,
-    origins: &Origins,
     secrets: &Secrets,
+    imported: &ImportedMcps,
 ) -> Vec<String> {
     let mut literal = Vec::new();
     for (name, want) in &mut desired.mcps {
@@ -154,20 +171,15 @@ fn wrap(
         if !stdio_secret {
             continue;
         }
-        // `mcp-run` reads the main agsync.yaml only.
-        let imported = origins.contains_key(&("mcp", name.clone()));
         let kept = adapter
             .mcp_spec(name)
             .ok()
             .flatten()
-            .and_then(|spec| wrapper::kept(name, &spec));
+            .and_then(|spec| wrapper::kept(name, &spec, imported.0.contains_key(name)));
         match kept.as_deref().or(exe) {
-            Some(exe) if !imported => {
+            Some(exe) => {
                 want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
             }
-            Some(_) => literal.push(format!(
-                "mcp {name}: importado, o secret fica em texto no agente"
-            )),
             None => literal.push(format!(
                 "mcp {name}: CLI agsync sem caminho fixo, o secret fica em texto no agente"
             )),
@@ -238,11 +250,12 @@ impl Report {
         let Inputs {
             dirs,
             machine,
-            state,
+            mut state,
             secrets,
             key,
         } = inputs;
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache())?;
+        let imported_mcps = ImportedMcps(composed.imported_mcps.clone());
         let manifest = &composed.manifest;
         let sources = Resolved::new(manifest, &machine.profiles, &dirs);
         let mut skipped = sources.skipped.clone();
@@ -271,11 +284,12 @@ impl Report {
                     &mut desired,
                     adapter.as_ref(),
                     wrapper.as_deref(),
-                    &composed.origins,
                     &secrets,
+                    &imported_mcps,
                 ));
             }
             skipped.extend(desired.skipped.iter().cloned());
+            drop_old_prints(state.agent_mut(agent), &desired);
             let tracked = state.agent(agent);
             let plan = AgentPlan::new(
                 agent,
@@ -305,6 +319,7 @@ impl Report {
             dirs,
             machine,
             state,
+            imported_mcps,
             remote,
             snapshot,
             agents,
