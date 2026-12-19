@@ -40,9 +40,10 @@ pub trait Adapter {
     fn skill_dirs_read(&self) -> Vec<PathBuf> {
         vec![self.skills_dir()]
     }
-    /// Current skill folders: name to content hash.
-    fn skills(&self) -> anyhow::Result<BTreeMap<String, String>> {
-        link::installed(&self.skills_dir())
+    /// Current skill folders named in `only`: name to content hash. Skills of other names
+    /// are the user's own and are not read.
+    fn skills(&self, only: &BTreeSet<String>) -> anyhow::Result<BTreeMap<String, String>> {
+        link::installed(&self.skills_dir(), only)
     }
     /// Copies the agent config file into `dir` before changes.
     fn backup(&self, dir: &Path) -> anyhow::Result<()>;

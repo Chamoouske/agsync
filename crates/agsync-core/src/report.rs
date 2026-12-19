@@ -54,12 +54,10 @@ impl AgentPlan {
         let rotated = rotated(tracked, &desired, &current, key);
         secret_changed(&mut mcps, &rotated);
         mcps.retain(|c| !desired.held_mcps.contains(&c.name));
-        let mut skills = plan(
-            &desired.skill_wants(),
-            &keys(&tracked.skills),
-            &adapter.skills()?,
-            adopt,
-        );
+        let skill_keys = keys(&tracked.skills);
+        let wants = desired.skill_wants();
+        let planned: BTreeSet<String> = wants.keys().chain(skill_keys.keys()).cloned().collect();
+        let mut skills = plan(&wants, &skill_keys, &adapter.skills(&planned)?, adopt);
         skills.retain(|c| !desired.held_skills.contains(&c.name));
         let (plugins, plugin_ids) =
             plan_plugins(adapter.as_ref(), &desired, tracked, adopt, agent, skipped)?;
@@ -266,6 +264,7 @@ impl Report {
             active: &machine.profiles,
             secrets: &secrets,
             sources: &sources,
+            skill_hashes: Default::default(),
         };
         let mut agents = Vec::new();
         let wrapper = wrapper::exe();
