@@ -97,6 +97,7 @@ pub struct Claude {
     settings_file: PathBuf,
     skills_dir: PathBuf,
     cache: RefCell<Cache>,
+    servers: super::Memo<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Claude {
@@ -113,6 +114,7 @@ impl Claude {
             settings_file: home.join(".claude").join("settings.json"),
             skills_dir: home.join(".claude").join("skills"),
             cache: RefCell::default(),
+            servers: Default::default(),
         })
     }
 
@@ -124,21 +126,26 @@ impl Claude {
             settings_file: config_dir.join("settings.json"),
             skills_dir: config_dir.join("skills"),
             cache: RefCell::default(),
+            servers: Default::default(),
         }
     }
 
-    fn servers(&self) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
-        let text = match std::fs::read_to_string(&self.config_file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
-            Err(e) => {
-                return Err(e).with_context(|| format!("ler {}", self.config_file.display()));
-            }
-        };
-        let root: serde_json::Value = serde_json::from_str(&text)
-            .with_context(|| format!("{} inválido", self.config_file.display()))?;
-        let servers = root.get("mcpServers").and_then(|v| v.as_object());
-        Ok(servers.cloned().unwrap_or_default())
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<serde_json::Map<String, serde_json::Value>>> {
+        self.servers.get(|| {
+            let text = match std::fs::read_to_string(&self.config_file) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Ok(Default::default());
+                }
+                Err(e) => {
+                    return Err(e).with_context(|| format!("ler {}", self.config_file.display()));
+                }
+            };
+            let root: serde_json::Value = serde_json::from_str(&text)
+                .with_context(|| format!("{} inválido", self.config_file.display()))?;
+            let servers = root.get("mcpServers").and_then(|v| v.as_object());
+            Ok(servers.cloned().unwrap_or_default())
+        })
     }
 
     fn has_server(&self, name: &str) -> anyhow::Result<bool> {
@@ -148,6 +155,7 @@ impl Claude {
     /// Runs one `claude` call. Output is only echoed when it cannot hold secrets.
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
         self.cache.take();
+        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
         let what = format!("claude {}", args[..2].join(" "));
@@ -364,7 +372,7 @@ impl Adapter for Claude {
     }
 
     fn mcp_spec(&self, name: &str) -> anyhow::Result<Option<McpSpec>> {
-        let Some(mut value) = self.servers()?.remove(name) else {
+        let Some(mut value) = self.servers()?.get(name).cloned() else {
             return Ok(None);
         };
         if let Some(entry) = value.as_object_mut()
@@ -515,6 +523,7 @@ mod tests {
             spec.to_json()
         );
         std::fs::write(dir.join(".claude.json"), file).unwrap();
+        claude.servers.clear();
         std::fs::create_dir_all(dir.join("skills").join("hello")).unwrap();
         std::fs::write(dir.join("skills").join("hello").join("SKILL.md"), "x").unwrap();
 
@@ -585,6 +594,7 @@ mod tests {
         assert_eq!(claude.mcp_spec("1mcp").unwrap(), None);
         let file = r#"{"mcpServers":{"1mcp":{"command":"1mcp","args":["proxy"]}}}"#;
         std::fs::write(tmp.path().join(".claude.json"), file).unwrap();
+        claude.servers.clear();
         let legacy = McpSpec::Stdio {
             command: "1mcp".into(),
             args: vec!["proxy".into()],

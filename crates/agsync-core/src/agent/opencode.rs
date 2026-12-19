@@ -34,6 +34,7 @@ const FILES: [&str; 2] = ["opencode.json", "opencode.jsonc"];
 pub struct OpenCode {
     exe: PathBuf,
     dir: PathBuf,
+    servers: super::Memo<BTreeMap<String, Value>>,
 }
 
 impl OpenCode {
@@ -46,7 +47,11 @@ impl OpenCode {
 
     /// Adapter for an explicit config dir.
     pub fn at(exe: PathBuf, dir: PathBuf) -> OpenCode {
-        OpenCode { exe, dir }
+        OpenCode {
+            exe,
+            dir,
+            servers: Default::default(),
+        }
     }
 
     fn files(&self) -> Vec<PathBuf> {
@@ -63,7 +68,11 @@ impl OpenCode {
     }
 
     /// Every MCP entry, v1 and v2, from both files.
-    fn servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<BTreeMap<String, Value>>> {
+        self.servers.get(|| self.read_servers())
+    }
+
+    fn read_servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
         let mut found = BTreeMap::new();
         for file in self.files() {
             let Some(root) = read(&file)? else {
@@ -97,6 +106,7 @@ impl OpenCode {
             if let Some(edited) = without_entry(&text, name, cut_v2)
                 .with_context(|| format!("{} inválido", file.display()))?
             {
+                self.servers.clear();
                 crate::atomic::write_atomic(&file, edited.as_bytes())?;
             }
         }
@@ -166,6 +176,7 @@ impl Adapter for OpenCode {
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
+        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("OPENCODE_CONFIG_DIR", &self.dir)
             .args(["mcp", "add", "--global", name])
@@ -437,6 +448,7 @@ mod tests {
         std::fs::write(tmp.path().join("opencode.jsonc"), JSONC).unwrap();
         let json = r#"{"mcp":{"servers":{"gone":{"type":"local","command":["other"]}}}}"#;
         std::fs::write(tmp.path().join("opencode.json"), json).unwrap();
+        oc.servers.clear();
 
         let mcps = oc.mcps().unwrap();
         assert_eq!(mcps.keys().collect::<Vec<_>>(), ["gone", "keep", "legacy"]);

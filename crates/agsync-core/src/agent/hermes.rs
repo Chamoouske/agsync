@@ -24,6 +24,7 @@ use crate::mcp::McpSpec;
 pub struct Hermes {
     exe: PathBuf,
     home: PathBuf,
+    servers: super::Memo<serde_json::Map<String, Value>>,
 }
 
 impl Hermes {
@@ -36,14 +37,22 @@ impl Hermes {
 
     /// Adapter for an explicit `HERMES_HOME`.
     pub fn at(exe: PathBuf, home: PathBuf) -> Hermes {
-        Hermes { exe, home }
+        Hermes {
+            exe,
+            home,
+            servers: Default::default(),
+        }
     }
 
     fn config_file(&self) -> PathBuf {
         self.home.join("config.yaml")
     }
 
-    fn servers(&self) -> anyhow::Result<serde_json::Map<String, Value>> {
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<serde_json::Map<String, Value>>> {
+        self.servers.get(|| self.read_servers())
+    }
+
+    fn read_servers(&self) -> anyhow::Result<serde_json::Map<String, Value>> {
         let file = self.config_file();
         let text = match std::fs::read_to_string(&file) {
             Ok(text) => text,
@@ -64,6 +73,7 @@ impl Hermes {
     }
 
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
+        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("HERMES_HOME", &self.home).args(args);
         let what = format!("hermes {}", args[..2].join(" "));
@@ -233,6 +243,7 @@ mod tests {
         let hermes = Hermes::at("hermes-not-called".into(), tmp.path().into());
         assert!(hermes.mcps().unwrap().is_empty());
         std::fs::write(tmp.path().join("config.yaml"), CONFIG).unwrap();
+        hermes.servers.clear();
         let spec = McpSpec::Stdio {
             command: "tool".into(),
             args: vec!["a".into()],
