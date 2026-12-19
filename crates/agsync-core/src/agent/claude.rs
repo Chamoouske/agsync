@@ -515,7 +515,8 @@ mod tests {
         let dir = tmp.path();
         let claude = Claude::at(PathBuf::from("claude-not-called"), dir);
         assert!(claude.mcps().unwrap().is_empty());
-        assert!(claude.skills().unwrap().is_empty());
+        let only = BTreeSet::from(["hello".to_string()]);
+        assert!(claude.skills(&only).unwrap().is_empty());
 
         let spec = McpSpec::Stdio {
             command: "npx".into(),
@@ -532,7 +533,7 @@ mod tests {
         std::fs::write(dir.join("skills").join("hello").join("SKILL.md"), "x").unwrap();
 
         assert_eq!(claude.mcps().unwrap()["echo"], spec.hash());
-        let skills = claude.skills().unwrap();
+        let skills = claude.skills(&only).unwrap();
         assert_eq!(
             skills["hello"],
             hash_dir(&dir.join("skills").join("hello")).unwrap()

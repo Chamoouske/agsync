@@ -1,6 +1,6 @@
 //! Skill folders: content-addressed cache and links from agent skills dirs into it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,8 +13,12 @@ use crate::state::LinkMode;
 /// a symlink without Windows Developer Mode, a junction to another volume (tests).
 pub const TEST_FAIL_VAR: &str = "AGSYNC_TEST_LINK_FAIL";
 
-/// Skill folders (or links to folders) in an agent skills dir: name to content hash.
-pub fn installed(skills_dir: &Path) -> anyhow::Result<BTreeMap<String, String>> {
+/// Skill folders (or links to folders) in an agent skills dir named in `only`: name to
+/// content hash. The others are the user's own and are not read.
+pub fn installed(
+    skills_dir: &Path,
+    only: &BTreeSet<String>,
+) -> anyhow::Result<BTreeMap<String, String>> {
     let mut found = BTreeMap::new();
     let entries = match std::fs::read_dir(skills_dir) {
         Ok(entries) => entries,
@@ -25,6 +29,9 @@ pub fn installed(skills_dir: &Path) -> anyhow::Result<BTreeMap<String, String>> 
         let entry = entry?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
+        if !only.contains(&name) {
+            continue;
+        }
         if path.is_dir() {
             let hash = hash_dir(&path).unwrap_or_else(|_| "ilegivel".to_string());
             found.insert(name, hash);
@@ -185,6 +192,20 @@ mod tests {
         std::fs::write(src.join("SKILL.md"), text).unwrap();
         std::fs::write(src.join("refs").join("a.md"), "ref").unwrap();
         src
+    }
+
+    #[test]
+    fn installed_reads_only_the_named_folders() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        for name in ["mine", "users-own"] {
+            let dir = tmp.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("SKILL.md"), name).unwrap();
+        }
+        let only = BTreeSet::from(["mine".to_string(), "absent".to_string()]);
+        let found = installed(tmp.path(), &only).unwrap();
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["mine"]);
+        assert_eq!(found["mine"], hash_dir(&tmp.path().join("mine")).unwrap());
     }
 
     #[test]
