@@ -394,6 +394,8 @@ impl Adapter for Claude {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.has_server(name)? {
             self.run(&["mcp", "remove", "--scope", "user", name], true)?;
         }
@@ -407,6 +409,8 @@ impl Adapter for Claude {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if !self.has_server(name)? {
             return Ok(());
         }

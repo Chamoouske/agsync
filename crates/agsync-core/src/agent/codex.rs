@@ -159,6 +159,8 @@ impl Adapter for Codex {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         match cli_args(name, spec) {
             Some(args) => {
                 if self.written_hash(name)?.is_some() {
@@ -175,6 +177,8 @@ impl Adapter for Codex {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.written_hash(name)?.is_none() {
             return Ok(());
         }

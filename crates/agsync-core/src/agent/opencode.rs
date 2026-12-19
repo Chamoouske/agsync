@@ -96,6 +96,7 @@ impl OpenCode {
 
     /// Cuts `name` out of both files: the v1 key always, the v2 key except in `keep_v2`.
     fn cut(&self, name: &str, keep_v2: Option<&Path>) -> anyhow::Result<()> {
+        self.servers.clear();
         for file in self.files() {
             let text = match std::fs::read_to_string(&file) {
                 Ok(text) => text,
@@ -106,7 +107,6 @@ impl OpenCode {
             if let Some(edited) = without_entry(&text, name, cut_v2)
                 .with_context(|| format!("{} inválido", file.display()))?
             {
-                self.servers.clear();
                 crate::atomic::write_atomic(&file, edited.as_bytes())?;
             }
         }
@@ -173,10 +173,11 @@ impl Adapter for OpenCode {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
-        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("OPENCODE_CONFIG_DIR", &self.dir)
             .args(["mcp", "add", "--global", name])
@@ -190,6 +191,8 @@ impl Adapter for OpenCode {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.written_hash(name)?.is_none() {
             return Ok(());
         }
@@ -503,6 +506,29 @@ mod tests {
         assert_eq!(oc.mcps().unwrap().keys().collect::<Vec<_>>(), ["keep"]);
 
         assert_eq!(without_entry(&text, "keep", false).unwrap(), None);
+    }
+
+    #[test]
+    fn remove_sees_what_changed_outside_after_the_plan_read() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("opencode.jsonc");
+        std::fs::write(&file, JSONC).unwrap();
+        let oc = OpenCode::at(PathBuf::from("opencode-not-called"), tmp.path().into());
+        assert!(oc.mcps().unwrap().contains_key("gone"));
+
+        // Removed by hand after the plan read it: nothing to do, not an error.
+        let by_hand = JSONC.replace(
+            r#"      "gone": { "type": "local", "command": ["gone"] },"#,
+            "",
+        );
+        std::fs::write(&file, by_hand).unwrap();
+        oc.remove_mcp("gone").unwrap();
+
+        // Created by hand after the plan read it: it is removed.
+        assert!(!oc.mcps().unwrap().contains_key("gone"));
+        std::fs::write(&file, JSONC).unwrap();
+        oc.remove_mcp("gone").unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("gone"));
     }
 
     #[test]

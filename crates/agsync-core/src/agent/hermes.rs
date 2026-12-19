@@ -107,6 +107,8 @@ impl Adapter for Hermes {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         let key = format!("mcp_servers.{name}");
         if self.written_hash(name)?.is_some() {
             self.run(&["config", "unset", &key], true)?;
@@ -120,6 +122,8 @@ impl Adapter for Hermes {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.written_hash(name)?.is_none() {
             return Ok(());
         }
