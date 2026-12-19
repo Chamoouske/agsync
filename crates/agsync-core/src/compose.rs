@@ -44,6 +44,15 @@ pub fn compose(
         skipped: Vec::new(),
         imported_mcps: BTreeMap::new(),
     };
+    let pairs: Vec<(String, String)> = imports
+        .kinds()
+        .iter()
+        .flat_map(|(_, entries)| entries.iter())
+        .map(|entry| &entry.value)
+        .filter(|import| selected(&import.profiles, active))
+        .map(|import| (import.git.clone(), import.git_ref().to_string()))
+        .collect();
+    resolver.prefetch(&pairs);
     let mut remotes = Remotes::new(cache, resolver);
     let mut watched = Vec::new();
     for (kind, entries) in imports.kinds() {
