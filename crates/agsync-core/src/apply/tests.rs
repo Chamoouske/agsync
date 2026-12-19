@@ -127,6 +127,7 @@ struct World {
     tmp: TempDir,
     dirs: Dirs,
     state: State,
+    saver: Saver,
 }
 
 impl World {
@@ -140,6 +141,9 @@ impl World {
             tmp,
             dirs,
             state: State::default(),
+            saver: Saver {
+                saved: State::default(),
+            },
         }
     }
 
@@ -203,7 +207,7 @@ impl World {
             key: None,
             failed_builds: &BTreeSet::new(),
         };
-        let outcome = apply_agent(plan, &target, &mut self.state, &mut |_| {});
+        let outcome = apply_agent(plan, &target, &mut self.state, &mut self.saver, &mut |_| {});
         outcome.failures
     }
 
@@ -878,7 +882,14 @@ fn apply_with(world: &mut World, plan: &AgentPlan, key: Option<&Key>) -> usize {
         key,
         failed_builds: &BTreeSet::new(),
     };
-    apply_agent(plan, &target, &mut world.state, &mut |_| {}).failures
+    apply_agent(
+        plan,
+        &target,
+        &mut world.state,
+        &mut world.saver,
+        &mut |_| {},
+    )
+    .failures
 }
 
 fn mcp_action(plan: &AgentPlan) -> Action {
@@ -1002,4 +1013,20 @@ fn a_held_skill_is_not_removed_and_stays_tracked() {
     let saved = world.saved().agent("claude");
     assert!(saved.skills.contains_key("s"));
     assert!(saved.skills.contains_key("t"));
+}
+
+#[test]
+fn unchanged_items_do_not_rewrite_the_state_file() {
+    let mut world = World::new();
+    let claude = world.agent("claude", &[]);
+
+    let plan = world.plan("claude", &claude, world.desired("x", "s", "p"), false);
+    assert_eq!(world.apply(&plan), 0);
+    assert_ne!(world.saved().agent("claude"), Default::default());
+
+    std::fs::remove_file(world.dirs.state_file()).unwrap();
+    let plan = world.plan("claude", &claude, world.desired("x", "s", "p"), false);
+    assert!(actions(&plan).iter().all(|(_, _, a)| *a == Action::Keep));
+    assert_eq!(world.apply(&plan), 0);
+    assert!(!world.dirs.state_file().exists());
 }
