@@ -33,6 +33,7 @@ pub struct Codex {
     home: PathBuf,
     skills_dir: PathBuf,
     plugins: RefCell<Option<Vec<plugins::Installed>>>,
+    servers: super::Memo<toml::Table>,
 }
 
 impl Codex {
@@ -58,6 +59,7 @@ impl Codex {
             home,
             skills_dir,
             plugins: RefCell::default(),
+            servers: Default::default(),
         }
     }
 
@@ -79,10 +81,12 @@ impl Codex {
             .with_context(|| format!("{} inválido", self.config_file().display()))
     }
 
-    fn servers(&self) -> anyhow::Result<toml::Table> {
-        let table = self.table()?;
-        let servers = table.get("mcp_servers").and_then(|v| v.as_table());
-        Ok(servers.cloned().unwrap_or_default())
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<toml::Table>> {
+        self.servers.get(|| {
+            let table = self.table()?;
+            let servers = table.get("mcp_servers").and_then(|v| v.as_table());
+            Ok(servers.cloned().unwrap_or_default())
+        })
     }
 
     fn written_hash(&self, name: &str) -> anyhow::Result<Option<String>> {
@@ -97,6 +101,7 @@ impl Codex {
 
     fn run(&self, args: &[String], show_output: bool) -> anyhow::Result<()> {
         self.plugins.take();
+        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("CODEX_HOME", &self.home).args(args);
         let what = format!("codex {}", args[..2].join(" "));
@@ -119,6 +124,7 @@ impl Codex {
             .as_table_mut()
             .with_context(|| format!("mcp_servers em {} não é uma tabela", file.display()))?;
         servers.insert(name, Item::Table(entry));
+        self.servers.clear();
         crate::atomic::write_atomic(&file, doc.to_string().as_bytes())
     }
 }
@@ -153,6 +159,8 @@ impl Adapter for Codex {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         match cli_args(name, spec) {
             Some(args) => {
                 if self.written_hash(name)?.is_some() {
@@ -169,6 +177,8 @@ impl Adapter for Codex {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.written_hash(name)?.is_none() {
             return Ok(());
         }
@@ -429,6 +439,7 @@ env = { MODE = "x" }
         );
         assert!(codex.mcps().unwrap().is_empty());
         std::fs::write(tmp.path().join("config.toml"), CONFIG).unwrap();
+        codex.servers.clear();
         let expected = McpSpec::Stdio {
             command: "tool".into(),
             args: vec!["a".into()],
@@ -554,6 +565,7 @@ args = [\"proxy\"]
 [mcp_servers.1mcp.env]
 ";
         std::fs::write(tmp.path().join("config.toml"), file).unwrap();
+        codex.servers.clear();
         let legacy = McpSpec::Stdio {
             command: "1mcp".into(),
             args: vec!["proxy".into()],
