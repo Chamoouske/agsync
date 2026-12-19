@@ -141,6 +141,9 @@ pub fn run(
         events.push(event);
     };
     let mut state = report.state.clone();
+    let mut saver = Saver {
+        saved: state.clone(),
+    };
     let key = secret_key(&report).unwrap_or_else(|e| {
         let line = format!("{e:#}; impressões de segredo não gravadas neste apply");
         applied.skipped.push(line);
@@ -154,7 +157,7 @@ pub fn run(
             key: key.as_ref(),
             failed_builds: &failed_builds,
         };
-        let outcome = apply_agent(plan, &target, &mut state, &mut emit);
+        let outcome = apply_agent(plan, &target, &mut state, &mut saver, &mut emit);
         applied.failures += outcome.failures;
         applied.mcp_written |= outcome.mcp_written;
         if outcome.wrote {
@@ -338,6 +341,7 @@ fn apply_agent(
     plan: &AgentPlan,
     target: &Target,
     state: &mut State,
+    saver: &mut Saver,
     emit: &mut dyn FnMut(Event),
 ) -> Outcome {
     let dirs = target.dirs;
@@ -372,7 +376,7 @@ fn apply_agent(
                 outcome.failures += 1;
             }
         }
-        save(state, dirs, emit);
+        saver.save(state, dirs, emit);
     }
     for change in &plan.skills {
         match apply_skill(plan, change, dirs, state, emit) {
@@ -382,7 +386,7 @@ fn apply_agent(
                 outcome.failures += 1;
             }
         }
-        save(state, dirs, emit);
+        saver.save(state, dirs, emit);
     }
     for change in &plan.plugins {
         let managed = managed_plugins(plan, state);
@@ -393,7 +397,7 @@ fn apply_agent(
                 outcome.failures += 1;
             }
         }
-        save(state, dirs, emit);
+        saver.save(state, dirs, emit);
     }
     outcome
 }
@@ -553,11 +557,22 @@ fn failed(plan: &AgentPlan, kind: &'static str, change: &Change, e: &anyhow::Err
     }
 }
 
-fn save(state: &State, dirs: &Dirs, emit: &mut dyn FnMut(Event)) {
-    if let Err(e) = state.save(&dirs.state_file()) {
-        emit(Event::StateSaveFailed {
-            error: format!("{e:#}"),
-        });
+/// Writes `state.json` after an item only when the state differs from what is on disk.
+struct Saver {
+    saved: State,
+}
+
+impl Saver {
+    fn save(&mut self, state: &State, dirs: &Dirs, emit: &mut dyn FnMut(Event)) {
+        if *state == self.saved {
+            return;
+        }
+        match state.save(&dirs.state_file()) {
+            Ok(()) => self.saved = state.clone(),
+            Err(e) => emit(Event::StateSaveFailed {
+                error: format!("{e:#}"),
+            }),
+        }
     }
 }
 
