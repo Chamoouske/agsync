@@ -4,6 +4,23 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.0] - 2026-12-19
+
+### Adicionado
+
+- MCP importado com segredo também usa o mcp-run (#250)
+- Troca de secret não gera pendência para MCP via wrapper (#252)
+- Doctor confere o caminho do agsync gravado no wrapper dos MCP (#253)
+
+### Corrigido
+
+- Wrapper com TMPDIR fora de /tmp no AppImage e MCP com nome iniciado em - (#251)
+- MCP importado não sai cedo por MCP de mesmo nome fora dos perfis (#254)
+- Mcp-run só adiciona o importado se a entrada do import vale para a máquina (#255)
+- Descarte por drop_checkout_clashes remove o registro em imported_mcps (#257)
+
+[0.26.0]: https://github.com/Chamoouske/agsync/compare/v0.25.0...v0.26.0
+
 ## [0.25.0] - 2026-12-18
 
 ### Adicionado
