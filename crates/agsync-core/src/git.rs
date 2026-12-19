@@ -136,8 +136,12 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 /// A remote that stops answering fails too, instead of holding `agsync.lock`: an HTTP
 /// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
 /// or a server silent for 45 s.
+///
+/// `cwd` is none or a folder just made by `git init`, with no ssh setting of its own, so the
+/// ssh settings in git config are read once per process; the `GIT_SSH*` variables are read
+/// on every call.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
-    network_with(args, cwd, &SshSetup::read(cwd))
+    network_with(args, cwd, &SshSetup::global())
 }
 
 fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Result<String> {
@@ -171,23 +175,34 @@ struct SshSetup {
 }
 
 impl SshSetup {
+    /// The setup with git config read in `cwd`.
+    #[cfg(test)]
     fn read(cwd: Option<&Path>) -> SshSetup {
-        let pattern = r"^(core\.sshcommand|ssh\.variant)$";
-        let config = git(&["config", "--get-regexp", pattern], cwd).unwrap_or_default();
-        let value = |key: &str| {
-            config
-                .lines()
-                .filter_map(|line| line.split_once(' '))
-                .filter(|(k, _)| *k == key)
-                .map(|(_, v)| v.to_string())
-                .next_back()
-        };
+        let (command, variant) = config_ssh(cwd);
+        SshSetup::with_config(command, variant)
+    }
+
+    /// The setup with the global git config, read once per process.
+    fn global() -> SshSetup {
+        static CONFIG: std::sync::OnceLock<(Option<String>, Option<String>)> =
+            std::sync::OnceLock::new();
+        let (command, variant) = CONFIG
+            .get_or_init(|| {
+                #[cfg(test)]
+                GLOBAL_READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                config_ssh(None)
+            })
+            .clone();
+        SshSetup::with_config(command, variant)
+    }
+
+    fn with_config(command: Option<String>, variant: Option<String>) -> SshSetup {
         SshSetup {
             env_command: std::env::var("GIT_SSH_COMMAND").ok(),
             env_program: std::env::var_os("GIT_SSH").is_some(),
             env_variant: std::env::var("GIT_SSH_VARIANT").ok(),
-            command: value("core.sshcommand"),
-            variant: value("ssh.variant"),
+            command,
+            variant,
         }
     }
 
@@ -215,6 +230,25 @@ impl SshSetup {
             format!("{base} -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15")
         })
     }
+}
+
+/// Times [`SshSetup::global`] read git config, for the test.
+#[cfg(test)]
+static GLOBAL_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// `core.sshCommand` and `ssh.variant` from git config (one `git config` process).
+fn config_ssh(cwd: Option<&Path>) -> (Option<String>, Option<String>) {
+    let pattern = r"^(core\.sshcommand|ssh\.variant)$";
+    let config = git(&["config", "--get-regexp", pattern], cwd).unwrap_or_default();
+    let value = |key: &str| {
+        config
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.to_string())
+            .next_back()
+    };
+    (value("core.sshcommand"), value("ssh.variant"))
 }
 
 fn given(text: &Option<String>) -> Option<String> {
@@ -460,6 +494,16 @@ profiles: []
         )
         .unwrap();
         assert_eq!(seen.trim(), "0 never");
+    }
+
+    #[test]
+    fn global_ssh_config_is_read_once_per_process() {
+        let first = SshSetup::global();
+        let again = SshSetup::global();
+        assert_eq!(first.command, again.command);
+        assert_eq!(first.variant, again.variant);
+        assert_eq!(first.command, SshSetup::read(None).command);
+        assert_eq!(GLOBAL_READS.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
