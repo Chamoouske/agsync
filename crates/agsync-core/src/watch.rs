@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::git::Resolver;
 use crate::resolved::Watched;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -29,11 +29,13 @@ impl Watch {
 
     /// True when `remote` is the commit planned last and no source moved since. Asks
     /// `ls-remote` once per source; a source out of reach counts as not moved.
-    pub fn unchanged(&self, remote: &str) -> bool {
-        self.commit == remote && self.sources.iter().all(still_at_sha)
+    pub fn unchanged(&self, remote: &str, resolver: &Resolver) -> bool {
+        self.commit == remote && self.sources.iter().all(|s| still_at_sha(s, resolver))
     }
 }
 
-fn still_at_sha(source: &Watched) -> bool {
-    git::resolve(&source.url, &source.git_ref).map_or(true, |sha| sha == source.sha)
+fn still_at_sha(source: &Watched, resolver: &Resolver) -> bool {
+    resolver
+        .resolve(&source.url, &source.git_ref)
+        .map_or(true, |sha| sha == source.sha)
 }

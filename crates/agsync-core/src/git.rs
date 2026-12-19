@@ -29,6 +29,36 @@ pub fn resolve(url: &str, git_ref: &str) -> anyhow::Result<String> {
     ls_remote(url, git_ref)
 }
 
+/// Every `(url, ref)` asked in one run, answered once: the same source named by several
+/// MCPs, skills and imports, or by the check and then the plan, is one `ls-remote`. An
+/// error is kept too, so the same source fails the same way each time it is asked.
+#[derive(Debug, Default)]
+pub struct Resolver {
+    shas: std::cell::RefCell<std::collections::BTreeMap<(String, String), Result<String, String>>>,
+}
+
+impl Resolver {
+    /// [`resolve`], asked to the remote at most once per `url` and `git_ref`.
+    pub fn resolve(&self, url: &str, git_ref: &str) -> anyhow::Result<String> {
+        self.resolve_with(url, git_ref, resolve)
+    }
+
+    fn resolve_with(
+        &self,
+        url: &str,
+        git_ref: &str,
+        ask: impl FnOnce(&str, &str) -> anyhow::Result<String>,
+    ) -> anyhow::Result<String> {
+        let key = (url.to_string(), git_ref.to_string());
+        if let Some(known) = self.shas.borrow().get(&key) {
+            return known.clone().map_err(anyhow::Error::msg);
+        }
+        let answer = ask(url, git_ref).map_err(|e| format!("{e:#}"));
+        self.shas.borrow_mut().insert(key, answer.clone());
+        answer.map_err(anyhow::Error::msg)
+    }
+}
+
 /// Commit SHA that `git_ref` (branch or tag) points to on the remote.
 pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
     refuse_option(url, git_ref)?;
@@ -504,6 +534,30 @@ profiles: []
         assert_eq!(first.variant, again.variant);
         assert_eq!(first.command, SshSetup::read(None).command);
         assert_eq!(GLOBAL_READS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn resolver_asks_each_source_once_and_keeps_errors() {
+        let asked = std::cell::Cell::new(0);
+        let ask = |_: &str, git_ref: &str| {
+            asked.set(asked.get() + 1);
+            if git_ref == "bad" {
+                anyhow::bail!("fonte fora do ar");
+            }
+            Ok(format!("sha-{git_ref}"))
+        };
+        let resolver = Resolver::default();
+        assert_eq!(resolver.resolve_with("u", "main", ask).unwrap(), "sha-main");
+        assert_eq!(resolver.resolve_with("u", "main", ask).unwrap(), "sha-main");
+        assert_eq!(resolver.resolve_with("u", "dev", ask).unwrap(), "sha-dev");
+        assert_eq!(resolver.resolve_with("v", "main", ask).unwrap(), "sha-main");
+        assert_eq!(asked.get(), 3);
+
+        for _ in 0..2 {
+            let e = resolver.resolve_with("u", "bad", ask).unwrap_err();
+            assert_eq!(format!("{e:#}"), "fonte fora do ar");
+        }
+        assert_eq!(asked.get(), 4);
     }
 
     #[test]
