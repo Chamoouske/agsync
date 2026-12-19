@@ -30,7 +30,18 @@ impl Watch {
     /// True when `remote` is the commit planned last and no source moved since. Asks
     /// `ls-remote` once per source; a source out of reach counts as not moved.
     pub fn unchanged(&self, remote: &str, resolver: &Resolver) -> bool {
-        self.commit == remote && self.sources.iter().all(|s| still_at_sha(s, resolver))
+        if self.commit != remote {
+            return false;
+        }
+        // Asked together, then judged in order: the first source that moved ends it, and
+        // the plan that may follow finds every answer already kept.
+        let pairs: Vec<(String, String)> = self
+            .sources
+            .iter()
+            .map(|s| (s.url.clone(), s.git_ref.clone()))
+            .collect();
+        resolver.prefetch(&pairs);
+        self.sources.iter().all(|s| still_at_sha(s, resolver))
     }
 }
 

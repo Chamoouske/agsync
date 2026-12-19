@@ -46,6 +46,26 @@ impl Watched {
     }
 }
 
+/// Every `(git, ref)` the sources of `manifest` need resolved, in manifest order: MCPs with
+/// a source, then git skills. Only items of the active profiles.
+pub fn source_pairs(manifest: &Manifest, active: &[String]) -> Vec<(String, String)> {
+    let mcps = manifest.mcps.values().map(|m| &m.value).filter_map(|mcp| {
+        let src = mcp.source.as_ref()?;
+        selected(&mcp.profiles, active)
+            .then(|| (src.git.clone(), src.git_ref.clone().unwrap_or_default()))
+    });
+    let skills = manifest
+        .skills
+        .iter()
+        .map(|s| &s.value)
+        .filter_map(|skill| {
+            let (url, git_ref) = (skill.git.as_ref()?, skill.git_ref.as_ref()?);
+            skill.path.as_ref()?;
+            selected(&skill.profiles, active).then(|| (url.clone(), git_ref.clone()))
+        });
+    mcps.chain(skills).collect()
+}
+
 /// Sources by item name, plus the items held back and why.
 #[derive(Debug, Default)]
 pub struct Resolved {
@@ -67,6 +87,7 @@ impl Resolved {
         dirs: &Dirs,
         resolver: &Resolver,
     ) -> Resolved {
+        resolver.prefetch(&source_pairs(manifest, active));
         let mut resolved = Resolved::default();
         let sources = std::path::absolute(dirs.sources()).unwrap_or_else(|_| dirs.sources());
         for (name, mcp) in &manifest.mcps {

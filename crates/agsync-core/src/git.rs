@@ -32,10 +32,19 @@ pub fn resolve(url: &str, git_ref: &str) -> anyhow::Result<String> {
 /// Every `(url, ref)` asked in one run, answered once: the same source named by several
 /// MCPs, skills and imports, or by the check and then the plan, is one `ls-remote`. An
 /// error is kept too, so the same source fails the same way each time it is asked.
+///
+/// [`Resolver::prefetch`] asks many sources at once; the answers are then read one by one,
+/// in the order the caller asks, so errors do not depend on which answered first.
 #[derive(Debug, Default)]
 pub struct Resolver {
-    shas: std::cell::RefCell<std::collections::BTreeMap<(String, String), Result<String, String>>>,
+    shas: std::sync::Mutex<std::collections::BTreeMap<(String, String), Answer>>,
 }
+
+type Answer = Result<String, String>;
+
+/// Remotes asked at the same time by [`Resolver::prefetch`]. Few, because a server may
+/// refuse many ssh connections at once (`MaxStartups`).
+const PARALLEL_ASKS: usize = 8;
 
 impl Resolver {
     /// [`resolve`], asked to the remote at most once per `url` and `git_ref`.
@@ -50,12 +59,60 @@ impl Resolver {
         ask: impl FnOnce(&str, &str) -> anyhow::Result<String>,
     ) -> anyhow::Result<String> {
         let key = (url.to_string(), git_ref.to_string());
-        if let Some(known) = self.shas.borrow().get(&key) {
-            return known.clone().map_err(anyhow::Error::msg);
+        if let Some(known) = self.known(&key) {
+            return known.map_err(anyhow::Error::msg);
         }
         let answer = ask(url, git_ref).map_err(|e| format!("{e:#}"));
-        self.shas.borrow_mut().insert(key, answer.clone());
+        self.lock().insert(key, answer.clone());
         answer.map_err(anyhow::Error::msg)
+    }
+
+    /// Asks every distinct pair not answered yet, up to 8 at a time, and keeps the answers
+    /// (errors too) for [`Resolver::resolve`]. Nothing is returned: the caller asks again
+    /// in its own order.
+    pub fn prefetch(&self, pairs: &[(String, String)]) {
+        self.prefetch_with(pairs, PARALLEL_ASKS, resolve);
+    }
+
+    fn prefetch_with(
+        &self,
+        pairs: &[(String, String)],
+        limit: usize,
+        ask: impl Fn(&str, &str) -> anyhow::Result<String> + Sync,
+    ) {
+        let mut todo: Vec<&(String, String)> = Vec::new();
+        for pair in pairs {
+            if !todo.contains(&pair) && self.known(pair).is_none() {
+                todo.push(pair);
+            }
+        }
+        if todo.len() < 2 {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..limit.min(todo.len()) {
+                scope.spawn(|| {
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let Some((url, git_ref)) = todo.get(at) else {
+                            break;
+                        };
+                        let _ = self.resolve_with(url, git_ref, &ask);
+                    }
+                });
+            }
+        });
+    }
+
+    fn known(&self, key: &(String, String)) -> Option<Answer> {
+        self.lock().get(key).cloned()
+    }
+
+    fn lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<(String, String), Answer>> {
+        self.shas.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -558,6 +615,43 @@ profiles: []
             assert_eq!(format!("{e:#}"), "fonte fora do ar");
         }
         assert_eq!(asked.get(), 4);
+    }
+
+    #[test]
+    fn prefetch_asks_in_parallel_up_to_the_limit_and_keeps_every_answer() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let running = AtomicUsize::new(0);
+        let peak = AtomicUsize::new(0);
+        let asked = AtomicUsize::new(0);
+        let ask = |url: &str, _: &str| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(now, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            running.fetch_sub(1, Ordering::SeqCst);
+            if url == "u3" {
+                anyhow::bail!("fonte fora do ar");
+            }
+            Ok(format!("sha-{url}"))
+        };
+        let mut pairs: Vec<(String, String)> = (0..6)
+            .map(|i| (format!("u{i}"), "main".to_string()))
+            .collect();
+        pairs.push(("u0".to_string(), "main".to_string()));
+
+        let resolver = Resolver::default();
+        resolver.prefetch_with(&pairs, 3, ask);
+        assert_eq!(asked.load(Ordering::SeqCst), 6, "each pair once");
+        assert!(peak.load(Ordering::SeqCst) > 1, "not in parallel");
+        assert!(peak.load(Ordering::SeqCst) <= 3, "over the limit");
+
+        let never = |_: &str, _: &str| -> anyhow::Result<String> { panic!("asked again") };
+        assert_eq!(
+            resolver.resolve_with("u2", "main", never).unwrap(),
+            "sha-u2"
+        );
+        let e = resolver.resolve_with("u3", "main", never).unwrap_err();
+        assert_eq!(format!("{e:#}"), "fonte fora do ar");
     }
 
     #[test]
