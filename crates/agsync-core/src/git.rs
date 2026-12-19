@@ -329,9 +329,19 @@ pub fn git(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     run(args, cwd, None)
 }
 
-fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<String> {
+/// Path of `git`, looked up once per process: `PATH` does not change under a running agsync.
+/// A failed lookup is not kept, so the next call reports it again.
+fn git_exe() -> anyhow::Result<&'static Path> {
+    static GIT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(exe) = GIT.get() {
+        return Ok(exe);
+    }
     let exe = crate::which::require("git").map_err(anyhow::Error::msg)?;
-    let mut cmd = crate::process::command(exe);
+    Ok(GIT.get_or_init(|| exe))
+}
+
+fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<String> {
+    let mut cmd = crate::process::command(git_exe()?);
     cmd.args(args)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
