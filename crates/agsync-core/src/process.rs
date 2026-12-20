@@ -33,8 +33,22 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
 }
 
-/// Waits for `child` for at most `limit`. `None` means time ran out: the process, and on
-/// Windows the processes it started, were killed and reaped.
+/// Makes `cmd` the leader of a new process group (Unix), so [`wait_within`] can kill what it
+/// started too, not only the shell. Without a group of its own the command would also stop
+/// getting the Ctrl+C of the terminal: use it for commands that run under a time limit.
+/// Windows needs nothing: `taskkill /T` walks the tree.
+pub fn own_group(cmd: &mut Command) -> &mut Command {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd
+}
+
+/// Waits for `child` for at most `limit`. `None` means time ran out: the process, and the
+/// processes it started (on Unix when it was spawned through [`own_group`]), were killed and
+/// reaped.
 pub fn wait_within(child: &mut Child, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
     let end = Instant::now() + limit;
     loop {
@@ -63,8 +77,17 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
+/// SIGKILL to the whole group of `child` (`-pid`), which it leads when spawned through
+/// [`own_group`]; for any other child that group does not exist and `kill` below does the job.
 #[cfg(not(windows))]
 fn kill_tree(child: &mut Child) {
+    let mut cmd = command("kill");
+    cmd.args(["-KILL", "--", &format!("-{}", child.id())]);
+    let _ = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
     let _ = child.kill();
 }
 
