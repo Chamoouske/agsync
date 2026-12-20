@@ -1,5 +1,6 @@
-//! Git sources: shallow checkouts cached by commit in `<data>/sources/<name>/<sha>/`,
-//! and the build commands that run in them.
+//! Git sources: shallow checkouts cached by commit, and the build commands that run in them.
+//! An MCP with a source has `<data>/sources/<name>/<sha>/`; the skills of one repo share
+//! `<data>/sources/_skills/<key of the url>/<sha>/`, whatever their names.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
@@ -17,9 +18,20 @@ use crate::secret::Redactor;
 /// Holds a hash of the commands, so changed commands mean a new build.
 pub const BUILT_MARK: &str = ".agsync-built";
 
-/// Where the checkout of `name` at `sha` lives.
+/// Where the checkout of the MCP `name` at `sha` lives.
 pub fn checkout_dir(sources_root: &Path, name: &str, sha: &str) -> PathBuf {
     sources_root.join(name).join(sha)
+}
+
+/// The folder of `sources/` that holds the skill checkouts. It is no name an MCP may have: see
+/// `manifest::validate_mcp`.
+pub const SKILLS_DIR: &str = "_skills";
+
+/// Where the checkout of the repo `url` at `sha` lives for its skills: one for all the skills
+/// of that repo and commit, each one a sub-folder of it.
+pub fn skills_checkout_dir(sources_root: &Path, url: &str, sha: &str) -> PathBuf {
+    let key = &crate::hash::hash_bytes(url.as_bytes())[..16];
+    sources_root.join(SKILLS_DIR).join(key).join(sha)
 }
 
 /// True if `commands` already ran in `dir` with success.
@@ -272,6 +284,19 @@ mod tests {
             commands: commands.iter().map(|c| c.to_string()).collect(),
             dir: checkout_dir(&root.join("sources"), "srv", sha),
         }
+    }
+
+    #[test]
+    fn skills_of_one_repo_and_commit_share_a_folder_and_another_repo_does_not() {
+        let root = Path::new("sources");
+        let one = skills_checkout_dir(root, "https://x/a.git", "abc");
+        assert_eq!(one, skills_checkout_dir(root, "https://x/a.git", "abc"));
+        assert_ne!(one, skills_checkout_dir(root, "https://x/b.git", "abc"));
+        assert_ne!(one, skills_checkout_dir(root, "https://x/a.git", "def"));
+        assert!(one.starts_with(root.join(SKILLS_DIR)));
+        assert!(one.ends_with("abc"));
+        // No MCP checkout can be in it: `_skills` is no MCP name.
+        assert!(!checkout_dir(root, "srv", "abc").starts_with(root.join(SKILLS_DIR)));
     }
 
     #[test]

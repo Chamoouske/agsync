@@ -118,7 +118,6 @@ impl Resolved {
                 }
             }
         }
-        let mut fetched = Fetched::new(resolver);
         for skill in &manifest.skills {
             let skill = &skill.value;
             let (Some(url), Some(git_ref), Some(path)) = (&skill.git, &skill.git_ref, &skill.path)
@@ -129,7 +128,7 @@ impl Resolved {
                 continue;
             }
             let name = skill.name();
-            match fetched.skill_source(&name, url, git_ref, path, &sources) {
+            match skill_source(resolver, url, git_ref, path, &sources) {
                 Ok(found) => {
                     resolved.watch(url, git_ref, &found.sha);
                     resolved.skills.insert(name, found);
@@ -181,61 +180,24 @@ fn mcp_source(
     Ok(McpSource { sha, dir, job })
 }
 
-/// Git work already done in this run, so skills from the same `git` and `ref` (as a
-/// `paths` entry gives) resolve the ref once and fetch the repo once.
-struct Fetched<'a> {
-    resolver: &'a Resolver,
-    checkouts: BTreeMap<(String, String), PathBuf>,
-}
-
-impl<'a> Fetched<'a> {
-    fn new(resolver: &'a Resolver) -> Fetched<'a> {
-        Fetched {
-            resolver,
-            checkouts: BTreeMap::new(),
-        }
+/// The skill at `path` of `url` at the commit `git_ref` names now. Skills of one repo and commit
+/// share one checkout (`source::skills_checkout_dir`), made on the first one that asks.
+fn skill_source(
+    resolver: &Resolver,
+    url: &str,
+    git_ref: &str,
+    path: &str,
+    sources: &Path,
+) -> Result<SkillSource, String> {
+    let sha = resolver
+        .resolve(url, git_ref)
+        .map_err(|e| format!("fonte inacessível: {e:#}"))?;
+    let checkout = source::skills_checkout_dir(sources, url, &sha);
+    source::ensure_checkout(url, git_ref, &sha, &checkout)
+        .map_err(|e| format!("checkout falhou: {e:#}"))?;
+    let dir = checkout.join(path);
+    if !dir.join("SKILL.md").is_file() {
+        return Err(format!("'{path}' sem SKILL.md em {url} ({sha})"));
     }
-
-    fn skill_source(
-        &mut self,
-        name: &str,
-        url: &str,
-        git_ref: &str,
-        path: &str,
-        sources: &Path,
-    ) -> Result<SkillSource, String> {
-        let sha = self
-            .resolver
-            .resolve(url, git_ref)
-            .map_err(|e| format!("fonte inacessível: {e:#}"))?;
-        let checkout = source::checkout_dir(sources, name, &sha);
-        self.ensure_checkout(url, git_ref, &sha, &checkout)
-            .map_err(|e| format!("checkout falhou: {e:#}"))?;
-        let dir = checkout.join(path);
-        if !dir.join("SKILL.md").is_file() {
-            return Err(format!("'{path}' sem SKILL.md em {url} ({sha})"));
-        }
-        Ok(SkillSource { sha, dir })
-    }
-
-    /// Checks out `sha` into `dir`, from a checkout of the same commit made earlier in
-    /// this run when there is one, else from `url`.
-    fn ensure_checkout(
-        &mut self,
-        url: &str,
-        git_ref: &str,
-        sha: &str,
-        dir: &Path,
-    ) -> anyhow::Result<()> {
-        let key = (url.to_string(), sha.to_string());
-        match self.checkouts.get(&key) {
-            Some(sibling) => {
-                let sibling = sibling.to_string_lossy().to_string();
-                source::ensure_checkout(&sibling, sha, sha, dir)?;
-            }
-            None => source::ensure_checkout(url, git_ref, sha, dir)?,
-        }
-        self.checkouts.insert(key, dir.to_path_buf());
-        Ok(())
-    }
+    Ok(SkillSource { sha, dir })
 }

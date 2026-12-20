@@ -5,18 +5,31 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
+use crate::source::SKILLS_DIR;
 use crate::state::State;
 
 /// `(name, id)` pairs of a two-level cache: `<root>/<name>/<id>/`.
 pub type Used = BTreeSet<(String, String)>;
 
-/// Source checkouts in use: `(item name, sha)` of every tracked entry with a sha.
+/// MCP source checkouts in use: `(mcp name, sha)` of every tracked MCP with a sha.
 pub fn used_sources(state: &State) -> Used {
     state
         .agents
         .values()
-        .flat_map(|a| a.mcps.iter().chain(&a.skills))
+        .flat_map(|a| &a.mcps)
         .filter_map(|(name, t)| t.sha.clone().map(|sha| (name.clone(), sha)))
+        .collect()
+}
+
+/// Commits whose skill checkouts are in use: the sha of every tracked skill that has one. The
+/// state keeps no url, so a checkout is kept by its commit alone; two repos with the same
+/// commit have the same files.
+pub fn used_skill_shas(state: &State) -> BTreeSet<String> {
+    state
+        .agents
+        .values()
+        .flat_map(|a| &a.skills)
+        .filter_map(|(_, t)| t.sha.clone())
         .collect()
 }
 
@@ -41,10 +54,38 @@ pub fn stale(found: &[(String, String)], used: &Used) -> Vec<(String, String)> {
 
 /// Deletes stale `<root>/<name>/<id>` entries, then empty `<name>` folders.
 pub fn clean(root: &Path, used: &Used) -> anyhow::Result<Vec<PathBuf>> {
-    let found = list(root)?;
+    clean_with(root, None, |pair| used.contains(pair))
+}
+
+/// Cleans `sources/`: the MCP checkouts by `(name, sha)` and, in `_skills`, the checkouts of
+/// a commit no tracked skill has. The folders the old layout kept per skill name
+/// (`sources/<skill>/<sha>`) are in no used pair anymore, so the first apply removes them.
+pub fn clean_sources(root: &Path, state: &State) -> anyhow::Result<Vec<PathBuf>> {
+    let mut removed = clean_with(root, Some(SKILLS_DIR), |pair| {
+        used_sources(state).contains(pair)
+    })?;
+    let shas = used_skill_shas(state);
+    let skills = root.join(SKILLS_DIR);
+    removed.extend(clean_with(&skills, None, |(_, sha)| shas.contains(sha))?);
+    if std::fs::read_dir(&skills).is_ok_and(|mut d| d.next().is_none()) {
+        std::fs::remove_dir(&skills).with_context(|| format!("remover {}", skills.display()))?;
+    }
+    Ok(removed)
+}
+
+/// [`clean`] for any rule of what stays, leaving alone the folder named `skip`.
+fn clean_with(
+    root: &Path,
+    skip: Option<&str>,
+    keep: impl Fn(&(String, String)) -> bool,
+) -> anyhow::Result<Vec<PathBuf>> {
+    let found: Vec<_> = list(root)?
+        .into_iter()
+        .filter(|(name, _)| Some(name.as_str()) != skip)
+        .collect();
     let mut removed = Vec::new();
-    for (name, id) in stale(&found, used) {
-        let path = root.join(&name).join(&id);
+    for (name, id) in found.iter().filter(|pair| !keep(pair)) {
+        let path = root.join(name).join(id);
         remove(&path)?;
         removed.push(path);
     }
@@ -121,7 +162,8 @@ mod tests {
         claude.skills.insert("local".into(), tracked("h4", None));
 
         let sources = used_sources(&state);
-        assert_eq!(sources, Used::from([pair("srv", "s1"), pair("sk", "s2")]));
+        assert_eq!(sources, Used::from([pair("srv", "s1")]), "only the MCPs");
+        assert_eq!(used_skill_shas(&state), BTreeSet::from(["s2".to_string()]));
         let cache = used_skill_cache(&state);
         assert_eq!(cache, Used::from([pair("sk", "h3"), pair("local", "h4")]));
 
@@ -150,6 +192,91 @@ mod tests {
             clean(&root.join("missing"), &Used::new())
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    fn put(root: &Path, dir: &str) {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        std::fs::write(root.join(dir).join("f"), "x").unwrap();
+    }
+
+    #[test]
+    fn clean_sources_keeps_mcps_and_the_skill_commits_in_use() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let root = tmp.path();
+        let mut state = State::default();
+        let claude = state.agent_mut("claude");
+        claude.mcps.insert("srv".into(), tracked("h1", Some("m1")));
+        claude.skills.insert("a".into(), tracked("h2", Some("k1")));
+        claude.skills.insert("b".into(), tracked("h3", Some("k1")));
+        for dir in [
+            "srv/m1",
+            "srv/old",
+            "_skills/repo1/k1",
+            "_skills/repo1/k0",
+            "_skills/repo2/k1",
+            "_skills/repo3/k9.tmp",
+        ] {
+            put(root, dir);
+        }
+        let removed = clean_sources(root, &state).unwrap();
+        assert_eq!(removed.len(), 3, "{removed:?}");
+        assert!(root.join("srv/m1/f").is_file());
+        assert!(!root.join("srv/old").exists());
+        assert!(root.join("_skills/repo1/k1/f").is_file());
+        assert!(!root.join("_skills/repo1/k0").exists());
+        assert!(
+            root.join("_skills/repo2/k1/f").is_file(),
+            "same commit stays"
+        );
+        assert!(
+            !root.join("_skills/repo3").exists(),
+            "empty repo folder goes"
+        );
+    }
+
+    #[test]
+    fn the_skills_folder_goes_when_no_skill_uses_it() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let root = tmp.path();
+        put(root, "_skills/repo1/k1");
+        put(root, "srv/m1");
+        let mut state = State::default();
+        state
+            .agent_mut("claude")
+            .mcps
+            .insert("srv".into(), tracked("h1", Some("m1")));
+        clean_sources(root, &state).unwrap();
+        assert!(!root.join("_skills").exists());
+        assert!(root.join("srv/m1/f").is_file());
+    }
+
+    /// The migration: the first apply after the upgrade leaves the old per-skill folders
+    /// (`sources/<skill>/<sha>`) out of every used pair, so they are removed, and what the
+    /// new layout holds stays. A second run changes nothing.
+    #[test]
+    fn old_per_skill_checkouts_are_removed_and_the_new_layout_is_kept() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let root = tmp.path();
+        let mut state = State::default();
+        let claude = state.agent_mut("claude");
+        claude.mcps.insert("srv".into(), tracked("h1", Some("m1")));
+        claude
+            .skills
+            .insert("tool".into(), tracked("h2", Some("k1")));
+        put(root, "srv/m1");
+        put(root, "tool/k1"); // old layout: one folder per skill name
+        put(root, "other/k5"); // old layout, skill no longer tracked
+        put(root, "_skills/repo1/k1"); // new layout
+        let removed = clean_sources(root, &state).unwrap();
+        assert_eq!(removed.len(), 2, "{removed:?}");
+        assert!(!root.join("tool").exists());
+        assert!(!root.join("other").exists());
+        assert!(root.join("_skills/repo1/k1/f").is_file());
+        assert!(root.join("srv/m1/f").is_file());
+        assert!(
+            clean_sources(root, &state).unwrap().is_empty(),
+            "idempotent"
         );
     }
 }
