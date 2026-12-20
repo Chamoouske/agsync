@@ -203,15 +203,36 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?, in_appimage)
 }
 
-/// The CLI next to the app as the tray sees it, asked once: its version (the app's own without
-/// the CLI), whether Scoop installed it (the app, without it) and whether the app updates itself.
-static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
+/// The CLI next to the app as the tray sees it: its version (the app's own without the CLI),
+/// whether Scoop installed it (the app, without it) and whether the app updates itself. Asked
+/// again when the CLI's executable changes (`agsync update`, Scoop), so the tray never keeps an
+/// old version after an update from the terminal.
+static CLI: Mutex<Option<(Option<std::time::SystemTime>, tray::Cli)>> = Mutex::new(None);
+
+/// The modification time of the CLI executable: one `stat`. `None` without the CLI.
+fn cli_stamp() -> Option<std::time::SystemTime> {
+    std::fs::metadata(cli().ok()?).and_then(|m| m.modified()).ok()
+}
+
+/// Whether what was asked at `known` is out of date at `now`: the executable changed, appeared
+/// or went away.
+fn cli_changed(known: Option<std::time::SystemTime>, now: Option<std::time::SystemTime>) -> bool {
+    known != now
+}
 
 fn cli_info() -> tray::Cli {
+    let now = cli_stamp();
     let mut known = CLI
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    *known.get_or_insert_with(ask_cli)
+    match &*known {
+        Some((stamp, info)) if !cli_changed(*stamp, now) => *info,
+        _ => {
+            let info = ask_cli();
+            *known = Some((now, info));
+            info
+        }
+    }
 }
 
 fn ask_cli() -> tray::Cli {
@@ -776,7 +797,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{cli_next_to, version_printed};
+    #[test]
+    fn the_cli_is_asked_again_only_when_its_executable_changed() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let old = Some(UNIX_EPOCH + Duration::from_secs(10));
+        let newer = Some(UNIX_EPOCH + Duration::from_secs(20));
+        assert!(!cli_changed(old, old), "same file: keep the answer");
+        assert!(cli_changed(old, newer), "updated in place");
+        assert!(cli_changed(newer, old), "replaced by an older one");
+        assert!(cli_changed(None, old), "the CLI showed up");
+        assert!(cli_changed(old, None), "the CLI went away");
+        assert!(!cli_changed(None, None), "still no CLI");
+    }
+
+    use super::{cli_changed, cli_next_to, version_printed};
     use agsync_core::update::Version;
 
     #[test]
