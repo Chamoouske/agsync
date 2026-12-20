@@ -285,7 +285,7 @@ fn secret_key(report: &Report) -> anyhow::Result<Option<Key>> {
 /// Deletes source checkouts and cached skills that no state entry uses, and the backups
 /// and build logs past the newest of their label (`retention`).
 fn clean_caches(dirs: &Dirs, state: &State, emit: &mut dyn FnMut(Event)) {
-    let sources = cleanup::clean(&dirs.sources(), &cleanup::used_sources(state));
+    let sources = cleanup::clean_sources(&dirs.sources(), state);
     let skills = cleanup::clean(&dirs.skill_cache(), &cleanup::used_skill_cache(state));
     let pruned = retention::prune(dirs);
     match (sources, skills, pruned) {

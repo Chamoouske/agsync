@@ -69,7 +69,6 @@ pub fn compose(
             merge.add(kind, import, &sha, remote, &origin);
         }
     }
-    merge.drop_checkout_clashes(active);
     watched.sort();
     watched.dedup();
     let origins = merge.origins();
@@ -343,45 +342,6 @@ impl Merge {
             .iter()
             .map(|p| p.value.name.clone())
             .collect()
-    }
-
-    /// A git skill and an MCP with source of the same name would share one checkout
-    /// folder: the imported one of the pair is dropped.
-    fn drop_checkout_clashes(&mut self, active: &[String]) {
-        let mut drop_skills = Vec::new();
-        let mut drop_mcps = Vec::new();
-        for skill in &self.manifest.skills {
-            let skill = &skill.value;
-            let name = skill.name();
-            let Some(mcp) = self.manifest.mcps.get(&name) else {
-                continue;
-            };
-            let both_active =
-                selected(&skill.profiles, active) && selected(&mcp.value.profiles, active);
-            if skill.git.is_none() || !mcp.value.has_git_source() || !both_active {
-                continue;
-            }
-            if self.imported.contains(&("skills", name.clone())) {
-                drop_skills.push(name);
-            } else if self.imported.contains(&("mcps", name.clone())) {
-                drop_mcps.push(name);
-            }
-        }
-        for name in drop_skills {
-            self.manifest.skills.retain(|s| s.value.name() != name);
-            self.imported.remove(&("skills", name.clone()));
-            self.warnings.push(format!(
-                "skill '{name}' importada ignorada: tem o mesmo nome de um mcp com source"
-            ));
-        }
-        for name in drop_mcps {
-            self.manifest.mcps.remove(&name);
-            self.imported.remove(&("mcps", name.clone()));
-            self.imported_mcps.remove(&name);
-            self.warnings.push(format!(
-                "mcp '{name}' importado ignorado: tem o mesmo nome de uma skill git"
-            ));
-        }
     }
 }
 
@@ -689,20 +649,20 @@ imports:
     }
 
     #[test]
-    fn imported_git_skill_clashing_with_mcp_source_is_dropped() {
+    fn an_imported_git_skill_and_an_mcp_source_of_one_name_both_stay() {
         let a = Repo::new("version: 1\nskills:\n  - path: s/tool\n", &["s/tool"]);
         let main = format!(
             "version: 1\nmcps:\n  tool:\n    command: x\n    source: {{git: https://x/t.git, ref: v1}}\nimports:\n  skills:\n    - git: \"{}\"\n",
             a.url
         );
         let c = compose_yaml(&main, &[]).unwrap();
-        assert!(c.manifest.skills.is_empty());
-        assert!(c.origins.is_empty());
-        assert!(c.warnings[0].contains("skill 'tool'"), "{:?}", c.warnings);
+        assert_eq!(c.manifest.skills.len(), 1);
+        assert!(c.manifest.mcps.contains_key("tool"));
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
     }
 
     #[test]
-    fn dropped_imported_mcp_leaves_no_record_but_others_keep_theirs() {
+    fn an_imported_mcp_source_and_a_git_skill_of_one_name_both_stay() {
         let a = Repo::new(
             "version: 1\nmcps:\n  tool:\n    command: x\n    source: {git: https://x/t.git, ref: v1}\n  plain:\n    command: y\n",
             &[],
@@ -712,22 +672,14 @@ imports:
             a.url
         );
         let c = compose_yaml(&main, &[]).unwrap();
-        assert!(!c.manifest.mcps.contains_key("tool"));
+        assert!(c.manifest.mcps.contains_key("tool"));
+        assert_eq!(c.manifest.skills.len(), 1);
         assert!(
-            c.warnings.iter().any(|w| w.contains("mcp 'tool'")),
-            "{:?}",
-            c.warnings
-        );
-        assert!(
-            !c.imported_mcps.contains_key("tool"),
+            c.imported_mcps.contains_key("tool"),
             "{:?}",
             c.imported_mcps
         );
-        assert!(
-            c.imported_mcps.contains_key("plain"),
-            "{:?}",
-            c.imported_mcps
-        );
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
     }
 
     #[test]

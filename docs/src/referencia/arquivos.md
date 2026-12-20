@@ -33,6 +33,7 @@
 | `backups/` | cópias com timestamp dos arquivos de config dos agentes e dos perfis de shell, feitas antes de cada mudança; `legacy-<data>/` do `migrate-legacy`; acessível só pelo usuário |
 | `skills/` | cache das pastas de skill, por conteúdo; os agentes recebem links para cá |
 | `sources/<nome>/<sha>/` | checkouts das fontes git dos MCPs com `source` |
+| `sources/_skills/<repo>/<sha>/` | um checkout por repo e commit das skills com `git`; todas as skills do repo saem dele (`<repo>` é um hash da url) |
 | `snapshots/` | arquivos do repo de config (sem `.git`) por url e commit |
 | `imports/` | `agsync.yaml` validados dos repos importados, por url e commit |
 | `agsync-check.sh` | só no Linux com cron: script que o crontab roda, com o PATH congelado |
