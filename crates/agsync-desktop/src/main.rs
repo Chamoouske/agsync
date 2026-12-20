@@ -211,7 +211,9 @@ static CLI: Mutex<Option<(Option<std::time::SystemTime>, tray::Cli)>> = Mutex::n
 
 /// The modification time of the CLI executable: one `stat`. `None` without the CLI.
 fn cli_stamp() -> Option<std::time::SystemTime> {
-    std::fs::metadata(cli().ok()?).and_then(|m| m.modified()).ok()
+    std::fs::metadata(cli().ok()?)
+        .and_then(|m| m.modified())
+        .ok()
 }
 
 /// Whether what was asked at `known` is out of date at `now`: the executable changed, appeared
