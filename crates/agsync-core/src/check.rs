@@ -12,8 +12,10 @@ use crate::paths::Dirs;
 use crate::pending::Pending;
 use crate::report::{Inputs, Report, read_manifest};
 use crate::resolved::Watched;
+use crate::secret::Secrets;
 use crate::secret::key::Key;
 use crate::secret::stale::stale;
+use crate::state::State;
 use crate::watch::Watch;
 
 /// What one check did, for a front end that wants to say it.
@@ -70,13 +72,20 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
         Err(e) => return Ok(format!("remoto inacessível, nada mudou: {e:#}")),
     };
     mark_success(dirs);
-    let raw = match Key::read(&dirs.config) {
-        Ok(key) => stale(&inputs.state, &inputs.secrets, key.as_ref()),
+    // The key is read once. Unreadable: no secret is judged, here or after the plan.
+    let key = match Key::read(&dirs.config) {
+        Ok(key) => Some(key),
         Err(e) => {
             checklog::write(dirs, &format!("aviso: {e:#}; segredos não conferidos"));
-            Vec::new()
+            None
         }
     };
+    let stale_in = |state: &State, secrets: &Secrets| match &key {
+        Some(key) => stale(state, secrets, key.as_ref()),
+        None => Vec::new(),
+    };
+    // Before the plan: enough to decide the early exit.
+    let raw = stale_in(&inputs.state, &inputs.secrets);
     let file = dirs.pending_file();
     let told = Pending::load(&file);
     let told_secrets = told.as_ref().is_some_and(|p| !p.secrets.is_empty());
@@ -96,10 +105,7 @@ fn run(dirs: &Dirs) -> anyhow::Result<String> {
             let secrets = inputs.secrets.clone();
             let report = Report::plan(inputs, remote.clone(), snapshot, manifest, false)?;
             // The plan dropped the prints of entries that hold no value: recount with it.
-            let recount = match Key::read(&dirs.config) {
-                Ok(key) => stale(&report.state, &secrets, key.as_ref()),
-                Err(_) => Vec::new(),
-            };
+            let recount = stale_in(&report.state, &secrets);
             let found = Pending::changes(&report, recount, now);
             save_watch(dirs, &remote, &report.watched)?;
             report.snapshot.close()?;
