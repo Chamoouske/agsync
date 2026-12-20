@@ -172,7 +172,9 @@ fn fetch_sha(url: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
 }
 
 fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
-    let dest_text = dest.to_string_lossy().to_string();
+    // `network` runs in a neutral directory, so `dest` must not depend on where agsync runs.
+    let absolute = std::path::absolute(dest).unwrap_or_else(|_| dest.to_path_buf());
+    let dest_text = absolute.to_string_lossy().to_string();
     network(
         &[
             "-c",
@@ -224,9 +226,11 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 /// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
 /// or a server silent for 45 s.
 ///
-/// The ssh settings of git config are those of the system and the user, never of the repo `cwd`
-/// is in (see [`config_ssh`]), and are read once per process; the `GIT_SSH*` variables are read
-/// on every call.
+/// The ssh settings of git config are those of the system and the user, never of a repo (see
+/// [`config_ssh`]), and are read once per process; the `GIT_SSH*` variables are read on every
+/// call. Without a `cwd` git runs in the temp directory, not where agsync runs: the config of a
+/// repo there (`core.sshCommand` runs a command, `ssh.variant`, `url.*.insteadOf`) is not the
+/// user's setup.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     network_with(args, cwd, &SshSetup::global())
 }
@@ -242,7 +246,8 @@ fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Re
     ];
     all.extend_from_slice(args);
     let command = ssh.batch();
-    run(&all, cwd, command.as_deref()).map_err(|e| {
+    let neutral = std::env::temp_dir();
+    run(&all, cwd.or(Some(&neutral)), command.as_deref()).map_err(|e| {
         let text = format!("{e:#}");
         match ssh_hint(&text).or_else(|| timeout_hint(&text)) {
             Some(hint) => anyhow::anyhow!("{text}; {hint}"),
@@ -937,6 +942,24 @@ profiles: []
         )
         .unwrap();
         assert_eq!(seen.trim(), "never");
+    }
+
+    #[test]
+    fn a_network_call_without_cwd_does_not_run_in_the_repo_agsync_runs_in() {
+        // The tests run inside the checkout of agsync: a plain call sees that repo.
+        let inside = "!git rev-parse --is-inside-work-tree 2>/dev/null || echo outside";
+        if git(&["rev-parse", "--is-inside-work-tree"], None).is_err() {
+            return;
+        }
+        let alias = format!("alias.agsyncwhere={inside}");
+        let plain = git(&["-c", &alias, "agsyncwhere"], None).unwrap();
+        assert_eq!(
+            plain.trim(),
+            "true",
+            "precondition: the process is in a repo"
+        );
+        let seen = network(&["-c", &alias, "agsyncwhere"], None).unwrap();
+        assert_eq!(seen.trim(), "outside");
     }
 
     #[test]
