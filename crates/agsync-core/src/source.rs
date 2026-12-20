@@ -242,7 +242,6 @@ fn shell(command: &str) -> Command {
 fn shell(command: &str) -> Command {
     let mut cmd = crate::process::command("sh");
     cmd.arg("-c").arg(command);
-    crate::process::own_group(&mut cmd);
     cmd
 }
 

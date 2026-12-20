@@ -33,22 +33,8 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
 }
 
-/// Makes `cmd` the leader of a new process group (Unix), so [`wait_within`] can kill what it
-/// started too, not only the shell. Without a group of its own the command would also stop
-/// getting the Ctrl+C of the terminal: use it for commands that run under a time limit.
-/// Windows needs nothing: `taskkill /T` walks the tree.
-pub fn own_group(cmd: &mut Command) -> &mut Command {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
-    cmd
-}
-
 /// Waits for `child` for at most `limit`. `None` means time ran out: the process, and the
-/// processes it started (on Unix when it was spawned through [`own_group`]), were killed and
-/// reaped.
+/// processes it started, were killed and reaped.
 pub fn wait_within(child: &mut Child, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
     let end = Instant::now() + limit;
     loop {
@@ -77,18 +63,53 @@ fn kill_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
-/// SIGKILL to the whole group of `child` (`-pid`), which it leads when spawned through
-/// [`own_group`]; for any other child that group does not exist and `kill` below does the job.
+/// SIGKILL to `child` and every process it started, all in one `kill` so none is left to
+/// start more. The child stays in the terminal's process group (Ctrl+C still reaches it), so
+/// the tree is listed with `ps` rather than killed as a group. Without `ps`: only `child`.
 #[cfg(not(windows))]
 fn kill_tree(child: &mut Child) {
-    let mut cmd = command("kill");
-    cmd.args(["-KILL", "--", &format!("-{}", child.id())]);
-    let _ = cmd
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+    use std::process::Stdio;
+    let mut pids = vec![child.id()];
+    let mut ps = command("ps");
+    ps.args(["-A", "-o", "pid=,ppid="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    if let Ok(out) = ps.output() {
+        pids = tree_of(&String::from_utf8_lossy(&out.stdout), child.id());
+    }
+    let mut kill = command("kill");
+    kill.args(["-KILL", "--"])
+        .args(pids.iter().map(u32::to_string));
+    let _ = kill
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status();
     let _ = child.kill();
+}
+
+/// `root` and all its descendants, from the `pid ppid` lines of `ps -A -o pid=,ppid=`.
+#[cfg(not(windows))]
+fn tree_of(ps: &str, root: u32) -> Vec<u32> {
+    let pairs: Vec<(u32, u32)> = ps
+        .lines()
+        .filter_map(|line| {
+            let mut cols = line.split_whitespace().map(|c| c.parse::<u32>());
+            Some((cols.next()?.ok()?, cols.next()?.ok()?))
+        })
+        .collect();
+    let mut tree = vec![root];
+    let mut next = 0;
+    while next < tree.len() {
+        let parent = tree[next];
+        next += 1;
+        for &(pid, ppid) in &pairs {
+            if ppid == parent && !tree.contains(&pid) {
+                tree.push(pid);
+            }
+        }
+    }
+    tree
 }
 
 #[cfg(test)]
@@ -141,6 +162,16 @@ mod tests {
             offenders.is_empty(),
             "spawn sem process::command: {offenders:?}"
         );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn tree_of_takes_the_root_and_every_descendant_and_nothing_else() {
+        let ps = "  1     0\n 10     1\n 11    10\n 12    11\n 13    10\n 20     1\n x y\n 30\n";
+        let mut tree = tree_of(ps, 10);
+        tree.sort_unstable();
+        assert_eq!(tree, [10, 11, 12, 13]);
+        assert_eq!(tree_of(ps, 99), [99], "an unlisted root is still killed");
     }
 
     #[cfg(windows)]
