@@ -224,8 +224,8 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 /// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
 /// or a server silent for 45 s.
 ///
-/// `cwd` is none or a folder just made by `git init`, with no ssh setting of its own, so the
-/// ssh settings in git config are read once per process; the `GIT_SSH*` variables are read
+/// The ssh settings of git config are those of the system and the user, never of the repo `cwd`
+/// is in (see [`config_ssh`]), and are read once per process; the `GIT_SSH*` variables are read
 /// on every call.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     network_with(args, cwd, &SshSetup::global())
@@ -262,24 +262,19 @@ struct SshSetup {
 }
 
 impl SshSetup {
-    /// The setup with git config read in `cwd`.
+    /// The setup with the git config of the repo in `cwd`, the one [`config_ssh`] leaves out.
     #[cfg(test)]
     fn read(cwd: Option<&Path>) -> SshSetup {
-        let (command, variant) = config_ssh(cwd);
+        let text = git(&["config", "--get-regexp", SSH_KEYS], cwd).unwrap_or_default();
+        let (command, variant) = ssh_values(&text);
         SshSetup::with_config(command, variant)
     }
 
-    /// The setup with the global git config, read once per process.
+    /// The setup with the system and user git config, read once per process. A read that fails
+    /// is not kept: that call goes without the config and the next one reads it again.
     fn global() -> SshSetup {
-        static CONFIG: std::sync::OnceLock<(Option<String>, Option<String>)> =
-            std::sync::OnceLock::new();
-        let (command, variant) = CONFIG
-            .get_or_init(|| {
-                #[cfg(test)]
-                GLOBAL_READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                config_ssh(None)
-            })
-            .clone();
+        static CONFIG: ConfigCache = ConfigCache::new();
+        let (command, variant) = CONFIG.get(|| config_ssh(&[], None));
         SshSetup::with_config(command, variant)
     }
 
@@ -319,14 +314,73 @@ impl SshSetup {
     }
 }
 
-/// Times [`SshSetup::global`] read git config, for the test.
-#[cfg(test)]
-static GLOBAL_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+type SshConfig = (Option<String>, Option<String>);
 
-/// `core.sshCommand` and `ssh.variant` from git config (one `git config` process).
-fn config_ssh(cwd: Option<&Path>) -> (Option<String>, Option<String>) {
-    let pattern = r"^(core\.sshcommand|ssh\.variant)$";
-    let config = git(&["config", "--get-regexp", pattern], cwd).unwrap_or_default();
+/// The ssh settings of git config, kept once they were read.
+struct ConfigCache(std::sync::Mutex<Option<SshConfig>>);
+
+impl ConfigCache {
+    const fn new() -> ConfigCache {
+        ConfigCache(std::sync::Mutex::new(None))
+    }
+
+    /// What was kept, else what `read` gives, kept. A failed `read` is kept as nothing: a
+    /// `git config` that failed for a moment must not mean "no ssh settings" for the whole
+    /// process, as a missing key does.
+    fn get(&self, read: impl FnOnce() -> anyhow::Result<SshConfig>) -> SshConfig {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(config) = &*kept {
+            return config.clone();
+        }
+        match read() {
+            Ok(config) => kept.insert(config).clone(),
+            Err(_) => SshConfig::default(),
+        }
+    }
+}
+
+/// What `git config --get-regexp` matches: the keys of the ssh setup.
+const SSH_KEYS: &str = r"^(core\.sshcommand|ssh\.variant)$";
+
+/// `core.sshCommand` and `ssh.variant` from the system and the user git config, the user's
+/// winning, and from no repo: a repo the process happens to run in is neither the user's setup
+/// nor trusted by it. `env` and `cwd` are for the test; a key that is not there is no error,
+/// anything else `git config` fails with is.
+fn config_ssh(env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<SshConfig> {
+    let mut text = String::new();
+    for scope in ["--system", "--global"] {
+        text.push_str(&config_scope(scope, env, cwd)?);
+    }
+    Ok(ssh_values(&text))
+}
+
+fn config_scope(scope: &str, env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<String> {
+    let mut cmd = crate::process::command(git_exe()?);
+    cmd.args(["config", scope, "--get-regexp", SSH_KEYS])
+        .stdin(Stdio::null());
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    let out = cmd.output().context("executar git (está no PATH?)")?;
+    match out.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        // Exit 1: no key of the pattern in this scope.
+        Some(1) => Ok(String::new()),
+        _ => anyhow::bail!(
+            "git config {scope} falhou: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+    }
+}
+
+/// The last `core.sshCommand` and `ssh.variant` of `git config --get-regexp` lines.
+fn ssh_values(config: &str) -> SshConfig {
     let value = |key: &str| {
         config
             .lines()
@@ -584,13 +638,78 @@ profiles: []
     }
 
     #[test]
-    fn global_ssh_config_is_read_once_per_process() {
-        let first = SshSetup::global();
-        let again = SshSetup::global();
-        assert_eq!(first.command, again.command);
-        assert_eq!(first.variant, again.variant);
-        assert_eq!(first.command, SshSetup::read(None).command);
-        assert_eq!(GLOBAL_READS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    fn ssh_config_is_kept_once_read_and_a_failed_read_is_not() {
+        let cache = ConfigCache::new();
+        let reads = std::cell::Cell::new(0);
+        let fail = || {
+            reads.set(reads.get() + 1);
+            Err(anyhow::anyhow!("falhou"))
+        };
+        let good = || {
+            reads.set(reads.get() + 1);
+            Ok((Some("my-ssh".to_string()), None))
+        };
+        assert_eq!(cache.get(fail), SshConfig::default());
+        assert_eq!(cache.get(fail), SshConfig::default());
+        assert_eq!(reads.get(), 2, "a failure is read again");
+        assert_eq!(cache.get(good).0.as_deref(), Some("my-ssh"));
+        assert_eq!(cache.get(fail).0.as_deref(), Some("my-ssh"), "kept");
+        assert_eq!(reads.get(), 3, "a read that worked is not repeated");
+    }
+
+    #[test]
+    fn ssh_config_comes_from_system_and_user_never_from_the_repo_of_the_cwd() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let repo = dir.join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        git(&["init", "-q"], Some(&repo)).unwrap();
+        git(&["config", "core.sshCommand", "repo-ssh"], Some(&repo)).unwrap();
+        git(&["config", "ssh.variant", "repo-variant"], Some(&repo)).unwrap();
+        let system = dir.join("system");
+        let global = dir.join("global");
+        std::fs::write(
+            &system,
+            "[core]\n\tsshCommand = system-ssh\n[ssh]\n\tvariant = plink\n",
+        )
+        .unwrap();
+        std::fs::write(&global, "[core]\n\tsshCommand = user-ssh\n").unwrap();
+        let env = [
+            ("GIT_CONFIG_SYSTEM", system.as_path()),
+            ("GIT_CONFIG_GLOBAL", global.as_path()),
+        ];
+        let (command, variant) = config_ssh(&env, Some(&repo)).unwrap();
+        assert_eq!(
+            command.as_deref(),
+            Some("user-ssh"),
+            "the user wins over the system"
+        );
+        assert_eq!(
+            variant.as_deref(),
+            Some("plink"),
+            "the repo's variant is not read"
+        );
+    }
+
+    #[test]
+    fn a_missing_ssh_key_or_file_is_no_error_but_a_broken_config_is() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let none = dir.join("does-not-exist");
+        let empty = dir.join("empty");
+        std::fs::write(&empty, "[user]\n\tname = x\n").unwrap();
+        let missing = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", empty.as_path()),
+        ];
+        assert_eq!(config_ssh(&missing, None).unwrap(), SshConfig::default());
+        let broken = dir.join("broken");
+        std::fs::write(&broken, "[core\n\tsshCommand = x\n").unwrap();
+        let bad = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", broken.as_path()),
+        ];
+        assert!(config_ssh(&bad, None).is_err());
     }
 
     #[test]
