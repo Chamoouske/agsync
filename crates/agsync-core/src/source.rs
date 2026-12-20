@@ -409,6 +409,35 @@ mod tests {
         );
     }
 
+    /// A step of `a && b && c` that hangs is a grandchild of the agsync process: the time limit
+    /// must end it too, not only the `sh -c`.
+    #[cfg(unix)]
+    #[test]
+    fn a_build_that_hangs_in_an_and_chain_leaves_no_process_alive() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let log = tmp.path().join("build.log");
+        let hang = "echo start && sh -c 'echo $$ > hung.pid; exec sleep 31' && echo done";
+        let commands = vec![hang.to_string()];
+        build_within(tmp.path(), &commands, &log, Duration::from_secs(2)).unwrap_err();
+        let pid = std::fs::read_to_string(tmp.path().join("hung.pid")).unwrap();
+        let alive = |pid: &str| {
+            // A killed process may stay a zombie until its parent is reaped: that is dead.
+            let out = crate::process::command("ps")
+                .args(["-o", "stat=", "-p", pid.trim()])
+                .output()
+                .unwrap();
+            let stat = String::from_utf8_lossy(&out.stdout);
+            !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+        };
+        for _ in 0..50 {
+            if !alive(&pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("process {} still alive after the limit", pid.trim());
+    }
+
     #[test]
     fn build_failure_leaves_checkout_unbuilt_and_names_log() {
         let tmp = TempDir::new("agsync-test").unwrap();
