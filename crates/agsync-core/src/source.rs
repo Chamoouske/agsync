@@ -2,7 +2,7 @@
 //! and the build commands that run in them.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::Context;
 
 use crate::git;
-use crate::secret::redact;
+use crate::secret::Redactor;
 
 /// Written in the checkout root only after every build command succeeded.
 /// Holds a hash of the commands, so changed commands mean a new build.
@@ -105,10 +105,31 @@ fn build_within(
     if let Some(parent) = log.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let out = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
-    let out = Arc::new(Mutex::new(out));
+    let file = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    let out = Arc::new(BuildLog {
+        file: Mutex::new(BufWriter::new(file)),
+        redactor: Redactor::new(&[]),
+    });
     for command in commands {
-        write_line(&out, &format!("$ {command}"))?;
+        // The log is flushed after every command, whether it passed, failed or timed out.
+        let result = run_command(dir, command, log, limit, &out);
+        out.flush()
+            .with_context(|| format!("gravar log {}", log.display()))?;
+        result?;
+    }
+    std::fs::write(dir.join(BUILT_MARK), build_id(commands))
+        .with_context(|| format!("marcar build em {}", dir.display()))
+}
+
+fn run_command(
+    dir: &Path,
+    command: &str,
+    log: &Path,
+    limit: Duration,
+    out: &Arc<BuildLog>,
+) -> anyhow::Result<()> {
+    {
+        write_line(out, &format!("$ {command}"))?;
         let mut child = shell(command)
             .current_dir(dir)
             .stdin(Stdio::null())
@@ -117,8 +138,8 @@ fn build_within(
             .spawn()
             .with_context(|| format!("executar '{command}'"))?;
         let copies = [
-            copy_redacted(child.stdout.take(), &out),
-            copy_redacted(child.stderr.take(), &out),
+            copy_redacted(child.stdout.take(), out),
+            copy_redacted(child.stderr.take(), out),
         ];
         let status = crate::process::wait_within(&mut child, limit)
             .with_context(|| format!("executar '{command}'"))?;
@@ -127,7 +148,7 @@ fn build_within(
             let _ = done.recv_timeout(PIPE_GRACE);
         }
         let Some(status) = status else {
-            write_line(&out, "tempo esgotado")?;
+            write_line(out, "tempo esgotado")?;
             anyhow::bail!(
                 "build passou de {} s em '{command}' e foi encerrado; log: {}",
                 limit.as_secs(),
@@ -136,27 +157,41 @@ fn build_within(
         };
         if !status.success() {
             let code = status.code().unwrap_or(-1);
-            write_line(&out, &format!("exit {code}"))?;
+            write_line(out, &format!("exit {code}"))?;
             anyhow::bail!(
                 "build falhou em '{command}' (exit {code}); log: {}",
                 log.display()
             );
         }
     }
-    std::fs::write(dir.join(BUILT_MARK), build_id(commands))
-        .with_context(|| format!("marcar build em {}", dir.display()))
+    Ok(())
 }
 
 /// How long after a command ends its output is still collected.
 const PIPE_GRACE: Duration = Duration::from_secs(5);
 
-type Log = Arc<Mutex<File>>;
+/// The build log: buffered, and masked with a list of secrets worked out once per build.
+struct BuildLog {
+    file: Mutex<BufWriter<File>>,
+    redactor: Redactor,
+}
 
-/// One redacted line of the build log.
+impl BuildLog {
+    fn flush(&self) -> std::io::Result<()> {
+        self.file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .flush()
+    }
+}
+
+type Log = Arc<BuildLog>;
+
+/// One redacted line of the build log, not yet flushed.
 fn write_line(log: &Log, line: &str) -> std::io::Result<()> {
-    let mut file = log.lock().unwrap_or_else(PoisonError::into_inner);
-    writeln!(file, "{}", redact(line))?;
-    file.flush()
+    let line = log.redactor.redact(line);
+    let mut file = log.file.lock().unwrap_or_else(PoisonError::into_inner);
+    writeln!(file, "{line}")
 }
 
 /// Copies `pipe` to the log, a redacted line at a time, on a thread of its own; the receiver
