@@ -1,8 +1,9 @@
-//! Git sources: shallow checkouts cached by commit in `<data>/sources/<name>/<sha>/`,
-//! and the build commands that run in them.
+//! Git sources: shallow checkouts cached by commit, and the build commands that run in them.
+//! An MCP with a source has `<data>/sources/<name>/<sha>/`; the skills of one repo share
+//! `<data>/sources/_skills/<key of the url>/<sha>/`, whatever their names.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -11,15 +12,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::Context;
 
 use crate::git;
-use crate::secret::redact;
+use crate::secret::Redactor;
 
 /// Written in the checkout root only after every build command succeeded.
 /// Holds a hash of the commands, so changed commands mean a new build.
 pub const BUILT_MARK: &str = ".agsync-built";
 
-/// Where the checkout of `name` at `sha` lives.
+/// Where the checkout of the MCP `name` at `sha` lives.
 pub fn checkout_dir(sources_root: &Path, name: &str, sha: &str) -> PathBuf {
     sources_root.join(name).join(sha)
+}
+
+/// The folder of `sources/` that holds the skill checkouts. It is no name an MCP may have: see
+/// `manifest::validate_mcp`.
+pub const SKILLS_DIR: &str = "_skills";
+
+/// Where the checkout of the repo `url` at `sha` lives for its skills: one for all the skills
+/// of that repo and commit, each one a sub-folder of it.
+pub fn skills_checkout_dir(sources_root: &Path, url: &str, sha: &str) -> PathBuf {
+    let key = &crate::hash::hash_bytes(url.as_bytes())[..16];
+    sources_root.join(SKILLS_DIR).join(key).join(sha)
 }
 
 /// True if `commands` already ran in `dir` with success.
@@ -90,13 +102,46 @@ impl BuildJob {
 /// secrets of the environment it runs in, and the log stays on disk. A secret that a command
 /// splits over two lines is not recognised.
 pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> {
+    build_within(dir, commands, log, BUILD_LIMIT)
+}
+
+/// How long each build command may run before it is killed.
+const BUILD_LIMIT: Duration = Duration::from_secs(10 * 60);
+
+fn build_within(
+    dir: &Path,
+    commands: &[String],
+    log: &Path,
+    limit: Duration,
+) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let out = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
-    let out = Arc::new(Mutex::new(out));
+    let file = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    let out = Arc::new(BuildLog {
+        file: Mutex::new(BufWriter::new(file)),
+        redactor: Redactor::new(&[]),
+    });
     for command in commands {
-        write_line(&out, &format!("$ {command}"))?;
+        // The log is flushed after every command, whether it passed, failed or timed out.
+        let result = run_command(dir, command, log, limit, &out);
+        out.flush()
+            .with_context(|| format!("gravar log {}", log.display()))?;
+        result?;
+    }
+    std::fs::write(dir.join(BUILT_MARK), build_id(commands))
+        .with_context(|| format!("marcar build em {}", dir.display()))
+}
+
+fn run_command(
+    dir: &Path,
+    command: &str,
+    log: &Path,
+    limit: Duration,
+    out: &Arc<BuildLog>,
+) -> anyhow::Result<()> {
+    {
+        write_line(out, &format!("$ {command}"))?;
         let mut child = shell(command)
             .current_dir(dir)
             .stdin(Stdio::null())
@@ -105,39 +150,60 @@ pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> 
             .spawn()
             .with_context(|| format!("executar '{command}'"))?;
         let copies = [
-            copy_redacted(child.stdout.take(), &out),
-            copy_redacted(child.stderr.take(), &out),
+            copy_redacted(child.stdout.take(), out),
+            copy_redacted(child.stderr.take(), out),
         ];
-        let status = child
-            .wait()
+        let status = crate::process::wait_within(&mut child, limit)
             .with_context(|| format!("executar '{command}'"))?;
         for done in copies {
             // A process the command left running keeps the pipe open: do not wait for it.
             let _ = done.recv_timeout(PIPE_GRACE);
         }
+        let Some(status) = status else {
+            write_line(out, "tempo esgotado")?;
+            anyhow::bail!(
+                "build passou de {} s em '{command}' e foi encerrado; log: {}",
+                limit.as_secs(),
+                log.display()
+            );
+        };
         if !status.success() {
             let code = status.code().unwrap_or(-1);
-            write_line(&out, &format!("exit {code}"))?;
+            write_line(out, &format!("exit {code}"))?;
             anyhow::bail!(
                 "build falhou em '{command}' (exit {code}); log: {}",
                 log.display()
             );
         }
     }
-    std::fs::write(dir.join(BUILT_MARK), build_id(commands))
-        .with_context(|| format!("marcar build em {}", dir.display()))
+    Ok(())
 }
 
 /// How long after a command ends its output is still collected.
 const PIPE_GRACE: Duration = Duration::from_secs(5);
 
-type Log = Arc<Mutex<File>>;
+/// The build log: buffered, and masked with a list of secrets worked out once per build.
+struct BuildLog {
+    file: Mutex<BufWriter<File>>,
+    redactor: Redactor,
+}
 
-/// One redacted line of the build log.
+impl BuildLog {
+    fn flush(&self) -> std::io::Result<()> {
+        self.file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .flush()
+    }
+}
+
+type Log = Arc<BuildLog>;
+
+/// One redacted line of the build log, not yet flushed.
 fn write_line(log: &Log, line: &str) -> std::io::Result<()> {
-    let mut file = log.lock().unwrap_or_else(PoisonError::into_inner);
-    writeln!(file, "{}", redact(line))?;
-    file.flush()
+    let line = log.redactor.redact(line);
+    let mut file = log.file.lock().unwrap_or_else(PoisonError::into_inner);
+    writeln!(file, "{line}")
 }
 
 /// Copies `pipe` to the log, a redacted line at a time, on a thread of its own; the receiver
@@ -218,6 +284,19 @@ mod tests {
             commands: commands.iter().map(|c| c.to_string()).collect(),
             dir: checkout_dir(&root.join("sources"), "srv", sha),
         }
+    }
+
+    #[test]
+    fn skills_of_one_repo_and_commit_share_a_folder_and_another_repo_does_not() {
+        let root = Path::new("sources");
+        let one = skills_checkout_dir(root, "https://x/a.git", "abc");
+        assert_eq!(one, skills_checkout_dir(root, "https://x/a.git", "abc"));
+        assert_ne!(one, skills_checkout_dir(root, "https://x/b.git", "abc"));
+        assert_ne!(one, skills_checkout_dir(root, "https://x/a.git", "def"));
+        assert!(one.starts_with(root.join(SKILLS_DIR)));
+        assert!(one.ends_with("abc"));
+        // No MCP checkout can be in it: `_skills` is no MCP name.
+        assert!(!checkout_dir(root, "srv", "abc").starts_with(root.join(SKILLS_DIR)));
     }
 
     #[test]
@@ -304,6 +383,59 @@ mod tests {
         let log = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap();
         let text = std::fs::read_to_string(log.path()).unwrap();
         assert!(text.contains("antes") && text.contains("exit 4"), "{text}");
+    }
+
+    #[test]
+    fn a_build_that_does_not_end_is_killed_and_the_error_names_the_command() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let log = tmp.path().join("build.log");
+        let slow = if cfg!(windows) {
+            "ping -n 30 127.0.0.1 >nul"
+        } else {
+            "sleep 30"
+        };
+        let commands = vec![slow.to_string()];
+        let started = std::time::Instant::now();
+        let err = build_within(tmp.path(), &commands, &log, Duration::from_millis(300))
+            .unwrap_err()
+            .to_string();
+        assert!(started.elapsed() < Duration::from_secs(20), "{err}");
+        assert!(err.contains(slow) && err.contains("encerrado"), "{err}");
+        assert!(!is_built(tmp.path(), &commands));
+        assert!(
+            std::fs::read_to_string(&log)
+                .unwrap()
+                .contains("tempo esgotado")
+        );
+    }
+
+    /// A step of `a && b && c` that hangs is a grandchild of the agsync process: the time limit
+    /// must end it too, not only the `sh -c`.
+    #[cfg(unix)]
+    #[test]
+    fn a_build_that_hangs_in_an_and_chain_leaves_no_process_alive() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let log = tmp.path().join("build.log");
+        let hang = "echo start && sh -c 'echo $$ > hung.pid; exec sleep 31' && echo done";
+        let commands = vec![hang.to_string()];
+        build_within(tmp.path(), &commands, &log, Duration::from_secs(2)).unwrap_err();
+        let pid = std::fs::read_to_string(tmp.path().join("hung.pid")).unwrap();
+        let alive = |pid: &str| {
+            // A killed process may stay a zombie until its parent is reaped: that is dead.
+            let out = crate::process::command("ps")
+                .args(["-o", "stat=", "-p", pid.trim()])
+                .output()
+                .unwrap();
+            let stat = String::from_utf8_lossy(&out.stdout);
+            !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+        };
+        for _ in 0..50 {
+            if !alive(&pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("process {} still alive after the limit", pid.trim());
     }
 
     #[test]

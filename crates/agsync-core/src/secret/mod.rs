@@ -84,22 +84,45 @@ pub fn redact_command(text: &str) -> String {
 }
 
 fn replace_values(text: &str, extra: &[String]) -> String {
-    let used = used_values()
-        .into_iter()
-        .filter(|v| v.chars().count() >= MIN_USED_LEN);
-    let mut values: Vec<String> = extra
-        .iter()
-        .filter(|v| !v.is_empty())
-        .cloned()
-        .chain(used)
-        .collect();
-    values.sort_by_key(|v| std::cmp::Reverse(v.len()));
-    values.dedup();
-    let mut out = text.to_string();
-    for value in values {
-        out = out.replace(&value, MASK);
+    Redactor::new(extra).replace(text)
+}
+
+/// [`redact_with`] with its list of values worked out once: for a caller that redacts many
+/// lines (a build log), where [`redact`] would collect, clone and sort every value per line.
+/// It holds the values known when it was made; a value resolved later is not in it.
+pub struct Redactor {
+    /// Longest first, then by value, so duplicates are next to each other and go.
+    values: Vec<String>,
+}
+
+impl Redactor {
+    pub fn new(extra: &[String]) -> Redactor {
+        let used = used_values()
+            .into_iter()
+            .filter(|v| v.chars().count() >= MIN_USED_LEN);
+        let mut values: Vec<String> = extra
+            .iter()
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .chain(used)
+            .collect();
+        values.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        values.dedup();
+        Redactor { values }
     }
-    out
+
+    fn replace(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for value in &self.values {
+            out = out.replace(value, MASK);
+        }
+        out
+    }
+
+    /// Same as [`redact_with`] for the `extra` this was made with.
+    pub fn redact(&self, text: &str) -> String {
+        mask_userinfo(&self.replace(text))
+    }
 }
 
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
@@ -481,6 +504,18 @@ mod tests {
             out,
             "fatal: 'https://***@github.com/o/r.git/' falhou; ssh://git@h.io/r"
         );
+    }
+
+    #[test]
+    fn a_redactor_masks_like_redact_with_and_drops_duplicates_that_were_not_next_to_each_other() {
+        // Same length, so the sort by length alone left "aaa", "bbb", "aaa" apart.
+        let extra: Vec<String> = ["aaa-r9", "bbb-r9", "aaa-r9"].map(String::from).to_vec();
+        let redactor = Redactor::new(&extra);
+        // Other tests put values in the process-wide list too: look at ours only.
+        assert_eq!(redactor.values.iter().filter(|v| *v == "aaa-r9").count(), 1);
+        let text = "x aaa-r9 bbb-r9 http://u:p@h/";
+        assert_eq!(redactor.redact(text), redact_with(text, &extra));
+        assert_eq!(redactor.redact(text), "x *** *** http://***@h/");
     }
 
     #[test]

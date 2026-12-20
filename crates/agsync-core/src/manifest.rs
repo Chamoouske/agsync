@@ -190,15 +190,6 @@ impl Manifest {
             let name = self
                 .validate_skill(&skill.value)
                 .map_err(|e| anyhow::anyhow!("agsync.yaml linha {line}: skill: {e}"))?;
-            let git_mcp = self
-                .mcps
-                .get(&name)
-                .is_some_and(|m| m.value.source.is_some());
-            if skill.value.git.is_some() && git_mcp {
-                anyhow::bail!(
-                    "agsync.yaml linha {line}: skill '{name}' tem o mesmo nome de um mcp com source; use name"
-                );
-            }
             if let Some(first) = names.insert(name.clone(), line) {
                 anyhow::bail!(
                     "agsync.yaml linha {line}: skill '{name}' repetida (já definida na linha {first})"
@@ -290,6 +281,10 @@ impl Manifest {
         // `agsync mcp-run NAME` would read a leading `-` as a flag.
         if name.starts_with('-') {
             anyhow::bail!("nome de MCP '{name}' não pode começar com '-'");
+        }
+        // `sources/_skills` holds the skill checkouts, not the checkouts of an MCP.
+        if name == crate::source::SKILLS_DIR {
+            anyhow::bail!("nome de MCP '{name}' é reservado");
         }
         self.check_profiles(&mcp.profiles)?;
         check_agents(&mcp.agents)?;
@@ -624,7 +619,11 @@ plugins:
     fn git_skill_needs_path_and_its_own_name() {
         let no_path = "version: 1\nskills:\n  - git: https://x/s.git\n    ref: v1\n";
         assert!(err(no_path).contains("defina path"));
-        let clash = r#"version: 1
+    }
+
+    #[test]
+    fn a_git_skill_and_an_mcp_with_source_may_share_a_name() {
+        let same = r#"version: 1
 mcps:
   s:
     command: x
@@ -634,7 +633,13 @@ skills:
     ref: v1
     path: a/s
 "#;
-        assert!(err(clash).contains("mesmo nome"));
+        assert!(Manifest::parse(same).is_ok());
+    }
+
+    #[test]
+    fn the_folder_of_the_skill_checkouts_is_no_name_for_an_mcp() {
+        let text = "version: 1\nmcps:\n  _skills:\n    command: x\n";
+        assert!(err(text).contains("_skills"), "{}", err(text));
     }
 
     #[test]

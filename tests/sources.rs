@@ -148,6 +148,11 @@ fn checkout(env: &Env, name: &str, sha: &str) -> PathBuf {
     env.data.join("sources").join(name).join(sha)
 }
 
+/// Where the skills of the repo `url` at `sha` are checked out: one folder for all of them.
+fn skill_checkout(env: &Env, url: &str, sha: &str) -> PathBuf {
+    agsync_core::source::skills_checkout_dir(&env.data.join("sources"), url, sha)
+}
+
 fn built(dir: &Path) -> bool {
     dir.join(agsync_core::source::BUILT_MARK).is_file()
 }
@@ -309,8 +314,8 @@ fn git_sources_secrets_cleanup_and_doctor() {
     let installed = std::fs::read_to_string(env.skill("remote-skill").join("SKILL.md")).unwrap();
     assert!(installed.contains("v3"), "{installed}");
     assert_eq!(count(&skill_cache), 1);
-    assert!(!checkout(&env, "remote-skill", &sha1).exists());
-    assert!(checkout(&env, "remote-skill", &sha3).exists());
+    assert!(!skill_checkout(&env, &src.url, &sha1).exists());
+    assert!(skill_checkout(&env, &src.url, &sha3).exists());
 
     let (ok, doctor) = env.agsync(&["doctor"]);
     assert!(!ok, "doctor must fail with problems:\n{doctor}");
@@ -383,8 +388,15 @@ skills:
     );
     for name in ["remote-skill", "other"] {
         assert!(env.skill(name).join("SKILL.md").is_file(), "{name} missing");
-        assert!(checkout(&env, name, &sha1).is_dir(), "{name} checkout");
     }
+    // Both skills come out of one checkout of the repo, not one copy each.
+    let shared = skill_checkout(&env, &src.url, &sha1);
+    assert!(shared.join("skills/other/SKILL.md").is_file());
+    assert!(shared.join("skills/remote-skill/SKILL.md").is_file());
+    let skill_dirs = std::fs::read_dir(env.data.join("sources").join("_skills"))
+        .unwrap()
+        .count();
+    assert_eq!(skill_dirs, 1, "one repo, one checkout folder");
     assert!(!env.skill("missing").exists());
 
     let sha2 = src.commit("skills/other/SKILL.md", &skill_md("other", "v2"));
@@ -393,10 +405,11 @@ skills:
     env.ok(&["apply", "--yes"]);
     let other = std::fs::read_to_string(env.skill("other").join("SKILL.md")).unwrap();
     assert!(other.contains("v2"), "{other}");
-    for name in ["remote-skill", "other"] {
-        assert!(checkout(&env, name, &sha2).is_dir(), "{name} checkout");
-        assert!(!checkout(&env, name, &sha1).exists(), "{name} old checkout");
-    }
+    assert!(skill_checkout(&env, &src.url, &sha2).is_dir());
+    assert!(
+        !skill_checkout(&env, &src.url, &sha1).exists(),
+        "old checkout"
+    );
 
     let single = format!(
         r#"version: 1

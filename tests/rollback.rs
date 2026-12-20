@@ -51,12 +51,13 @@ fn state(env: &Env) -> Value {
     serde_json::from_str(&env.state()).unwrap()
 }
 
+/// The commits of the skill checkouts, `sources/_skills/<repo>/<sha>`.
 fn checkouts(env: &Env) -> Vec<String> {
-    let dir = env.data.join("sources").join("rolled");
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(repos) = std::fs::read_dir(env.data.join("sources").join("_skills")) else {
         return Vec::new();
     };
-    entries
+    repos
+        .flat_map(|repo| std::fs::read_dir(repo.unwrap().path()).unwrap())
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
         .collect()
 }

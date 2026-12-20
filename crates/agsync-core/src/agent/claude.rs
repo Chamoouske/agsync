@@ -97,6 +97,7 @@ pub struct Claude {
     settings_file: PathBuf,
     skills_dir: PathBuf,
     cache: RefCell<Cache>,
+    servers: super::Memo<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Claude {
@@ -113,6 +114,7 @@ impl Claude {
             settings_file: home.join(".claude").join("settings.json"),
             skills_dir: home.join(".claude").join("skills"),
             cache: RefCell::default(),
+            servers: Default::default(),
         })
     }
 
@@ -124,21 +126,26 @@ impl Claude {
             settings_file: config_dir.join("settings.json"),
             skills_dir: config_dir.join("skills"),
             cache: RefCell::default(),
+            servers: Default::default(),
         }
     }
 
-    fn servers(&self) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
-        let text = match std::fs::read_to_string(&self.config_file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
-            Err(e) => {
-                return Err(e).with_context(|| format!("ler {}", self.config_file.display()));
-            }
-        };
-        let root: serde_json::Value = serde_json::from_str(&text)
-            .with_context(|| format!("{} inválido", self.config_file.display()))?;
-        let servers = root.get("mcpServers").and_then(|v| v.as_object());
-        Ok(servers.cloned().unwrap_or_default())
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<serde_json::Map<String, serde_json::Value>>> {
+        self.servers.get(|| {
+            let text = match std::fs::read_to_string(&self.config_file) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Ok(Default::default());
+                }
+                Err(e) => {
+                    return Err(e).with_context(|| format!("ler {}", self.config_file.display()));
+                }
+            };
+            let root: serde_json::Value = serde_json::from_str(&text)
+                .with_context(|| format!("{} inválido", self.config_file.display()))?;
+            let servers = root.get("mcpServers").and_then(|v| v.as_object());
+            Ok(servers.cloned().unwrap_or_default())
+        })
     }
 
     fn has_server(&self, name: &str) -> anyhow::Result<bool> {
@@ -148,6 +155,7 @@ impl Claude {
     /// Runs one `claude` call. Output is only echoed when it cannot hold secrets.
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
         self.cache.take();
+        self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
         let what = format!("claude {}", args[..2].join(" "));
@@ -364,7 +372,7 @@ impl Adapter for Claude {
     }
 
     fn mcp_spec(&self, name: &str) -> anyhow::Result<Option<McpSpec>> {
-        let Some(mut value) = self.servers()?.remove(name) else {
+        let Some(mut value) = self.servers()?.get(name).cloned() else {
             return Ok(None);
         };
         if let Some(entry) = value.as_object_mut()
@@ -386,6 +394,8 @@ impl Adapter for Claude {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.has_server(name)? {
             self.run(&["mcp", "remove", "--scope", "user", name], true)?;
         }
@@ -399,6 +409,8 @@ impl Adapter for Claude {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if !self.has_server(name)? {
             return Ok(());
         }
@@ -459,11 +471,18 @@ impl Adapter for Claude {
     ) -> anyhow::Result<String> {
         let marketplace = self.ensure_marketplace(spec, managed)?;
         let id = format!("{}@{marketplace}", spec.name);
-        self.run(
-            &["plugin", "install", &id, "--scope", "user", "--json", "-y"],
-            true,
+        self.cache.take();
+        self.servers.clear();
+        let answer = cli::output(
+            self.command(&["plugin", "install", &id, "--scope", "user", "--json", "-y"]),
+            "claude plugin install",
         )?;
-        self.run(&["plugin", "update", &id, "--json", "-y"], true)?;
+        // A plugin that was already installed stays at its version on `install`: `update` moves
+        // it to what the marketplace has now (after a ref switch). One that `install` just put
+        // there already has it, and `update` would only start the CLI again to say so.
+        if !was_installed_now(&answer) {
+            self.run(&["plugin", "update", &id, "--json", "-y"], true)?;
+        }
         Ok(id)
     }
 
@@ -491,8 +510,44 @@ impl Adapter for Claude {
     }
 }
 
+/// Whether the answer of `claude plugin install --json` says the plugin was put there by this
+/// very call. Anything else (already installed, an answer this does not know) counts as not:
+/// the `update` runs, as it always did.
+fn was_installed_now(answer: &str) -> bool {
+    let Ok(answer) = serde_json::from_str::<serde_json::Value>(answer.trim()) else {
+        return false;
+    };
+    answer.get("outcome").and_then(|v| v.as_str()) == Some("ok")
+        && answer.get("installedVersion").is_none()
+        && answer
+            .get("message")
+            .and_then(|v| v.as_str())
+            .is_some_and(|m| m.starts_with("Successfully installed"))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_plain_fresh_install_skips_the_update() {
+        use super::was_installed_now as fresh;
+        // As the real CLI answered in a sandbox (2.1.348).
+        assert!(fresh(
+            r#"{"command":"install","outcome":"ok","plugin":"p@m","pluginId":"p@m","scope":"user","message":"Successfully installed plugin: p@m (scope: user)"}"#
+        ));
+        assert!(!fresh(
+            r#"{"command":"install","outcome":"ok","plugin":"p@m","pluginId":"p@m","scope":"user","message":"Plugin \"p@m\" is already installed (scope: user)","installedVersion":"1.0.0","availableVersion":"1.0.0"}"#
+        ));
+        assert!(!fresh(
+            r#"{"outcome":"ok","installedVersion":"1","message":"Successfully installed"}"#
+        ));
+        assert!(!fresh(
+            r#"{"outcome":"failed","message":"Successfully installed"}"#
+        ));
+        assert!(!fresh(r#"{"outcome":"ok"}"#), "an answer it does not know");
+        assert!(!fresh("not json"));
+        assert!(!fresh(""));
+    }
+
     use super::*;
     use crate::hash::hash_dir;
     use crate::tmp::TempDir;
@@ -503,7 +558,8 @@ mod tests {
         let dir = tmp.path();
         let claude = Claude::at(PathBuf::from("claude-not-called"), dir);
         assert!(claude.mcps().unwrap().is_empty());
-        assert!(claude.skills().unwrap().is_empty());
+        let only = BTreeSet::from(["hello".to_string()]);
+        assert!(claude.skills(&only).unwrap().is_empty());
 
         let spec = McpSpec::Stdio {
             command: "npx".into(),
@@ -515,11 +571,12 @@ mod tests {
             spec.to_json()
         );
         std::fs::write(dir.join(".claude.json"), file).unwrap();
+        claude.servers.clear();
         std::fs::create_dir_all(dir.join("skills").join("hello")).unwrap();
         std::fs::write(dir.join("skills").join("hello").join("SKILL.md"), "x").unwrap();
 
         assert_eq!(claude.mcps().unwrap()["echo"], spec.hash());
-        let skills = claude.skills().unwrap();
+        let skills = claude.skills(&only).unwrap();
         assert_eq!(
             skills["hello"],
             hash_dir(&dir.join("skills").join("hello")).unwrap()
@@ -585,6 +642,7 @@ mod tests {
         assert_eq!(claude.mcp_spec("1mcp").unwrap(), None);
         let file = r#"{"mcpServers":{"1mcp":{"command":"1mcp","args":["proxy"]}}}"#;
         std::fs::write(tmp.path().join(".claude.json"), file).unwrap();
+        claude.servers.clear();
         let legacy = McpSpec::Stdio {
             command: "1mcp".into(),
             args: vec!["proxy".into()],

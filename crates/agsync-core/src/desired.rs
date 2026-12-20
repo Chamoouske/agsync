@@ -1,5 +1,6 @@
 //! What each agent should have, from the manifest and this machine's profiles.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -51,6 +52,8 @@ pub struct Context<'a> {
     pub active: &'a [String],
     pub secrets: &'a Secrets,
     pub sources: &'a Resolved,
+    /// Hash of each skill folder read so far: the same folder is read once for all agents.
+    pub skill_hashes: RefCell<BTreeMap<PathBuf, String>>,
 }
 
 /// Entries one agent should have.
@@ -101,7 +104,7 @@ impl Desired {
                 Some(src) if skill.git.is_some() => (src.dir.clone(), Some(src.sha.clone())),
                 _ => (ctx.root.join(skill.path.as_deref().unwrap_or("")), None),
             };
-            match skill_hash(&dir, skill.path.as_deref().unwrap_or("")) {
+            match skill_hash(&dir, skill.path.as_deref().unwrap_or(""), &ctx.skill_hashes) {
                 Ok(hash) => {
                     desired.skills.insert(name, SkillSrc { dir, hash, sha });
                 }
@@ -161,7 +164,11 @@ impl Desired {
 
 /// Hash of the skill folder `dir`, reached through `rel` from the repo or checkout root.
 /// Fails when `dir` or any folder of `rel` leading to it is a symbolic link.
-fn skill_hash(dir: &Path, rel: &str) -> anyhow::Result<String> {
+fn skill_hash(
+    dir: &Path,
+    rel: &str,
+    seen: &RefCell<BTreeMap<PathBuf, String>>,
+) -> anyhow::Result<String> {
     let names: Vec<_> = Path::new(rel)
         .components()
         .filter_map(|c| match c {
@@ -181,7 +188,12 @@ fn skill_hash(dir: &Path, rel: &str) -> anyhow::Result<String> {
             anyhow::bail!("link simbólico recusado: {}", part.display());
         }
     }
-    hash_dir(&part)
+    if let Some(hash) = seen.borrow().get(&part) {
+        return Ok(hash.clone());
+    }
+    let hash = hash_dir(&part)?;
+    seen.borrow_mut().insert(part, hash.clone());
+    Ok(hash)
 }
 
 /// Entry as written in the manifest, with `{dir}` pointing at the source checkout.
@@ -276,12 +288,34 @@ plugins:
             active: &active,
             secrets: &secrets,
             sources: src,
+            skill_hashes: Default::default(),
         };
         Desired::for_agent(&ctx, agent, &|_| true).unwrap()
     }
 
     fn names<T>(map: &BTreeMap<String, T>) -> Vec<&str> {
         map.keys().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn a_skill_folder_is_hashed_once_for_all_agents() {
+        let (tmp, m) = setup();
+        let src = sources(&tmp);
+        let secrets = Secrets::default();
+        let active = vec!["work".to_string()];
+        let ctx = Context {
+            manifest: &m,
+            root: tmp.path(),
+            active: &active,
+            secrets: &secrets,
+            sources: &src,
+            skill_hashes: Default::default(),
+        };
+        let first = Desired::for_agent(&ctx, "claude", &|_| true).unwrap();
+        std::fs::write(tmp.path().join("skills/hello/SKILL.md"), "changed").unwrap();
+        let second = Desired::for_agent(&ctx, "codex", &|_| true).unwrap();
+        assert_eq!(first.skills["hello"].hash, second.skills["hello"].hash);
+        assert_eq!(ctx.skill_hashes.borrow().len(), 2);
     }
 
     #[test]

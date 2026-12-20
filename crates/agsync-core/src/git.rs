@@ -29,6 +29,93 @@ pub fn resolve(url: &str, git_ref: &str) -> anyhow::Result<String> {
     ls_remote(url, git_ref)
 }
 
+/// Every `(url, ref)` asked in one run, answered once: the same source named by several
+/// MCPs, skills and imports, or by the check and then the plan, is one `ls-remote`. An
+/// error is kept too, so the same source fails the same way each time it is asked.
+///
+/// [`Resolver::prefetch`] asks many sources at once; the answers are then read one by one,
+/// in the order the caller asks, so errors do not depend on which answered first.
+#[derive(Debug, Default)]
+pub struct Resolver {
+    shas: std::sync::Mutex<std::collections::BTreeMap<(String, String), Answer>>,
+}
+
+type Answer = Result<String, String>;
+
+/// Remotes asked at the same time by [`Resolver::prefetch`]. Few, because a server may
+/// refuse many ssh connections at once (`MaxStartups`).
+const PARALLEL_ASKS: usize = 8;
+
+impl Resolver {
+    /// [`resolve`], asked to the remote at most once per `url` and `git_ref`.
+    pub fn resolve(&self, url: &str, git_ref: &str) -> anyhow::Result<String> {
+        self.resolve_with(url, git_ref, resolve)
+    }
+
+    fn resolve_with(
+        &self,
+        url: &str,
+        git_ref: &str,
+        ask: impl FnOnce(&str, &str) -> anyhow::Result<String>,
+    ) -> anyhow::Result<String> {
+        let key = (url.to_string(), git_ref.to_string());
+        if let Some(known) = self.known(&key) {
+            return known.map_err(anyhow::Error::msg);
+        }
+        let answer = ask(url, git_ref).map_err(|e| format!("{e:#}"));
+        self.lock().insert(key, answer.clone());
+        answer.map_err(anyhow::Error::msg)
+    }
+
+    /// Asks every distinct pair not answered yet, up to 8 at a time, and keeps the answers
+    /// (errors too) for [`Resolver::resolve`]. Nothing is returned: the caller asks again
+    /// in its own order.
+    pub fn prefetch(&self, pairs: &[(String, String)]) {
+        self.prefetch_with(pairs, PARALLEL_ASKS, resolve);
+    }
+
+    fn prefetch_with(
+        &self,
+        pairs: &[(String, String)],
+        limit: usize,
+        ask: impl Fn(&str, &str) -> anyhow::Result<String> + Sync,
+    ) {
+        let mut todo: Vec<&(String, String)> = Vec::new();
+        for pair in pairs {
+            if !todo.contains(&pair) && self.known(pair).is_none() {
+                todo.push(pair);
+            }
+        }
+        if todo.len() < 2 {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..limit.min(todo.len()) {
+                scope.spawn(|| {
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let Some((url, git_ref)) = todo.get(at) else {
+                            break;
+                        };
+                        let _ = self.resolve_with(url, git_ref, &ask);
+                    }
+                });
+            }
+        });
+    }
+
+    fn known(&self, key: &(String, String)) -> Option<Answer> {
+        self.lock().get(key).cloned()
+    }
+
+    fn lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<(String, String), Answer>> {
+        self.shas.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// Commit SHA that `git_ref` (branch or tag) points to on the remote.
 pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
     refuse_option(url, git_ref)?;
@@ -85,7 +172,9 @@ fn fetch_sha(url: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
 }
 
 fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
-    let dest_text = dest.to_string_lossy().to_string();
+    // `network` runs in a neutral directory, so `dest` must not depend on where agsync runs.
+    let absolute = std::path::absolute(dest).unwrap_or_else(|_| dest.to_path_buf());
+    let dest_text = absolute.to_string_lossy().to_string();
     network(
         &[
             "-c",
@@ -136,8 +225,14 @@ fn refuse_option(url: &str, git_ref: &str) -> anyhow::Result<()> {
 /// A remote that stops answering fails too, instead of holding `agsync.lock`: an HTTP
 /// transfer silent for 60 s and, when the ssh is OpenSSH, a connection not made in 30 s
 /// or a server silent for 45 s.
+///
+/// The ssh settings of git config are those of the system and the user, never of a repo (see
+/// [`config_ssh`]), and are read once per process; the `GIT_SSH*` variables are read on every
+/// call. Without a `cwd` git runs in the temp directory, not where agsync runs: the config of a
+/// repo there (`core.sshCommand` runs a command, `ssh.variant`, `url.*.insteadOf`) is not the
+/// user's setup.
 pub fn network(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
-    network_with(args, cwd, &SshSetup::read(cwd))
+    network_with(args, cwd, &SshSetup::global())
 }
 
 fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Result<String> {
@@ -151,7 +246,8 @@ fn network_with(args: &[&str], cwd: Option<&Path>, ssh: &SshSetup) -> anyhow::Re
     ];
     all.extend_from_slice(args);
     let command = ssh.batch();
-    run(&all, cwd, command.as_deref()).map_err(|e| {
+    let neutral = std::env::temp_dir();
+    run(&all, cwd.or(Some(&neutral)), command.as_deref()).map_err(|e| {
         let text = format!("{e:#}");
         match ssh_hint(&text).or_else(|| timeout_hint(&text)) {
             Some(hint) => anyhow::anyhow!("{text}; {hint}"),
@@ -171,23 +267,29 @@ struct SshSetup {
 }
 
 impl SshSetup {
+    /// The setup with the git config of the repo in `cwd`, the one [`config_ssh`] leaves out.
+    #[cfg(test)]
     fn read(cwd: Option<&Path>) -> SshSetup {
-        let pattern = r"^(core\.sshcommand|ssh\.variant)$";
-        let config = git(&["config", "--get-regexp", pattern], cwd).unwrap_or_default();
-        let value = |key: &str| {
-            config
-                .lines()
-                .filter_map(|line| line.split_once(' '))
-                .filter(|(k, _)| *k == key)
-                .map(|(_, v)| v.to_string())
-                .next_back()
-        };
+        let text = git(&["config", "--get-regexp", SSH_KEYS], cwd).unwrap_or_default();
+        let (command, variant) = ssh_values(&text);
+        SshSetup::with_config(command, variant)
+    }
+
+    /// The setup with the system and user git config, read once per process. A read that fails
+    /// is not kept: that call goes without the config and the next one reads it again.
+    fn global() -> SshSetup {
+        static CONFIG: ConfigCache = ConfigCache::new();
+        let (command, variant) = CONFIG.get(|| config_ssh(&[], None));
+        SshSetup::with_config(command, variant)
+    }
+
+    fn with_config(command: Option<String>, variant: Option<String>) -> SshSetup {
         SshSetup {
             env_command: std::env::var("GIT_SSH_COMMAND").ok(),
             env_program: std::env::var_os("GIT_SSH").is_some(),
             env_variant: std::env::var("GIT_SSH_VARIANT").ok(),
-            command: value("core.sshcommand"),
-            variant: value("ssh.variant"),
+            command,
+            variant,
         }
     }
 
@@ -215,6 +317,86 @@ impl SshSetup {
             format!("{base} -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15")
         })
     }
+}
+
+type SshConfig = (Option<String>, Option<String>);
+
+/// The ssh settings of git config, kept once they were read.
+struct ConfigCache(std::sync::Mutex<Option<SshConfig>>);
+
+impl ConfigCache {
+    const fn new() -> ConfigCache {
+        ConfigCache(std::sync::Mutex::new(None))
+    }
+
+    /// What was kept, else what `read` gives, kept. A failed `read` is kept as nothing: a
+    /// `git config` that failed for a moment must not mean "no ssh settings" for the whole
+    /// process, as a missing key does.
+    fn get(&self, read: impl FnOnce() -> anyhow::Result<SshConfig>) -> SshConfig {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(config) = &*kept {
+            return config.clone();
+        }
+        match read() {
+            Ok(config) => kept.insert(config).clone(),
+            Err(_) => SshConfig::default(),
+        }
+    }
+}
+
+/// What `git config --get-regexp` matches: the keys of the ssh setup.
+const SSH_KEYS: &str = r"^(core\.sshcommand|ssh\.variant)$";
+
+/// `core.sshCommand` and `ssh.variant` from the system and the user git config, the user's
+/// winning, and from no repo: a repo the process happens to run in is neither the user's setup
+/// nor trusted by it. `--includes` follows the `[include]` of those files, as plain `git config`
+/// does (a scope flag turns it off); `includeIf "gitdir:"` rules depend on a repo, so they do not
+/// apply here. `env` and `cwd` are for the test; a key that is not there is no error,
+/// anything else `git config` fails with is.
+fn config_ssh(env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<SshConfig> {
+    let mut text = String::new();
+    for scope in ["--system", "--global"] {
+        text.push_str(&config_scope(scope, env, cwd)?);
+    }
+    Ok(ssh_values(&text))
+}
+
+fn config_scope(scope: &str, env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<String> {
+    let mut cmd = crate::process::command(git_exe()?);
+    cmd.args(["config", scope, "--includes", "--get-regexp", SSH_KEYS])
+        .stdin(Stdio::null());
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    let out = cmd.output().context("executar git (está no PATH?)")?;
+    match out.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        // Exit 1: no key of the pattern in this scope.
+        Some(1) => Ok(String::new()),
+        _ => anyhow::bail!(
+            "git config {scope} falhou: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+    }
+}
+
+/// The last `core.sshCommand` and `ssh.variant` of `git config --get-regexp` lines.
+fn ssh_values(config: &str) -> SshConfig {
+    let value = |key: &str| {
+        config
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.to_string())
+            .next_back()
+    };
+    (value("core.sshcommand"), value("ssh.variant"))
 }
 
 fn given(text: &Option<String>) -> Option<String> {
@@ -329,9 +511,19 @@ pub fn git(args: &[&str], cwd: Option<&Path>) -> anyhow::Result<String> {
     run(args, cwd, None)
 }
 
-fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<String> {
+/// Path of `git`, looked up once per process: `PATH` does not change under a running agsync.
+/// A failed lookup is not kept, so the next call reports it again.
+fn git_exe() -> anyhow::Result<&'static Path> {
+    static GIT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(exe) = GIT.get() {
+        return Ok(exe);
+    }
     let exe = crate::which::require("git").map_err(anyhow::Error::msg)?;
-    let mut cmd = crate::process::command(exe);
+    Ok(GIT.get_or_init(|| exe))
+}
+
+fn run(args: &[&str], cwd: Option<&Path>, ssh: Option<&str>) -> anyhow::Result<String> {
+    let mut cmd = crate::process::command(git_exe()?);
     cmd.args(args)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -450,6 +642,160 @@ profiles: []
         )
         .unwrap();
         assert_eq!(seen.trim(), "0 never");
+    }
+
+    #[test]
+    fn ssh_config_is_kept_once_read_and_a_failed_read_is_not() {
+        let cache = ConfigCache::new();
+        let reads = std::cell::Cell::new(0);
+        let fail = || {
+            reads.set(reads.get() + 1);
+            Err(anyhow::anyhow!("falhou"))
+        };
+        let good = || {
+            reads.set(reads.get() + 1);
+            Ok((Some("my-ssh".to_string()), None))
+        };
+        assert_eq!(cache.get(fail), SshConfig::default());
+        assert_eq!(cache.get(fail), SshConfig::default());
+        assert_eq!(reads.get(), 2, "a failure is read again");
+        assert_eq!(cache.get(good).0.as_deref(), Some("my-ssh"));
+        assert_eq!(cache.get(fail).0.as_deref(), Some("my-ssh"), "kept");
+        assert_eq!(reads.get(), 3, "a read that worked is not repeated");
+    }
+
+    #[test]
+    fn ssh_config_comes_from_system_and_user_never_from_the_repo_of_the_cwd() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let repo = dir.join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        git(&["init", "-q"], Some(&repo)).unwrap();
+        git(&["config", "core.sshCommand", "repo-ssh"], Some(&repo)).unwrap();
+        git(&["config", "ssh.variant", "repo-variant"], Some(&repo)).unwrap();
+        let system = dir.join("system");
+        let global = dir.join("global");
+        std::fs::write(
+            &system,
+            "[core]\n\tsshCommand = system-ssh\n[ssh]\n\tvariant = plink\n",
+        )
+        .unwrap();
+        std::fs::write(&global, "[core]\n\tsshCommand = user-ssh\n").unwrap();
+        let env = [
+            ("GIT_CONFIG_SYSTEM", system.as_path()),
+            ("GIT_CONFIG_GLOBAL", global.as_path()),
+        ];
+        let (command, variant) = config_ssh(&env, Some(&repo)).unwrap();
+        assert_eq!(
+            command.as_deref(),
+            Some("user-ssh"),
+            "the user wins over the system"
+        );
+        assert_eq!(
+            variant.as_deref(),
+            Some("plink"),
+            "the repo's variant is not read"
+        );
+    }
+
+    #[test]
+    fn ssh_config_follows_the_include_of_the_user_config() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let extra = dir.join("extra");
+        std::fs::write(&extra, "[core]\n\tsshCommand = included-ssh\n").unwrap();
+        let global = dir.join("global");
+        let path = extra.to_string_lossy().replace('\\', "/");
+        std::fs::write(&global, format!("[include]\n\tpath = {path}\n")).unwrap();
+        let none = dir.join("does-not-exist");
+        let env = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", global.as_path()),
+        ];
+        let (command, _) = config_ssh(&env, None).unwrap();
+        assert_eq!(command.as_deref(), Some("included-ssh"));
+    }
+
+    #[test]
+    fn a_missing_ssh_key_or_file_is_no_error_but_a_broken_config_is() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let none = dir.join("does-not-exist");
+        let empty = dir.join("empty");
+        std::fs::write(&empty, "[user]\n\tname = x\n").unwrap();
+        let missing = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", empty.as_path()),
+        ];
+        assert_eq!(config_ssh(&missing, None).unwrap(), SshConfig::default());
+        let broken = dir.join("broken");
+        std::fs::write(&broken, "[core\n\tsshCommand = x\n").unwrap();
+        let bad = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", broken.as_path()),
+        ];
+        assert!(config_ssh(&bad, None).is_err());
+    }
+
+    #[test]
+    fn resolver_asks_each_source_once_and_keeps_errors() {
+        let asked = std::cell::Cell::new(0);
+        let ask = |_: &str, git_ref: &str| {
+            asked.set(asked.get() + 1);
+            if git_ref == "bad" {
+                anyhow::bail!("fonte fora do ar");
+            }
+            Ok(format!("sha-{git_ref}"))
+        };
+        let resolver = Resolver::default();
+        assert_eq!(resolver.resolve_with("u", "main", ask).unwrap(), "sha-main");
+        assert_eq!(resolver.resolve_with("u", "main", ask).unwrap(), "sha-main");
+        assert_eq!(resolver.resolve_with("u", "dev", ask).unwrap(), "sha-dev");
+        assert_eq!(resolver.resolve_with("v", "main", ask).unwrap(), "sha-main");
+        assert_eq!(asked.get(), 3);
+
+        for _ in 0..2 {
+            let e = resolver.resolve_with("u", "bad", ask).unwrap_err();
+            assert_eq!(format!("{e:#}"), "fonte fora do ar");
+        }
+        assert_eq!(asked.get(), 4);
+    }
+
+    #[test]
+    fn prefetch_asks_in_parallel_up_to_the_limit_and_keeps_every_answer() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let running = AtomicUsize::new(0);
+        let peak = AtomicUsize::new(0);
+        let asked = AtomicUsize::new(0);
+        let ask = |url: &str, _: &str| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(now, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            running.fetch_sub(1, Ordering::SeqCst);
+            if url == "u3" {
+                anyhow::bail!("fonte fora do ar");
+            }
+            Ok(format!("sha-{url}"))
+        };
+        let mut pairs: Vec<(String, String)> = (0..6)
+            .map(|i| (format!("u{i}"), "main".to_string()))
+            .collect();
+        pairs.push(("u0".to_string(), "main".to_string()));
+
+        let resolver = Resolver::default();
+        resolver.prefetch_with(&pairs, 3, ask);
+        assert_eq!(asked.load(Ordering::SeqCst), 6, "each pair once");
+        assert!(peak.load(Ordering::SeqCst) > 1, "not in parallel");
+        assert!(peak.load(Ordering::SeqCst) <= 3, "over the limit");
+
+        let never = |_: &str, _: &str| -> anyhow::Result<String> { panic!("asked again") };
+        assert_eq!(
+            resolver.resolve_with("u2", "main", never).unwrap(),
+            "sha-u2"
+        );
+        let e = resolver.resolve_with("u3", "main", never).unwrap_err();
+        assert_eq!(format!("{e:#}"), "fonte fora do ar");
     }
 
     #[test]
@@ -596,6 +942,24 @@ profiles: []
         )
         .unwrap();
         assert_eq!(seen.trim(), "never");
+    }
+
+    #[test]
+    fn a_network_call_without_cwd_does_not_run_in_the_repo_agsync_runs_in() {
+        // The tests run inside the checkout of agsync: a plain call sees that repo.
+        let inside = "!git rev-parse --is-inside-work-tree 2>/dev/null || echo outside";
+        if git(&["rev-parse", "--is-inside-work-tree"], None).is_err() {
+            return;
+        }
+        let alias = format!("alias.agsyncwhere={inside}");
+        let plain = git(&["-c", &alias, "agsyncwhere"], None).unwrap();
+        assert_eq!(
+            plain.trim(),
+            "true",
+            "precondition: the process is in a repo"
+        );
+        let seen = network(&["-c", &alias, "agsyncwhere"], None).unwrap();
+        assert_eq!(seen.trim(), "outside");
     }
 
     #[test]

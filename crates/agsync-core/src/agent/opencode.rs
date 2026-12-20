@@ -34,6 +34,7 @@ const FILES: [&str; 2] = ["opencode.json", "opencode.jsonc"];
 pub struct OpenCode {
     exe: PathBuf,
     dir: PathBuf,
+    servers: super::Memo<BTreeMap<String, Value>>,
 }
 
 impl OpenCode {
@@ -46,7 +47,11 @@ impl OpenCode {
 
     /// Adapter for an explicit config dir.
     pub fn at(exe: PathBuf, dir: PathBuf) -> OpenCode {
-        OpenCode { exe, dir }
+        OpenCode {
+            exe,
+            dir,
+            servers: Default::default(),
+        }
     }
 
     fn files(&self) -> Vec<PathBuf> {
@@ -63,7 +68,11 @@ impl OpenCode {
     }
 
     /// Every MCP entry, v1 and v2, from both files.
-    fn servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
+    fn servers(&self) -> anyhow::Result<std::rc::Rc<BTreeMap<String, Value>>> {
+        self.servers.get(|| self.read_servers())
+    }
+
+    fn read_servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
         let mut found = BTreeMap::new();
         for file in self.files() {
             let Some(root) = read(&file)? else {
@@ -87,6 +96,7 @@ impl OpenCode {
 
     /// Cuts `name` out of both files: the v1 key always, the v2 key except in `keep_v2`.
     fn cut(&self, name: &str, keep_v2: Option<&Path>) -> anyhow::Result<()> {
+        self.servers.clear();
         for file in self.files() {
             let text = match std::fs::read_to_string(&file) {
                 Ok(text) => text,
@@ -163,6 +173,8 @@ impl Adapter for OpenCode {
     }
 
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
@@ -179,6 +191,8 @@ impl Adapter for OpenCode {
     }
 
     fn remove_mcp(&self, name: &str) -> anyhow::Result<()> {
+        // The plan read this before the prompt; the file may have changed since.
+        self.servers.clear();
         if self.written_hash(name)?.is_none() {
             return Ok(());
         }
@@ -437,6 +451,7 @@ mod tests {
         std::fs::write(tmp.path().join("opencode.jsonc"), JSONC).unwrap();
         let json = r#"{"mcp":{"servers":{"gone":{"type":"local","command":["other"]}}}}"#;
         std::fs::write(tmp.path().join("opencode.json"), json).unwrap();
+        oc.servers.clear();
 
         let mcps = oc.mcps().unwrap();
         assert_eq!(mcps.keys().collect::<Vec<_>>(), ["gone", "keep", "legacy"]);
@@ -491,6 +506,29 @@ mod tests {
         assert_eq!(oc.mcps().unwrap().keys().collect::<Vec<_>>(), ["keep"]);
 
         assert_eq!(without_entry(&text, "keep", false).unwrap(), None);
+    }
+
+    #[test]
+    fn remove_sees_what_changed_outside_after_the_plan_read() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("opencode.jsonc");
+        std::fs::write(&file, JSONC).unwrap();
+        let oc = OpenCode::at(PathBuf::from("opencode-not-called"), tmp.path().into());
+        assert!(oc.mcps().unwrap().contains_key("gone"));
+
+        // Removed by hand after the plan read it: nothing to do, not an error.
+        let by_hand = JSONC.replace(
+            r#"      "gone": { "type": "local", "command": ["gone"] },"#,
+            "",
+        );
+        std::fs::write(&file, by_hand).unwrap();
+        oc.remove_mcp("gone").unwrap();
+
+        // Created by hand after the plan read it: it is removed.
+        assert!(!oc.mcps().unwrap().contains_key("gone"));
+        std::fs::write(&file, JSONC).unwrap();
+        oc.remove_mcp("gone").unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("gone"));
     }
 
     #[test]
