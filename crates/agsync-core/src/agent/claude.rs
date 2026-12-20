@@ -471,11 +471,18 @@ impl Adapter for Claude {
     ) -> anyhow::Result<String> {
         let marketplace = self.ensure_marketplace(spec, managed)?;
         let id = format!("{}@{marketplace}", spec.name);
-        self.run(
-            &["plugin", "install", &id, "--scope", "user", "--json", "-y"],
-            true,
+        self.cache.take();
+        self.servers.clear();
+        let answer = cli::output(
+            self.command(&["plugin", "install", &id, "--scope", "user", "--json", "-y"]),
+            "claude plugin install",
         )?;
-        self.run(&["plugin", "update", &id, "--json", "-y"], true)?;
+        // A plugin that was already installed stays at its version on `install`: `update` moves
+        // it to what the marketplace has now (after a ref switch). One that `install` just put
+        // there already has it, and `update` would only start the CLI again to say so.
+        if !was_installed_now(&answer) {
+            self.run(&["plugin", "update", &id, "--json", "-y"], true)?;
+        }
         Ok(id)
     }
 
@@ -503,8 +510,44 @@ impl Adapter for Claude {
     }
 }
 
+/// Whether the answer of `claude plugin install --json` says the plugin was put there by this
+/// very call. Anything else (already installed, an answer this does not know) counts as not:
+/// the `update` runs, as it always did.
+fn was_installed_now(answer: &str) -> bool {
+    let Ok(answer) = serde_json::from_str::<serde_json::Value>(answer.trim()) else {
+        return false;
+    };
+    answer.get("outcome").and_then(|v| v.as_str()) == Some("ok")
+        && answer.get("installedVersion").is_none()
+        && answer
+            .get("message")
+            .and_then(|v| v.as_str())
+            .is_some_and(|m| m.starts_with("Successfully installed"))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_plain_fresh_install_skips_the_update() {
+        use super::was_installed_now as fresh;
+        // As the real CLI answered in a sandbox (2.1.348).
+        assert!(fresh(
+            r#"{"command":"install","outcome":"ok","plugin":"p@m","pluginId":"p@m","scope":"user","message":"Successfully installed plugin: p@m (scope: user)"}"#
+        ));
+        assert!(!fresh(
+            r#"{"command":"install","outcome":"ok","plugin":"p@m","pluginId":"p@m","scope":"user","message":"Plugin \"p@m\" is already installed (scope: user)","installedVersion":"1.0.0","availableVersion":"1.0.0"}"#
+        ));
+        assert!(!fresh(
+            r#"{"outcome":"ok","installedVersion":"1","message":"Successfully installed"}"#
+        ));
+        assert!(!fresh(
+            r#"{"outcome":"failed","message":"Successfully installed"}"#
+        ));
+        assert!(!fresh(r#"{"outcome":"ok"}"#), "an answer it does not know");
+        assert!(!fresh("not json"));
+        assert!(!fresh(""));
+    }
+
     use super::*;
     use crate::hash::hash_dir;
     use crate::tmp::TempDir;
