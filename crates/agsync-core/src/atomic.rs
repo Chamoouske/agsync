@@ -1,5 +1,6 @@
 //! Atomic file write: temp file in the same folder, then rename.
 
+use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -26,7 +27,14 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 }
 
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    std::fs::write(tmp, bytes).with_context(|| format!("gravar {}", tmp.display()))?;
+    let mut file =
+        std::fs::File::create(tmp).with_context(|| format!("gravar {}", tmp.display()))?;
+    file.write_all(bytes)
+        .with_context(|| format!("gravar {}", tmp.display()))?;
+    // Without this a crash after the rename can leave the new name over empty contents.
+    file.sync_all()
+        .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    drop(file);
     std::fs::rename(tmp, path).with_context(|| format!("renomear para {}", path.display()))?;
     Ok(())
 }
