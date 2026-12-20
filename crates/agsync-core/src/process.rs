@@ -1,7 +1,8 @@
 //! Child processes of agsync: the one place that builds a [`Command`].
 
 use std::ffi::OsStr;
-use std::process::Command;
+use std::process::{Child, Command, ExitStatus};
+use std::time::{Duration, Instant};
 
 /// A [`Command`] for `program`. On Windows, when agsync has no console window (the
 /// GUI desktop app, or a hidden background run), it carries `CREATE_NO_WINDOW`, so a
@@ -30,6 +31,58 @@ fn has_console_window() -> bool {
 #[cfg(not(windows))]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
+}
+
+/// Waits for `child` for at most `limit`. `None` means time ran out: the process, and on
+/// Windows the processes it started, were killed and reaped.
+pub fn wait_within(child: &mut Child, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
+    let end = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if Instant::now() >= end {
+            kill_tree(child);
+            let _ = child.wait();
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// Windows `kill` ends only the shim (`cmd`, `.cmd` files); `taskkill /T` ends what it ran.
+#[cfg(windows)]
+fn kill_tree(child: &mut Child) {
+    let mut cmd = command("taskkill");
+    cmd.args(["/PID", &child.id().to_string(), "/T", "/F"]);
+    let _ = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let _ = child.kill();
+}
+
+#[cfg(not(windows))]
+fn kill_tree(child: &mut Child) {
+    let _ = child.kill();
+}
+
+#[cfg(test)]
+/// A command that runs for 30 s.
+pub fn sleeper() -> Command {
+    #[cfg(windows)]
+    {
+        let mut cmd = command("ping");
+        cmd.args(["-n", "30", "127.0.0.1"]);
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        let mut cmd = command("sleep");
+        cmd.arg("30");
+        cmd
+    }
 }
 
 #[cfg(test)]
@@ -79,6 +132,23 @@ mod tests {
         let mut cmd = command("sh");
         cmd.args(["-c", "echo out; echo err 1>&2; exit 3"]);
         cmd
+    }
+
+    #[test]
+    fn wait_within_kills_a_process_that_outlives_the_limit() {
+        let start = Instant::now();
+        let mut child = sleeper().stdin(Stdio::null()).spawn().unwrap();
+        let done = wait_within(&mut child, Duration::from_millis(300)).unwrap();
+        assert!(done.is_none());
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(child.try_wait().unwrap().is_some(), "not reaped");
+    }
+
+    #[test]
+    fn wait_within_returns_the_status_of_a_process_that_ends_in_time() {
+        let mut child = echo_and_exit().stdin(Stdio::null()).spawn().unwrap();
+        let done = wait_within(&mut child, Duration::from_secs(20)).unwrap();
+        assert_eq!(done.and_then(|s| s.code()), Some(3));
     }
 
     #[test]
