@@ -347,7 +347,9 @@ const SSH_KEYS: &str = r"^(core\.sshcommand|ssh\.variant)$";
 
 /// `core.sshCommand` and `ssh.variant` from the system and the user git config, the user's
 /// winning, and from no repo: a repo the process happens to run in is neither the user's setup
-/// nor trusted by it. `env` and `cwd` are for the test; a key that is not there is no error,
+/// nor trusted by it. `--includes` follows the `[include]` of those files, as plain `git config`
+/// does (a scope flag turns it off); `includeIf "gitdir:"` rules depend on a repo, so they do not
+/// apply here. `env` and `cwd` are for the test; a key that is not there is no error,
 /// anything else `git config` fails with is.
 fn config_ssh(env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<SshConfig> {
     let mut text = String::new();
@@ -359,7 +361,7 @@ fn config_ssh(env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<SshCo
 
 fn config_scope(scope: &str, env: &[(&str, &Path)], cwd: Option<&Path>) -> anyhow::Result<String> {
     let mut cmd = crate::process::command(git_exe()?);
-    cmd.args(["config", scope, "--get-regexp", SSH_KEYS])
+    cmd.args(["config", scope, "--includes", "--get-regexp", SSH_KEYS])
         .stdin(Stdio::null());
     for (name, value) in env {
         cmd.env(name, value);
@@ -689,6 +691,24 @@ profiles: []
             Some("plink"),
             "the repo's variant is not read"
         );
+    }
+
+    #[test]
+    fn ssh_config_follows_the_include_of_the_user_config() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let extra = dir.join("extra");
+        std::fs::write(&extra, "[core]\n\tsshCommand = included-ssh\n").unwrap();
+        let global = dir.join("global");
+        let path = extra.to_string_lossy().replace('\\', "/");
+        std::fs::write(&global, format!("[include]\n\tpath = {path}\n")).unwrap();
+        let none = dir.join("does-not-exist");
+        let env = [
+            ("GIT_CONFIG_SYSTEM", none.as_path()),
+            ("GIT_CONFIG_GLOBAL", global.as_path()),
+        ];
+        let (command, _) = config_ssh(&env, None).unwrap();
+        assert_eq!(command.as_deref(), Some("included-ssh"));
     }
 
     #[test]
