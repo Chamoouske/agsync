@@ -90,6 +90,18 @@ impl BuildJob {
 /// secrets of the environment it runs in, and the log stays on disk. A secret that a command
 /// splits over two lines is not recognised.
 pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> {
+    build_within(dir, commands, log, BUILD_LIMIT)
+}
+
+/// How long each build command may run before it is killed.
+const BUILD_LIMIT: Duration = Duration::from_secs(10 * 60);
+
+fn build_within(
+    dir: &Path,
+    commands: &[String],
+    log: &Path,
+    limit: Duration,
+) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -108,13 +120,20 @@ pub fn build(dir: &Path, commands: &[String], log: &Path) -> anyhow::Result<()> 
             copy_redacted(child.stdout.take(), &out),
             copy_redacted(child.stderr.take(), &out),
         ];
-        let status = child
-            .wait()
+        let status = crate::process::wait_within(&mut child, limit)
             .with_context(|| format!("executar '{command}'"))?;
         for done in copies {
             // A process the command left running keeps the pipe open: do not wait for it.
             let _ = done.recv_timeout(PIPE_GRACE);
         }
+        let Some(status) = status else {
+            write_line(&out, "tempo esgotado")?;
+            anyhow::bail!(
+                "build passou de {} s em '{command}' e foi encerrado; log: {}",
+                limit.as_secs(),
+                log.display()
+            );
+        };
         if !status.success() {
             let code = status.code().unwrap_or(-1);
             write_line(&out, &format!("exit {code}"))?;
@@ -304,6 +323,30 @@ mod tests {
         let log = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap();
         let text = std::fs::read_to_string(log.path()).unwrap();
         assert!(text.contains("antes") && text.contains("exit 4"), "{text}");
+    }
+
+    #[test]
+    fn a_build_that_does_not_end_is_killed_and_the_error_names_the_command() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let log = tmp.path().join("build.log");
+        let slow = if cfg!(windows) {
+            "ping -n 30 127.0.0.1 >nul"
+        } else {
+            "sleep 30"
+        };
+        let commands = vec![slow.to_string()];
+        let started = std::time::Instant::now();
+        let err = build_within(tmp.path(), &commands, &log, Duration::from_millis(300))
+            .unwrap_err()
+            .to_string();
+        assert!(started.elapsed() < Duration::from_secs(20), "{err}");
+        assert!(err.contains(slow) && err.contains("encerrado"), "{err}");
+        assert!(!is_built(tmp.path(), &commands));
+        assert!(
+            std::fs::read_to_string(&log)
+                .unwrap()
+                .contains("tempo esgotado")
+        );
     }
 
     #[test]
