@@ -1,4 +1,4 @@
-# gitleaks: secrets committed in the history. Run: gitleaks git --redact
+# gitleaks: secrets committed in the history. Run: gitleaks git --redact --verbose --log-opts=HEAD
 title = "agsync"
 
 [extend]

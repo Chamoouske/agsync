@@ -21,6 +21,8 @@ Toda mudança entra em `stage` ou `master` por PR. Os rulesets `stage` ([`.githu
 - o check `conventional commits` do workflow `conventional-commits`;
 - nenhum push direto, force push ou remoção da branch.
 
+Se o `quality` achar algo no passo do gitleaks, o log mostra arquivo, linha e commit (o valor fica escondido). Segredo de verdade: troque o segredo no serviço de origem; apagar num commit novo não resolve, porque o histórico da branch também é varrido. Token falso de teste: acrescente uma linha com o motivo em `[[allowlists]]` do `.gitleaks.toml`. Dependência apontada pelo `cargo machete`: remova do `Cargo.toml`.
+
 O `master` exige também o check `master pull request` do workflow `master-pr`. Ele falha quando a branch do PR não é `stage` nem `release/manifests-*` deste repo, ou quando o título do PR não segue Conventional Commits (o squash usa o título). Um check obrigatório vale pelo commit, não pelo PR: dois PRs com o mesmo commit no topo dividem o resultado. Por isso o check também confere todo outro PR aberto para `master` com o mesmo commit no topo, e fica vermelho se algum deles estiver fora da regra. Depois de fechar o PR errado, rode o check de novo no PR certo (Re-run jobs). Os PRs para `stage` não rodam o workflow `master-pr`.
 
 Só o `master` exige também a branch do PR atualizada com `master` antes do merge. O `stage` não exige, senão o PR `master` -> `stage` nunca poderia ser mergeado.

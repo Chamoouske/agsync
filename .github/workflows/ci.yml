@@ -91,7 +91,10 @@ jobs:
         run: cargo machete
 
       - name: Check the history for committed secrets
-        run: gitleaks git --no-banner --redact .
+        # Only the history of this branch (HEAD), not every branch of the repo: a secret
+        # on someone else's branch must not fail every PR. --redact hides the value;
+        # --verbose prints the file, line and commit.
+        run: gitleaks git --no-banner --redact --verbose --log-opts=HEAD .
 
   manifests:
     name: manifests
