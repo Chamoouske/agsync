@@ -63,6 +63,7 @@ check "which.rs asks for the audit" crates/agsync-core/src/which.rs 'fn a() {}' 
 check "compose.rs asks for the audit" crates/agsync-core/src/compose.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
 check "validate.rs asks for the audit" crates/agsync-core/src/validate.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
 check "desktop build.rs asks for the audit" crates/agsync-desktop/build.rs 'fn main() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "legacy/windows.rs asks for the audit" crates/agsync-core/src/legacy/windows.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
 check "other host file stays unmarked" crates/agsync-core/src/host/other.rs 'fn a() {}' 'security-auditor:\*\* nenhum padrão sensível conhecido'
 # Windows file systems refuse "|" in a name (Git Bash reports MINGW), so that case runs elsewhere.
 case $(uname -s) in

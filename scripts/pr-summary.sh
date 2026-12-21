@@ -37,7 +37,7 @@ areas=(
   "apply e rollback|(^|/)(apply|rollback|deliver)(\\.rs|/)"
   "dependências|(^|/)(Cargo\\.(toml|lock)|package(-lock)?\\.json|deny\\.toml)$"
   "CI e scripts|^\\.github/|^scripts/.*\\.sh$|^install\\.(sh|ps1)$"
-  "processos, git e rede|^crates/agsync-core/src/(git|process|self_update|update|wrapper|plugin|manifest|machine|uninstall|hook|cleanup|source|mcp|background|which|compose|validate)\\.rs$|^crates/agsync-core/src/(mcp_run|shell|schedule)/|^crates/agsync-core/src/host/wsl\\.rs$|^(crates/agsync-desktop/)?build\\.rs$|^packaging/|\\.ps1$|^\\.claude/"
+  "processos, git e rede|^crates/agsync-core/src/(git|process|self_update|update|wrapper|plugin|manifest|machine|uninstall|hook|cleanup|source|mcp|background|which|compose|validate)\\.rs$|^crates/agsync-core/src/(mcp_run|shell|schedule)/|^crates/agsync-core/src/(host/wsl\\.rs$|legacy/)|^(crates/agsync-desktop/)?build\\.rs$|^packaging/|\\.ps1$|^\\.claude/"
 )
 # These areas call for the security-auditor.
 audit_areas="segredo|IPC do desktop|config dos agentes|apply e rollback|dependências|CI e scripts|processos, git e rede"

@@ -16,7 +16,7 @@ Os PRs `stage` -> `master` e `master` -> `stage` são sempre mergeados com merge
 Toda mudança entra em `stage` ou `master` por PR. Os rulesets `stage` ([`.github/rulesets/stage.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/stage.json)) e `master` ([`.github/rulesets/master.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/master.json)) exigem:
 
 - os checks `check (ubuntu-latest)` e `check (windows-latest)` do workflow `ci` (`cargo fmt --check`, `cargo clippy -D warnings` com os lints de qualidade em deny, definidos em `[workspace.lints]`, e `cargo test`), vindos do GitHub Actions;
-- o check `quality` do workflow `ci` (`scripts/check-standards.sh`, `cargo deny check`, `cargo machete` e `gitleaks`);
+- o check `quality` do workflow `ci` (`scripts/check-standards.sh`, `cargo deny check` (raiz e app desktop), `cargo machete` e `gitleaks`);
 - os checks `desktop (ubuntu-latest)` e `desktop (windows-latest)` do workflow `desktop` (build do frontend, `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` em `crates/agsync-desktop`); num PR que não mexe em `crates/agsync-desktop/`, `crates/agsync-core/` nem no workflow, os passos são pulados e o check passa;
 - o check `conventional commits` do workflow `conventional-commits`;
 - nenhum push direto, force push ou remoção da branch.
