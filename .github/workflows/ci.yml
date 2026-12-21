@@ -62,6 +62,14 @@ jobs:
             -W clippy::too_many_arguments -W clippy::undocumented_unsafe_blocks 2>&1 \
             | scripts/check-clippy-baseline.sh .github/clippy-baseline
 
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2.91.5
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Check advisories, licenses, banned crates and sources
+        run: cargo deny check
+
   manifests:
     name: manifests
     runs-on: ubuntu-latest

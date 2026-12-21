@@ -8,14 +8,30 @@ set -euo pipefail
 
 baseline_file=${1:?usage: check-clippy-baseline.sh BASELINE_FILE}
 baseline=$(tr -d '[:space:]' < "$baseline_file")
+case $baseline in
+  '' | *[!0-9]*)
+    echo "::error::$baseline_file must hold one whole number, got '$baseline'"
+    exit 1
+    ;;
+esac
 
 count=0
+broken=0
 while IFS= read -r line || [ -n "$line" ]; do
+  if [[ "$line" =~ ^error || "$line" =~ \.rs:[0-9]+:[0-9]+:\ error ]]; then
+    echo "$line"
+    broken=1
+  fi
   if [[ "$line" =~ \.rs:[0-9]+:[0-9]+:\ warning ]]; then
     echo "$line"
     count=$((count + 1))
   fi
 done
+
+if [ "$broken" -eq 1 ]; then
+  echo "::error::clippy did not finish (build error above); the warning count is not valid"
+  exit 1
+fi
 
 echo "clippy warnings: $count (baseline $baseline)"
 if [ "$count" -gt "$baseline" ]; then
