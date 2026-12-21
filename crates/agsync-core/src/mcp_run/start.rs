@@ -42,8 +42,10 @@ pub fn start(mut cmd: Command) -> anyhow::Result<i32> {
 #[cfg(windows)]
 fn leave_console_events_to_the_child() {
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    // SAFETY: Windows calls this with a console event code; the body touches no memory.
     unsafe extern "system" fn handled(_event: u32) -> windows_sys::core::BOOL {
         1
     }
+    // SAFETY: `handled` has the signature the console expects and touches no memory.
     unsafe { SetConsoleCtrlHandler(Some(handled), 1) };
 }

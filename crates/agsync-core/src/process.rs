@@ -23,6 +23,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// Whether this process shows a console window its children can share.
 #[cfg(windows)]
 fn has_console_window() -> bool {
+    // SAFETY: GetConsoleWindow takes no arguments and has no preconditions.
     let window = unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() };
     !window.is_null()
 }
