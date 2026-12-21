@@ -4,6 +4,34 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.1] - 2026-12-21
+
+### Alterado
+
+- Não regrava state.json por item sem mudança no apply (#262)
+- Which::find preguiçoso e git resolvido uma vez por processo (#263)
+- Lê o git config de ssh uma vez por processo antes das chamadas de rede (#264)
+- Cache da config parseada do agente até a próxima escrita (#265)
+- Hash de skill uma vez por pasta e só das skills planejadas (#266)
+- Git::Resolver, cada url e ref resolvidos uma vez por execução (fase 1) (#267)
+- Resolve as fontes git em paralelo, até 8 por vez (fase 2) (#268)
+- Log de build com redator único, buffer e dedup correto (#271)
+- Helper único para os comandos que bloqueiam (#273)
+- Check lê a Key uma vez (#274)
+- Plugin update só quando o install não acabou de instalar (#275)
+- Um checkout por repo de skill em sources/_skills (PER-144) (#276)
+
+### Corrigido
+
+- Prazo nos CLIs dos agentes e nos builds (#269)
+- Fsync do arquivo temporário antes do rename (#270)
+- Bandeja reconhece a CLI atualizada sem reiniciar (PER-147) (#272)
+- Config ssh do git lida do sistema e do usuário, sem guardar falha (PER-151) (#277)
+- Encerrar o grupo de processos do build no prazo, no Unix (PER-152) (#278)
+- Git de rede roda numa pasta neutra, sem ler a config do repo do cwd (#279)
+
+[0.26.1]: https://github.com/Chamoouske/agsync/compare/v0.26.0...v0.26.1
+
 ## [0.26.0] - 2026-12-19
 
 ### Adicionado
