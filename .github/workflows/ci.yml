@@ -41,8 +41,10 @@ jobs:
     name: quality
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Check the project standards
         run: scripts/check-standards.sh
@@ -65,13 +67,19 @@ jobs:
             -W clippy::too_many_arguments -W clippy::undocumented_unsafe_blocks 2>&1 \
             | scripts/check-clippy-baseline.sh .github/clippy-baseline
 
-      - name: Install cargo-deny
+      - name: Install cargo-deny, cargo-machete and gitleaks
         uses: taiki-e/install-action@v2.91.5
         with:
-          tool: cargo-deny@0.22.3
+          tool: cargo-deny@0.22.3,cargo-machete@0.10.1,gitleaks@8.30.1
 
       - name: Check advisories, licenses, banned crates and sources
         run: cargo deny check
+
+      - name: Check for dependencies that are declared and never used
+        run: cargo machete
+
+      - name: Check the history for committed secrets
+        run: gitleaks git --no-banner --redact .
 
   manifests:
     name: manifests

@@ -16,7 +16,7 @@ Os PRs `stage` -> `master` e `master` -> `stage` são sempre mergeados com merge
 Toda mudança entra em `stage` ou `master` por PR. Os rulesets `stage` ([`.github/rulesets/stage.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/stage.json)) e `master` ([`.github/rulesets/master.json`](https://github.com/Chamoouske/agsync/blob/stage/.github/rulesets/master.json)) exigem:
 
 - os checks `check (ubuntu-latest)` e `check (windows-latest)` do workflow `ci` (`cargo fmt --check`, `cargo clippy -D warnings` e `cargo test`), vindos do GitHub Actions;
-- o check `quality` do workflow `ci` (`scripts/check-standards.sh`, clippy estendido contra a contagem-base em `.github/clippy-baseline` e `cargo deny check`);
+- o check `quality` do workflow `ci` (`scripts/check-standards.sh`, clippy estendido contra a contagem-base em `.github/clippy-baseline` e `cargo deny check`, `cargo machete` e `gitleaks`);
 - os checks `desktop (ubuntu-latest)` e `desktop (windows-latest)` do workflow `desktop` (build do frontend, `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test` em `crates/agsync-desktop`); num PR que não mexe em `crates/agsync-desktop/`, `crates/agsync-core/` nem no workflow, os passos são pulados e o check passa;
 - o check `conventional commits` do workflow `conventional-commits`;
 - nenhum push direto, force push ou remoção da branch.
@@ -38,7 +38,7 @@ gh api -X PUT repos/Chamoouske/agsync/rulesets/27474564 --input .github/rulesets
 
 | workflow | quando | o que faz |
 |---|---|---|
-| `ci` | push, PR e chamado pelo `release` | job `check` (fmt, clippy, testes) em Windows e Linux; job `quality` (regras de `scripts/check-standards.sh`, clippy estendido e cargo-deny, em Linux); job `manifests` (actionlint, testes dos scripts, manifests contra o binário publicado, schemas) |
+| `ci` | push, PR e chamado pelo `release` | job `check` (fmt, clippy, testes) em Windows e Linux; job `quality` (regras de `scripts/check-standards.sh`, clippy estendido, cargo-deny, cargo-machete e gitleaks, em Linux); job `manifests` (actionlint, testes dos scripts, manifests contra o binário publicado, schemas) |
 | `desktop` | push em `stage` ou `master` e PR | job `desktop` (build do frontend, fmt, clippy e testes do app desktop) em Windows e Linux; em PR, só roda os passos se o PR mexe no desktop ou no `agsync-core` |
 | `conventional-commits` | PR (aberto, editado, push ou reaberto) | check `conventional commits`: título do PR e commits (fora merges) em Conventional Commits |
 | `master-pr` | PR para `master` (aberto, editado, push ou reaberto) | check `master pull request`: branch do PR é `stage` ou `release/manifests-*` e título em Conventional Commits, neste PR e em todo PR aberto para `master` com o mesmo commit no topo (`scripts/check-master-pr.sh`) |

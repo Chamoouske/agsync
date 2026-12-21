@@ -1,0 +1,12 @@
+# gitleaks: secrets committed in the history. Run: gitleaks git --redact
+title = "agsync"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake tokens that tests plant to prove secrets are redacted from logs and errors"
+regexes = [
+  '''ghp_sondagem0001''',
+  '''ghp_so-do-ambiente-4242''',
+]
