@@ -10,7 +10,8 @@
 #   console-na-ui       desktop UI (not mock.js): no console.* calls
 #
 # Production Rust = outside tests/, examples/, benches/, tests.rs and *_test(s).rs,
-# and above the first `#[cfg(test)]` of the file.
+# and outside a `#[cfg(test)] mod name {` block (to the end of the file). A
+# `#[cfg(test)]` on a single fn or impl does not switch the rules off.
 #
 # Old violations are kept in scripts/standards-allow.txt as "rule path max":
 # more violations than max in that file fails; fewer asks to lower max.
@@ -20,9 +21,15 @@ root=$(cd "${1:-$(dirname "$0")/..}" && pwd)
 allow_file="$root/scripts/standards-allow.txt"
 
 awk_rules='
-function strip(s) { sub(/\/\/.*/, "", s); return s }
-BEGIN { intest = 0 }
-$0 ~ /^[[:space:]]*#\[cfg\(test\)\]/ { intest = 1 }
+function strip(s) { gsub(/:\/\//, ":##", s); sub(/\/\/.*/, "", s); return s }
+BEGIN { intest = 0; pending = 0 }
+# `#[cfg(test)]` switches the rules off only when it opens a test module; on a single
+# item (a fn, an impl) the rules stay on.
+pending && $0 !~ /^[[:space:]]*(#\[|\/\/|$)/ {
+  if ($0 ~ /^[[:space:]]*(pub(\([a-z]+\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) intest = 1
+  pending = 0
+}
+$0 ~ /^[[:space:]]*#\[cfg\(test\)\]/ { pending = 1 }
 {
   line = $0
   code = strip(line)
@@ -34,20 +41,32 @@ $0 ~ /^[[:space:]]*#\[cfg\(test\)\]/ { intest = 1 }
     if (prod && !intest && crates && code ~ /(^|[^a-zA-Z0-9_])(println|eprintln|print|eprint|dbg)!/) {
       print "print-fora-da-cli\t" F ":" NR ": " line
     }
-    if (code ~ /#!?\[allow\(/ && line !~ /\/\/|reason[[:space:]]*=/ && prev !~ /^[[:space:]]*\/\//) {
+    if (code ~ /(#!?\[allow\(|cfg_attr\([^]]*allow\()/ && line !~ /\/\/|reason[[:space:]]*=/ && prev !~ /^[[:space:]]*\/\//) {
       print "allow-sem-motivo\t" F ":" NR ": " line
     }
   }
   if (todo && line ~ /(^|[^A-Za-z0-9_])(TODO|FIXME)([^A-Za-z0-9_]|$)/) print "todo-solto\t" F ":" NR ": " line
-  if (ui && code ~ /console\.(log|debug|info|warn|error)\(/) print "console-na-ui\t" F ":" NR ": " line
+  if (ui && code ~ /console\.[a-z]+\(/) print "console-na-ui\t" F ":" NR ": " line
   prev = line
 }
 '
 
 violations=$(mktemp)
-trap 'rm -f "$violations"' EXIT
+list=$(mktemp)
+trap 'rm -f "$violations" "$list"' EXIT
 
-while IFS= read -r file; do
+# -z keeps names with accents as they are. A git failure or an empty list must fail:
+# a check that looked at nothing cannot say "ok".
+if ! git -C "$root" ls-files -z --cached --others --exclude-standard > "$list"; then
+  echo "::error::git ls-files failed in $root; no file was checked"
+  exit 1
+fi
+if [ ! -s "$list" ]; then
+  echo "::error::no file to check in $root"
+  exit 1
+fi
+
+while IFS= read -r -d '' file; do
   [ -f "$root/$file" ] || continue
   kind=other prod=0 crates=0 todo=0 ui=0
   case $file in
@@ -68,7 +87,7 @@ while IFS= read -r file; do
   esac
   awk -v F="$file" -v kind="$kind" -v prod="$prod" -v crates="$crates" -v todo="$todo" -v ui="$ui" \
     "$awk_rules" "$root/$file" >> "$violations"
-done < <(git -C "$root" ls-files --cached --others --exclude-standard)
+done < "$list"
 
 failed=0
 while IFS=$'\t' read -r group count; do
@@ -87,6 +106,15 @@ while IFS=$'\t' read -r group count; do
     echo "::notice::$rule in $path: $count left, lower the number in scripts/standards-allow.txt from $max"
   fi
 done < <(awk -F'\t' '{ split($2, a, ":"); n[$1 " " a[1]]++ } END { for (k in n) print k "\t" n[k] }' "$violations" | sort)
+
+# A repeated entry would silently switch the rule off for the file.
+if [ -f "$allow_file" ]; then
+  dup=$(awk '$1 !~ /^#/ && NF >= 2 { print $1 " " $2 }' "$allow_file" | sort | uniq -d)
+  if [ -n "$dup" ]; then
+    echo "::error::$allow_file: repeated entry: $dup"
+    failed=1
+  fi
+fi
 
 # An allowed entry whose file no longer has any violation must be removed.
 if [ -f "$allow_file" ]; then

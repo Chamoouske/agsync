@@ -57,6 +57,32 @@ expect "TODO inside a word" 0 $core 'let todo_list = 1;'
 expect "console.log in the UI" 1 crates/agsync-desktop/ui/app.js 'console.log(x);'
 expect "console.info in the mock" 0 crates/agsync-desktop/ui/mock.js 'console.info(x);'
 
+# #[cfg(test)] on one item does not switch the rules off; on a test module it does.
+expect "cfg(test) on a fn keeps the rules on" 1 $core $'#[cfg(test)]\nfn helper() {}\nfn a() {\n    unsafe { f() };\n}'
+expect "cfg(test) on a pub fn keeps the rules on" 1 $core $'#[cfg(test)]\npub fn helper() {}\nfn a() { println!("x"); }'
+expect "cfg(test) on a mod with another attribute" 0 $core $'#[cfg(test)]\n#[allow(clippy::unwrap_used)] // tests\nmod t {\n    fn a() { unsafe { f() }; }\n}'
+expect "cfg(test) on a pub(crate) mod" 0 $core $'#[cfg(test)]\npub(crate) mod t {\n    fn a() { unsafe { f() }; }\n}'
+
+expect "cfg_attr allow without a reason" 1 $core '#[cfg_attr(test, allow(dead_code))]'
+expect "any console method in the UI" 1 crates/agsync-desktop/ui/app.js 'console.table(x);'
+expect "// inside a string does not hide the code" 1 $core 'let u = "https://x"; unsafe { f() };'
+expect "accented file name is checked" 1 crates/agsync-core/src/ação.rs 'fn a() { println!("x"); }'
+expect "repeated allow entry" 1 $core 'fn a() {}' $'unsafe-sem-safety x.rs 1\nunsafe-sem-safety x.rs 5'
+
 expect "allowed entry without a number" 1 $core 'fn a() {}' 'unsafe-sem-safety x.rs'
+
+# A git failure or no file at all must not read as "ok".
+plain="$work/not-a-repo"
+mkdir -p "$plain"
+got=0
+"$script" "$plain" > /dev/null 2>&1 || got=$?
+if [ "$got" = 1 ]; then echo "ok   outside a git repo"; else echo "FAIL outside a git repo: want exit 1 got $got"; failures=$((failures + 1)); fi
+
+empty="$work/empty-repo"
+mkdir -p "$empty"
+git -C "$empty" init -q
+got=0
+"$script" "$empty" > /dev/null 2>&1 || got=$?
+if [ "$got" = 1 ]; then echo "ok   empty repo"; else echo "FAIL empty repo: want exit 1 got $got"; failures=$((failures + 1)); fi
 
 exit "$failures"
