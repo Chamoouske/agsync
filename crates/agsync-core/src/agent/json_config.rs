@@ -19,22 +19,29 @@ use crate::mcp::McpSpec;
 pub struct JsonConfig {
     pub file: PathBuf,
     key: &'static str,
+    servers: super::Memo<Map<String, Value>>,
 }
 
 impl JsonConfig {
     pub fn new(file: PathBuf, key: &'static str) -> JsonConfig {
-        JsonConfig { file, key }
+        JsonConfig {
+            file,
+            key,
+            servers: Default::default(),
+        }
     }
 
     /// Every entry under the key; empty when the file or the key is missing.
-    pub fn servers(&self) -> anyhow::Result<Map<String, Value>> {
-        let Some(root) = self.parse()? else {
-            return Ok(Map::new());
-        };
-        let servers = root
-            .to_serde_value()
-            .and_then(|v| v.get(self.key).and_then(Value::as_object).cloned());
-        Ok(servers.unwrap_or_default())
+    pub fn servers(&self) -> anyhow::Result<std::rc::Rc<Map<String, Value>>> {
+        self.servers.get(|| {
+            let Some(root) = self.parse()? else {
+                return Ok(Map::new());
+            };
+            let servers = root
+                .to_serde_value()
+                .and_then(|v| v.get(self.key).and_then(Value::as_object).cloned());
+            Ok(servers.unwrap_or_default())
+        })
     }
 
     /// Creates or replaces the entry `name`.
@@ -51,6 +58,7 @@ impl JsonConfig {
                 servers.append(name, value);
             }
         }
+        self.servers.clear();
         crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
     }
 
@@ -64,6 +72,7 @@ impl JsonConfig {
             return Ok(());
         };
         prop.remove();
+        self.servers.clear();
         crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
     }
 
@@ -242,6 +251,22 @@ mod tests {
     }
 
     #[test]
+    fn servers_are_read_once_and_every_write_clears_them() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let config = JsonConfig::new(tmp.path().join("settings.json"), "mcpServers");
+        std::fs::write(&config.file, FIXTURE).unwrap();
+        let before = config.servers().unwrap().len();
+
+        std::fs::write(&config.file, "{}").unwrap();
+        assert_eq!(config.servers().unwrap().len(), before, "read again");
+
+        config.set("a", &json!({"command": "c"})).unwrap();
+        assert_eq!(config.servers().unwrap().keys().collect::<Vec<_>>(), ["a"]);
+        config.remove("a").unwrap();
+        assert!(config.servers().unwrap().is_empty());
+    }
+
+    #[test]
     fn creates_a_missing_or_blank_file() {
         let tmp = TempDir::new("agsync-test").unwrap();
         let config = JsonConfig::new(tmp.path().join("sub").join("mcp.json"), "mcpServers");
@@ -255,6 +280,7 @@ mod tests {
         );
 
         std::fs::write(&config.file, "  \n").unwrap();
+        config.servers.clear();
         assert!(config.servers().unwrap().is_empty());
         config.set("y", &json!({"command": "c"})).unwrap();
         assert_eq!(config.servers().unwrap().len(), 1);

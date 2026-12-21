@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::git::{self, Resolver};
 use crate::manifest::{Manifest, selected};
 use crate::paths::Dirs;
 use crate::source::{self, BuildJob};
@@ -46,6 +46,26 @@ impl Watched {
     }
 }
 
+/// Every `(git, ref)` the sources of `manifest` need resolved, in manifest order: MCPs with
+/// a source, then git skills. Only items of the active profiles.
+pub fn source_pairs(manifest: &Manifest, active: &[String]) -> Vec<(String, String)> {
+    let mcps = manifest.mcps.values().map(|m| &m.value).filter_map(|mcp| {
+        let src = mcp.source.as_ref()?;
+        selected(&mcp.profiles, active)
+            .then(|| (src.git.clone(), src.git_ref.clone().unwrap_or_default()))
+    });
+    let skills = manifest
+        .skills
+        .iter()
+        .map(|s| &s.value)
+        .filter_map(|skill| {
+            let (url, git_ref) = (skill.git.as_ref()?, skill.git_ref.as_ref()?);
+            skill.path.as_ref()?;
+            selected(&skill.profiles, active).then(|| (url.clone(), git_ref.clone()))
+        });
+    mcps.chain(skills).collect()
+}
+
 /// Sources by item name, plus the items held back and why.
 #[derive(Debug, Default)]
 pub struct Resolved {
@@ -61,7 +81,13 @@ pub struct Resolved {
 impl Resolved {
     /// Resolves refs to SHAs for items of active profiles. MCPs are not cloned here (that
     /// happens with the build, after confirmation); skills are checked out, never built.
-    pub fn new(manifest: &Manifest, active: &[String], dirs: &Dirs) -> Resolved {
+    pub fn new(
+        manifest: &Manifest,
+        active: &[String],
+        dirs: &Dirs,
+        resolver: &Resolver,
+    ) -> Resolved {
+        resolver.prefetch(&source_pairs(manifest, active));
         let mut resolved = Resolved::default();
         let sources = std::path::absolute(dirs.sources()).unwrap_or_else(|_| dirs.sources());
         for (name, mcp) in &manifest.mcps {
@@ -74,6 +100,7 @@ impl Resolved {
             }
             let git_ref = src.git_ref.clone().unwrap_or_default();
             match mcp_source(
+                resolver,
                 name,
                 &src.git,
                 &git_ref,
@@ -91,7 +118,6 @@ impl Resolved {
                 }
             }
         }
-        let mut fetched = Fetched::default();
         for skill in &manifest.skills {
             let skill = &skill.value;
             let (Some(url), Some(git_ref), Some(path)) = (&skill.git, &skill.git_ref, &skill.path)
@@ -102,7 +128,7 @@ impl Resolved {
                 continue;
             }
             let name = skill.name();
-            match fetched.skill_source(&name, url, git_ref, path, &sources) {
+            match skill_source(resolver, url, git_ref, path, &sources) {
                 Ok(found) => {
                     resolved.watch(url, git_ref, &found.sha);
                     resolved.skills.insert(name, found);
@@ -124,6 +150,7 @@ impl Resolved {
 }
 
 fn mcp_source(
+    resolver: &Resolver,
     name: &str,
     url: &str,
     git_ref: &str,
@@ -131,7 +158,9 @@ fn mcp_source(
     build: &[String],
     sources: &Path,
 ) -> Result<McpSource, String> {
-    let sha = git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))?;
+    let sha = resolver
+        .resolve(url, git_ref)
+        .map_err(|e| format!("fonte inacessível: {e:#}"))?;
     let missing = source::missing_requires(requires);
     if !missing.is_empty() {
         return Err(format!(
@@ -151,62 +180,24 @@ fn mcp_source(
     Ok(McpSource { sha, dir, job })
 }
 
-/// Git work already done in this run, so skills from the same `git` and `ref` (as a
-/// `paths` entry gives) resolve the ref once and fetch the repo once.
-#[derive(Default)]
-struct Fetched {
-    shas: BTreeMap<(String, String), Result<String, String>>,
-    checkouts: BTreeMap<(String, String), PathBuf>,
-}
-
-impl Fetched {
-    fn skill_source(
-        &mut self,
-        name: &str,
-        url: &str,
-        git_ref: &str,
-        path: &str,
-        sources: &Path,
-    ) -> Result<SkillSource, String> {
-        let sha = self.resolve(url, git_ref)?;
-        let checkout = source::checkout_dir(sources, name, &sha);
-        self.ensure_checkout(url, git_ref, &sha, &checkout)
-            .map_err(|e| format!("checkout falhou: {e:#}"))?;
-        let dir = checkout.join(path);
-        if !dir.join("SKILL.md").is_file() {
-            return Err(format!("'{path}' sem SKILL.md em {url} ({sha})"));
-        }
-        Ok(SkillSource { sha, dir })
+/// The skill at `path` of `url` at the commit `git_ref` names now. Skills of one repo and commit
+/// share one checkout (`source::skills_checkout_dir`), made on the first one that asks.
+fn skill_source(
+    resolver: &Resolver,
+    url: &str,
+    git_ref: &str,
+    path: &str,
+    sources: &Path,
+) -> Result<SkillSource, String> {
+    let sha = resolver
+        .resolve(url, git_ref)
+        .map_err(|e| format!("fonte inacessível: {e:#}"))?;
+    let checkout = source::skills_checkout_dir(sources, url, &sha);
+    source::ensure_checkout(url, git_ref, &sha, &checkout)
+        .map_err(|e| format!("checkout falhou: {e:#}"))?;
+    let dir = checkout.join(path);
+    if !dir.join("SKILL.md").is_file() {
+        return Err(format!("'{path}' sem SKILL.md em {url} ({sha})"));
     }
-
-    fn resolve(&mut self, url: &str, git_ref: &str) -> Result<String, String> {
-        let key = (url.to_string(), git_ref.to_string());
-        self.shas
-            .entry(key)
-            .or_insert_with(|| {
-                git::resolve(url, git_ref).map_err(|e| format!("fonte inacessível: {e:#}"))
-            })
-            .clone()
-    }
-
-    /// Checks out `sha` into `dir`, from a checkout of the same commit made earlier in
-    /// this run when there is one, else from `url`.
-    fn ensure_checkout(
-        &mut self,
-        url: &str,
-        git_ref: &str,
-        sha: &str,
-        dir: &Path,
-    ) -> anyhow::Result<()> {
-        let key = (url.to_string(), sha.to_string());
-        match self.checkouts.get(&key) {
-            Some(sibling) => {
-                let sibling = sibling.to_string_lossy().to_string();
-                source::ensure_checkout(&sibling, sha, sha, dir)?;
-            }
-            None => source::ensure_checkout(url, git_ref, sha, dir)?,
-        }
-        self.checkouts.insert(key, dir.to_path_buf());
-        Ok(())
-    }
+    Ok(SkillSource { sha, dir })
 }

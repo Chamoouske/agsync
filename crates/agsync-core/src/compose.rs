@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::git::{self, Snapshot};
+use crate::git::{Resolver, Snapshot};
 use crate::import_cache;
 use crate::manifest::{Import, Manifest, Mcp, selected};
 use crate::resolved::Watched;
@@ -33,6 +33,7 @@ pub fn compose(
     mut manifest: Manifest,
     active: &[String],
     cache: &Path,
+    resolver: &Resolver,
 ) -> anyhow::Result<Composed> {
     let imports = std::mem::take(&mut manifest.imports);
     let mut merge = Merge {
@@ -43,7 +44,16 @@ pub fn compose(
         skipped: Vec::new(),
         imported_mcps: BTreeMap::new(),
     };
-    let mut remotes = Remotes::new(cache);
+    let pairs: Vec<(String, String)> = imports
+        .kinds()
+        .iter()
+        .flat_map(|(_, entries)| entries.iter())
+        .map(|entry| &entry.value)
+        .filter(|import| selected(&import.profiles, active))
+        .map(|import| (import.git.clone(), import.git_ref().to_string()))
+        .collect();
+    resolver.prefetch(&pairs);
+    let mut remotes = Remotes::new(cache, resolver);
     let mut watched = Vec::new();
     for (kind, entries) in imports.kinds() {
         for entry in entries {
@@ -59,7 +69,6 @@ pub fn compose(
             merge.add(kind, import, &sha, remote, &origin);
         }
     }
-    merge.drop_checkout_clashes(active);
     watched.sort();
     watched.dedup();
     let origins = merge.origins();
@@ -77,37 +86,27 @@ pub fn compose(
 /// importing it reads the same commit, and each commit is read once.
 struct Remotes<'a> {
     cache: &'a Path,
-    shas: BTreeMap<(String, String), String>,
+    resolver: &'a Resolver,
     read: BTreeMap<(String, String), Manifest>,
 }
 
 impl<'a> Remotes<'a> {
-    fn new(cache: &'a Path) -> Remotes<'a> {
+    fn new(cache: &'a Path, resolver: &'a Resolver) -> Remotes<'a> {
         Remotes {
             cache,
-            shas: BTreeMap::new(),
+            resolver,
             read: BTreeMap::new(),
         }
     }
 
     fn get(&mut self, import: &Import) -> anyhow::Result<(String, &Manifest)> {
-        let sha = self.resolve(import)?;
+        let sha = self.resolver.resolve(&import.git, import.git_ref())?;
         let key = (import.git.clone(), sha.clone());
         if !self.read.contains_key(&key) {
             let manifest = read_remote(import, &sha, self.cache)?;
             self.read.insert(key.clone(), manifest);
         }
         Ok((sha, &self.read[&key]))
-    }
-
-    fn resolve(&mut self, import: &Import) -> anyhow::Result<String> {
-        let key = (import.git.clone(), import.git_ref().to_string());
-        if let Some(sha) = self.shas.get(&key) {
-            return Ok(sha.clone());
-        }
-        let sha = git::resolve(&import.git, import.git_ref())?;
-        self.shas.insert(key, sha.clone());
-        Ok(sha)
     }
 }
 
@@ -344,50 +343,12 @@ impl Merge {
             .map(|p| p.value.name.clone())
             .collect()
     }
-
-    /// A git skill and an MCP with source of the same name would share one checkout
-    /// folder: the imported one of the pair is dropped.
-    fn drop_checkout_clashes(&mut self, active: &[String]) {
-        let mut drop_skills = Vec::new();
-        let mut drop_mcps = Vec::new();
-        for skill in &self.manifest.skills {
-            let skill = &skill.value;
-            let name = skill.name();
-            let Some(mcp) = self.manifest.mcps.get(&name) else {
-                continue;
-            };
-            let both_active =
-                selected(&skill.profiles, active) && selected(&mcp.value.profiles, active);
-            if skill.git.is_none() || !mcp.value.has_git_source() || !both_active {
-                continue;
-            }
-            if self.imported.contains(&("skills", name.clone())) {
-                drop_skills.push(name);
-            } else if self.imported.contains(&("mcps", name.clone())) {
-                drop_mcps.push(name);
-            }
-        }
-        for name in drop_skills {
-            self.manifest.skills.retain(|s| s.value.name() != name);
-            self.imported.remove(&("skills", name.clone()));
-            self.warnings.push(format!(
-                "skill '{name}' importada ignorada: tem o mesmo nome de um mcp com source"
-            ));
-        }
-        for name in drop_mcps {
-            self.manifest.mcps.remove(&name);
-            self.imported.remove(&("mcps", name.clone()));
-            self.imported_mcps.remove(&name);
-            self.warnings.push(format!(
-                "mcp '{name}' importado ignorado: tem o mesmo nome de uma skill git"
-            ));
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git;
     use crate::tmp::TempDir;
 
     struct Repo {
@@ -455,7 +416,12 @@ mod tests {
     fn compose_yaml(yaml: &str, active: &[&str]) -> anyhow::Result<Composed> {
         let active: Vec<String> = active.iter().map(|s| s.to_string()).collect();
         let cache = TempDir::new("agsync-test").unwrap();
-        compose(Manifest::parse(yaml).unwrap(), &active, cache.path())
+        compose(
+            Manifest::parse(yaml).unwrap(),
+            &active,
+            cache.path(),
+            &Resolver::default(),
+        )
     }
 
     fn command(c: &Composed, name: &str) -> String {
@@ -683,20 +649,20 @@ imports:
     }
 
     #[test]
-    fn imported_git_skill_clashing_with_mcp_source_is_dropped() {
+    fn an_imported_git_skill_and_an_mcp_source_of_one_name_both_stay() {
         let a = Repo::new("version: 1\nskills:\n  - path: s/tool\n", &["s/tool"]);
         let main = format!(
             "version: 1\nmcps:\n  tool:\n    command: x\n    source: {{git: https://x/t.git, ref: v1}}\nimports:\n  skills:\n    - git: \"{}\"\n",
             a.url
         );
         let c = compose_yaml(&main, &[]).unwrap();
-        assert!(c.manifest.skills.is_empty());
-        assert!(c.origins.is_empty());
-        assert!(c.warnings[0].contains("skill 'tool'"), "{:?}", c.warnings);
+        assert_eq!(c.manifest.skills.len(), 1);
+        assert!(c.manifest.mcps.contains_key("tool"));
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
     }
 
     #[test]
-    fn dropped_imported_mcp_leaves_no_record_but_others_keep_theirs() {
+    fn an_imported_mcp_source_and_a_git_skill_of_one_name_both_stay() {
         let a = Repo::new(
             "version: 1\nmcps:\n  tool:\n    command: x\n    source: {git: https://x/t.git, ref: v1}\n  plain:\n    command: y\n",
             &[],
@@ -706,22 +672,14 @@ imports:
             a.url
         );
         let c = compose_yaml(&main, &[]).unwrap();
-        assert!(!c.manifest.mcps.contains_key("tool"));
+        assert!(c.manifest.mcps.contains_key("tool"));
+        assert_eq!(c.manifest.skills.len(), 1);
         assert!(
-            c.warnings.iter().any(|w| w.contains("mcp 'tool'")),
-            "{:?}",
-            c.warnings
-        );
-        assert!(
-            !c.imported_mcps.contains_key("tool"),
+            c.imported_mcps.contains_key("tool"),
             "{:?}",
             c.imported_mcps
         );
-        assert!(
-            c.imported_mcps.contains_key("plain"),
-            "{:?}",
-            c.imported_mcps
-        );
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
     }
 
     #[test]
@@ -774,7 +732,8 @@ imports:
             secrets: None,
         };
         let cache = TempDir::new("agsync-test").unwrap();
-        let mut remotes = Remotes::new(cache.path());
+        let resolver = Resolver::default();
+        let mut remotes = Remotes::new(cache.path(), &resolver);
         let (first, _) = remotes.get(&import).unwrap();
         let moved = repo.commit(&mcps(&[("x", "two")]));
         let (again, remote) = remotes.get(&import).unwrap();

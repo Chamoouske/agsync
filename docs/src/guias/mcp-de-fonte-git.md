@@ -31,7 +31,6 @@ Regras:
 - `git` e `ref` são obrigatórios. O `ref` aceita branch, tag ou SHA completo; SHA abreviado é recusado.
 - URL com senha ou token embutido é recusada. Credenciais ficam no credential helper do git.
 - `git` ou `ref` que começa com `-` é recusado.
-- Uma skill com `git` não pode ter o mesmo nome de um MCP com `source`; use `name` na skill.
 - Ref de branch ou tag é seguida: um commit novo nela aparece no `check` como pendência, mesmo sem mudança no repo de config.
 
 ## Confirmação

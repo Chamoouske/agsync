@@ -40,9 +40,10 @@ pub trait Adapter {
     fn skill_dirs_read(&self) -> Vec<PathBuf> {
         vec![self.skills_dir()]
     }
-    /// Current skill folders: name to content hash.
-    fn skills(&self) -> anyhow::Result<BTreeMap<String, String>> {
-        link::installed(&self.skills_dir())
+    /// Current skill folders named in `only`: name to content hash. Skills of other names
+    /// are the user's own and are not read.
+    fn skills(&self, only: &BTreeSet<String>) -> anyhow::Result<BTreeMap<String, String>> {
+        link::installed(&self.skills_dir(), only)
     }
     /// Copies the agent config file into `dir` before changes.
     fn backup(&self, dir: &Path) -> anyhow::Result<()>;
@@ -100,6 +101,34 @@ pub trait Adapter {
     }
 }
 
+/// A parsed config file kept until the next write, so one plan reads and parses it once.
+/// Every code path that changes the file calls [`Memo::clear`] first.
+#[derive(Debug)]
+pub(crate) struct Memo<T>(std::cell::RefCell<Option<std::rc::Rc<T>>>);
+
+impl<T> Default for Memo<T> {
+    fn default() -> Self {
+        Memo(std::cell::RefCell::new(None))
+    }
+}
+
+impl<T> Memo<T> {
+    /// The kept value, or `read()` kept for the next call. A failed read is not kept.
+    pub fn get(&self, read: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<std::rc::Rc<T>> {
+        if let Some(value) = &*self.0.borrow() {
+            return Ok(value.clone());
+        }
+        let value = std::rc::Rc::new(read()?);
+        *self.0.borrow_mut() = Some(value.clone());
+        Ok(value)
+    }
+
+    /// Forgets the value: the file is about to change or has changed.
+    pub fn clear(&self) {
+        self.0.take();
+    }
+}
+
 /// Finds an agent on this machine, or says why it is skipped.
 pub type Detect = fn() -> Result<Box<dyn Adapter>, String>;
 
@@ -120,4 +149,28 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 
 fn boxed<A: Adapter + 'static>(found: Result<A, String>) -> Result<Box<dyn Adapter>, String> {
     found.map(|adapter| Box::new(adapter) as Box<dyn Adapter>)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Memo;
+
+    #[test]
+    fn memo_reads_once_until_cleared_and_keeps_no_failure() {
+        let reads = std::cell::Cell::new(0);
+        let memo: Memo<u32> = Memo::default();
+        let read = || {
+            reads.set(reads.get() + 1);
+            Ok(reads.get())
+        };
+        assert_eq!(*memo.get(read).unwrap(), 1);
+        assert_eq!(*memo.get(read).unwrap(), 1);
+        assert_eq!(reads.get(), 1);
+        memo.clear();
+        assert_eq!(*memo.get(read).unwrap(), 2);
+
+        let failing: Memo<u32> = Memo::default();
+        assert!(failing.get(|| anyhow::bail!("x")).is_err());
+        assert_eq!(*failing.get(|| Ok(7)).unwrap(), 7);
+    }
 }

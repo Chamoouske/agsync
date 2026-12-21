@@ -37,14 +37,26 @@ fn failed(command: &str, message: String) -> String {
     message
 }
 
+/// Runs `f` off the async runtime and turns both failures (the task itself, or `f`) into the
+/// message for the window, logged as `cmd` failed. Every command that blocks goes through it.
+async fn blocking<T: Send + 'static>(
+    cmd: &str,
+    f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| failed(cmd, e.to_string()))?
+        .map_err(|e| failed(cmd, format!("{e:#}")))
+}
+
 /// `agsync status` as data for the window. `adopt` plans as `--adopt` does: every manual
 /// install of the same name is shown as adopted instead of left alone.
 #[tauri::command]
 async fn status(adopt: Option<bool>) -> Result<StatusView, String> {
-    tauri::async_runtime::spawn_blocking(move || report::status_view_with(adopt.unwrap_or(false)))
-        .await
-        .map_err(|e| failed("status", e.to_string()))?
-        .map_err(|e| failed("status", format!("{e:#}")))
+    blocking("status", move || {
+        report::status_view_with(adopt.unwrap_or(false))
+    })
+    .await
 }
 
 /// The last error of `panel` that went to the log. The panel is read again on every focus and
@@ -82,30 +94,25 @@ async fn panel() -> Result<PanelView, String> {
 /// before it, the backups and the recent lines of `check.log`. See `agsync_core::history`.
 #[tauri::command]
 async fn history() -> Result<HistoryView, String> {
-    tauri::async_runtime::spawn_blocking(|| history::load(&Dirs::from_env()?))
-        .await
-        .map_err(|e| failed("history", e.to_string()))?
-        .map_err(|e| failed("history", format!("{e:#}")))
+    blocking("history", || history::load(&Dirs::from_env()?)).await
 }
 
 /// Shows one backup in the system's file manager, selected when it can. The window sends only
 /// the name of the backup; the folder is the app's own.
 #[tauri::command]
 async fn show_backup(name: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("show_backup", move || {
         let path = history::backup_path(&Dirs::from_env()?, &name)?;
         reveal(&path)?;
         Ok(path.display().to_string())
     })
     .await
-    .map_err(|e| failed("show_backup", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("show_backup", format!("{e:#}")))
 }
 
 /// Opens the backups folder in the system's file manager and returns its path, to show.
 #[tauri::command]
 async fn open_backups() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("open_backups", || {
         let dir = Dirs::from_env()?.backups();
         if !dir.is_dir() {
             anyhow::bail!(
@@ -117,8 +124,6 @@ async fn open_backups() -> Result<String, String> {
         Ok(dir.display().to_string())
     })
     .await
-    .map_err(|e| failed("open_backups", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("open_backups", format!("{e:#}")))
 }
 
 /// The ref the user typed: nothing (or only blanks) means the default one.
@@ -136,7 +141,7 @@ async fn init_test(
     git_ref: Option<String>,
     profiles: Vec<String>,
 ) -> Result<Probe, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("init_test", move || {
         let url = url.trim().to_string();
         if url.is_empty() {
             anyhow::bail!("informe a URL do repo");
@@ -145,8 +150,6 @@ async fn init_test(
         Ok(init::probe(&Dirs::from_env()?, &machine))
     })
     .await
-    .map_err(|e| failed("init_test", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("init_test", format!("{e:#}")))
 }
 
 /// First use, step 1 done: writes `machine.toml` of a machine that has none.
@@ -156,7 +159,7 @@ async fn init_save(
     git_ref: Option<String>,
     profiles: Vec<String>,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("init_save", move || {
         let options = Options {
             url: url.trim().to_string(),
             git_ref: wanted_ref(git_ref),
@@ -169,8 +172,6 @@ async fn init_save(
         Ok(())
     })
     .await
-    .map_err(|e| failed("init_save", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("init_save", format!("{e:#}")))
 }
 
 /// The CLI that sits next to the app (D-004: two executables in one folder). The schedule and
@@ -203,15 +204,38 @@ fn cli() -> anyhow::Result<std::path::PathBuf> {
     cli_next_to(&agsync_core::paths::current_exe()?, in_appimage)
 }
 
-/// The CLI next to the app as the tray sees it, asked once: its version (the app's own without
-/// the CLI), whether Scoop installed it (the app, without it) and whether the app updates itself.
-static CLI: Mutex<Option<tray::Cli>> = Mutex::new(None);
+/// The CLI next to the app as the tray sees it: its version (the app's own without the CLI),
+/// whether Scoop installed it (the app, without it) and whether the app updates itself. Asked
+/// again when the CLI's executable changes (`agsync update`, Scoop), so the tray never keeps an
+/// old version after an update from the terminal.
+static CLI: Mutex<Option<(Option<std::time::SystemTime>, tray::Cli)>> = Mutex::new(None);
+
+/// The modification time of the CLI executable: one `stat`. `None` without the CLI.
+fn cli_stamp() -> Option<std::time::SystemTime> {
+    std::fs::metadata(cli().ok()?)
+        .and_then(|m| m.modified())
+        .ok()
+}
+
+/// Whether what was asked at `known` is out of date at `now`: the executable changed, appeared
+/// or went away.
+fn cli_changed(known: Option<std::time::SystemTime>, now: Option<std::time::SystemTime>) -> bool {
+    known != now
+}
 
 fn cli_info() -> tray::Cli {
+    let now = cli_stamp();
     let mut known = CLI
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    *known.get_or_insert_with(ask_cli)
+    match &*known {
+        Some((stamp, info)) if !cli_changed(*stamp, now) => *info,
+        _ => {
+            let info = ask_cli();
+            *known = Some((now, info));
+            info
+        }
+    }
 }
 
 fn ask_cli() -> tray::Cli {
@@ -243,7 +267,7 @@ fn version_printed(output: &str) -> Option<Version> {
 /// that lets the assistant go on), not an error.
 #[tauri::command]
 async fn init_schedule() -> Result<init::Scheduling, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("init_schedule", || {
         let scheduling = match cli() {
             Ok(exe) => init::schedule_exe(&exe),
             Err(e) => init::Scheduling::Failed {
@@ -256,26 +280,22 @@ async fn init_schedule() -> Result<init::Scheduling, String> {
                 "primeiro uso: agendamento falhou (aviso): {reason}"
             )),
         }
-        scheduling
+        Ok(scheduling)
     })
     .await
-    .map_err(|e| failed("init_schedule", e.to_string()))
 }
 
 /// First use, step 4: the shells with a profile to change, to show before asking.
 #[tauri::command]
 async fn init_shells() -> Result<Vec<agsync_core::shell::Candidate>, String> {
-    tauri::async_runtime::spawn_blocking(agsync_core::shell::candidates)
-        .await
-        .map_err(|e| failed("init_shells", e.to_string()))?
-        .map_err(|e| failed("init_shells", format!("{e:#}")))
+    blocking("init_shells", agsync_core::shell::candidates).await
 }
 
 /// First use, step 4: installs the hook in the shells the user marked, with a backup of each
 /// profile. One answer per shell; a shell that failed does not stop the others.
 #[tauri::command]
 async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("init_hook", move || {
         let done = agsync_core::shell::install_in(&cli()?, &shells)?;
         applog::info(&format!(
             "primeiro uso: hook de shell em {} perfil(is)",
@@ -284,30 +304,26 @@ async fn init_hook(shells: Vec<String>) -> Result<Vec<agsync_core::shell::Hooked
         Ok(done)
     })
     .await
-    .map_err(|e| failed("init_hook", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("init_hook", format!("{e:#}")))
 }
 
 /// `agsync doctor` as data for the Saúde screen. The schedule is judged against the CLI next to
 /// the app, the one it registers. It reads the remote, so it uses the network.
 #[tauri::command]
 async fn health() -> Result<Health, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("health", || {
         // Without the CLI next to the app the doctor still runs, but leaves the schedule
         // unchecked: the task is the CLI's, and the app is not what it should run.
         let exe = cli().ok();
         Ok(doctor::health_for(exe.as_deref()))
     })
     .await
-    .map_err(|e| failed("health", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("health", format!("{e:#}")))
 }
 
 /// "Reinstalar agendamento": registers the check of the CLI next to the app again and runs the
 /// doctor, so the screen shows what is left.
 #[tauri::command]
 async fn reinstall_schedule() -> Result<Reinstalled, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("reinstall_schedule", || {
         let done = doctor::reinstall_schedule(&cli()?);
         match &done.scheduling {
             init::Scheduling::Failed { reason } => {
@@ -318,18 +334,13 @@ async fn reinstall_schedule() -> Result<Reinstalled, String> {
         Ok(done)
     })
     .await
-    .map_err(|e| failed("reinstall_schedule", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("reinstall_schedule", format!("{e:#}")))
 }
 
 /// The secrets of this machine: names, where each comes from and who uses it. Local files and
 /// environment only, and never a value.
 #[tauri::command]
 async fn secrets() -> Result<Table, String> {
-    tauri::async_runtime::spawn_blocking(|| secret::view::table(&Dirs::from_env()?))
-        .await
-        .map_err(|e| failed("secrets", e.to_string()))?
-        .map_err(|e| failed("secrets", format!("{e:#}")))
+    blocking("secrets", || secret::view::table(&Dirs::from_env()?)).await
 }
 
 /// `agsync secret set`: writes the value to `secrets.env`, replacing the one it had (the window
@@ -338,13 +349,11 @@ async fn secrets() -> Result<Table, String> {
 #[tauri::command]
 async fn secret_set(name: String, value: String) -> Result<(), String> {
     let shown = name.clone();
-    let written = tauri::async_runtime::spawn_blocking(move || {
+    let written = blocking("secret_set", move || {
         let done = secret::view::set(&Dirs::from_env()?, &name, &value);
         Ok::<_, anyhow::Error>(done.map_err(|e| secret::redact_with(&format!("{e:#}"), &[value])))
     })
-    .await
-    .map_err(|e| failed("secret_set", e.to_string()))?
-    .map_err(|e| failed("secret_set", format!("{e:#}")))?;
+    .await?;
     match written {
         Ok(()) => {
             applog::info(&format!("segredos: {shown} gravado"));
@@ -359,10 +368,7 @@ async fn secret_set(name: String, value: String) -> Result<(), String> {
 #[tauri::command]
 async fn check_now() -> Result<Outcome, String> {
     applog::info("check: iniciado pelo usuário");
-    let outcome = tauri::async_runtime::spawn_blocking(check::check_outcome)
-        .await
-        .map_err(|e| failed("check_now", e.to_string()))?
-        .map_err(|e| failed("check_now", format!("{e:#}")))?;
+    let outcome = blocking("check_now", check::check_outcome).await?;
     match &outcome {
         Outcome::Busy => applog::info("check: outro agsync tem o lock, nada foi feito"),
         Outcome::Done(text) => applog::info(&format!("check: {text}")),
@@ -385,12 +391,10 @@ async fn apply(
 ) -> Result<Applied, String> {
     applog::info(&format!("apply: iniciado (adopt={adopt})"));
     let running = quit::APPLYING.start();
-    let applied = tauri::async_runtime::spawn_blocking(move || {
+    let applied = blocking("apply", move || {
         apply_reviewed(adopt, &reviewed, &reviewed_builds, third_party, &on_event)
     })
-    .await
-    .map_err(|e| failed("apply", e.to_string()))
-    .and_then(|done| done.map_err(|e| failed("apply", format!("{e:#}"))));
+    .await;
     if let Ok(applied) = &applied {
         applog::record_applied(applied);
     }
@@ -460,10 +464,7 @@ fn apply_reviewed(
 /// nothing; the snapshot of the previous commit is fetched when it is not cached.
 #[tauri::command]
 async fn rollback_plan() -> Result<StatusView, String> {
-    tauri::async_runtime::spawn_blocking(rollback::plan_view)
-        .await
-        .map_err(|e| failed("rollback_plan", e.to_string()))?
-        .map_err(|e| failed("rollback_plan", format!("{e:#}")))
+    blocking("rollback_plan", rollback::plan_view).await
 }
 
 /// `agsync rollback` for the plan the user reviewed: from the commit `from` back to `to`, with
@@ -480,14 +481,12 @@ async fn rollback(
 ) -> Result<rollback::Reviewed, String> {
     applog::info("rollback: iniciado");
     let running = quit::APPLYING.start();
-    let done = tauri::async_runtime::spawn_blocking(move || {
+    let done = blocking("rollback", move || {
         rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
             let _ = on_event.send(event.clone());
         })
     })
-    .await
-    .map_err(|e| failed("rollback", e.to_string()))
-    .and_then(|done| done.map_err(|e| failed("rollback", format!("{e:#}"))));
+    .await;
     match &done {
         Ok(rollback::Reviewed::Refused { reason }) => {
             applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
@@ -503,10 +502,7 @@ async fn rollback(
 /// app's updater found last, no network. See `tray::load`.
 #[tauri::command]
 async fn tray() -> Result<tray::TrayView, String> {
-    tauri::async_runtime::spawn_blocking(systray::read)
-        .await
-        .map_err(|e| failed("tray", e.to_string()))?
-        .map_err(|e| failed("tray", format!("{e:#}")))
+    blocking("tray", systray::read).await
 }
 
 /// The app's update runs: a second one would swap the same binaries at the same time.
@@ -522,9 +518,7 @@ async fn update_app(
     app: AppHandle,
     on_event: Channel<app_update::UpdateStep>,
 ) -> Result<String, String> {
-    let info = tauri::async_runtime::spawn_blocking(cli_info)
-        .await
-        .map_err(|e| failed("update_app", e.to_string()))?;
+    let info = blocking("update_app", || Ok(cli_info())).await?;
     if !info.app_update {
         return Err(failed(
             "update_app",
@@ -562,7 +556,7 @@ async fn install_app(
 /// is never taken from the window. The log is the file "Abrir log" opens (PER-48, PER-74).
 #[tauri::command]
 async fn open_logs() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking("open_logs", || {
         let log = applog::location()?;
         // A first run may have written nothing yet; the file must exist to be opened.
         applog::info("log aberto pelo usuário");
@@ -570,8 +564,6 @@ async fn open_logs() -> Result<String, String> {
         Ok(log.display().to_string())
     })
     .await
-    .map_err(|e| failed("open_logs", e.to_string()))?
-    .map_err(|e: anyhow::Error| failed("open_logs", format!("{e:#}")))
 }
 
 /// What the window reports when something unexpected happens in it (an exception, a rejected
@@ -776,7 +768,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{cli_next_to, version_printed};
+    #[test]
+    fn the_cli_is_asked_again_only_when_its_executable_changed() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let old = Some(UNIX_EPOCH + Duration::from_secs(10));
+        let newer = Some(UNIX_EPOCH + Duration::from_secs(20));
+        assert!(!cli_changed(old, old), "same file: keep the answer");
+        assert!(cli_changed(old, newer), "updated in place");
+        assert!(cli_changed(newer, old), "replaced by an older one");
+        assert!(cli_changed(None, old), "the CLI showed up");
+        assert!(cli_changed(old, None), "the CLI went away");
+        assert!(!cli_changed(None, None), "still no CLI");
+    }
+
+    use super::{cli_changed, cli_next_to, version_printed};
     use agsync_core::update::Version;
 
     #[test]
