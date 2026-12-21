@@ -9,6 +9,7 @@ resolver = "3"
 
 [package]
 name = "agsync"
+publish = false
 version.workspace = true
 edition.workspace = true
 description = "Sync MCP servers and skills from a git config repo into coding agents"

@@ -26,5 +26,19 @@ expect "below the baseline" 0 "$warning"
 expect "one over the baseline" 1 "$(printf '%s\n%s\n%s' "$warning" "$warning" "$warning")"
 expect "summary lines are not counted" 0 "$(printf '%s\n%s\n%s' "$warning" "$warning" "$summary")"
 expect "clean output" 0 ""
+expect "a build error fails" 1 "$(printf '%s\n' "$warning" 'error[E0425]: cannot find value `x` in this scope')"
+expect "a build error alone fails" 1 'error: could not compile `agsync` (lib)'
+
+for bad in "" "abc" "1.5" "-1"; do
+  printf '%s\n' "$bad" > "$dir/bad"
+  got=0
+  printf '%s\n' "$warning" | "$script" "$dir/bad" > /dev/null || got=$?
+  if [ "$got" = 1 ]; then
+    echo "ok   baseline '$bad' fails"
+  else
+    echo "FAIL baseline '$bad': want exit 1 got $got"
+    failures=$((failures + 1))
+  fi
+done
 
 exit "$failures"

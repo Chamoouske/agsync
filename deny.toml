@@ -1,0 +1,33 @@
+# cargo-deny: advisories (RustSec), licenses, banned crates, sources.
+# Run: cargo deny check
+
+[graph]
+all-features = true
+
+[advisories]
+# Unmaintained and yanked crates are reported as warnings; vulnerabilities fail.
+yanked = "warn"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Unlicense",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# agsync depends on agsync-core by path, without a version.
+allow-wildcard-paths = true
+deny = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
