@@ -1,5 +1,20 @@
 //! agsync command line.
 
+// Same list as `[workspace.lints.clippy]` in Cargo.toml; see the note there.
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::indexing_slicing,
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::undocumented_unsafe_blocks,
+    clippy::dbg_macro
+)]
+
 use agsync_core::say::Stream;
 use clap::{Parser, Subcommand};
 use prompt::from_flag;

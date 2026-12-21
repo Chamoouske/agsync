@@ -194,9 +194,9 @@ fn process_ids() -> anyhow::Result<Vec<u32>> {
 /// Command line of a process, or `None` when it is gone or not ours to open.
 fn command_line(pid: u32) -> Option<String> {
     const PROCESS_COMMAND_LINE_INFORMATION: i32 = 60;
-    // SAFETY: the process handle is checked for null and closed once. The buffer is 8-byte
-    // aligned and its byte length is passed to the API; on success the API wrote a UNICODE_STRING
-    // at its start, whose Buffer points inside `buffer`, which outlives the slice.
+    // SAFETY: the handle is checked for null and closed once; `buffer` is 8-byte aligned and its
+    // size is passed. On success it starts with a UNICODE_STRING whose Buffer (null is handled)
+    // Windows keeps inside `buffer`, which outlives the slice.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
@@ -214,7 +214,11 @@ fn command_line(pid: u32) -> Option<String> {
             );
             if status >= 0 {
                 let text = &*(buffer.as_ptr() as *const UNICODE_STRING);
-                let units = std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2);
+                let units: &[u16] = if text.Buffer.is_null() {
+                    &[]
+                } else {
+                    std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2)
+                };
                 break Some(String::from_utf16_lossy(units));
             }
             if (needed as usize) <= buffer.len() * 8 {

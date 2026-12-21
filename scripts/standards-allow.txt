@@ -1,8 +1,6 @@
 # Old violations of scripts/check-standards.sh: "rule path max".
 # More than max in a file fails the check. Fix the code and lower max; never raise it.
 
-# Win32 calls without a SAFETY comment (clean-up pending).
-
 # Last resort when app.log cannot be written: nowhere else to report it.
 print-fora-da-cli crates/agsync-desktop/src/applog.rs 2
 

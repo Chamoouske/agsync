@@ -97,6 +97,7 @@ while IFS=$'\t' read -r group count; do
   if [ -f "$allow_file" ]; then
     max=$(awk -v r="$rule" -v p="$path" '$1 == r && $2 == p { print $3 }' "$allow_file")
     max=${max:-0}
+    max=${max%$'\r'}
   fi
   if [ "$count" -gt "$max" ]; then
     echo "::error::$rule: $count in $path (allowed $max)"
@@ -119,6 +120,7 @@ fi
 # An allowed entry whose file no longer has any violation must be removed.
 if [ -f "$allow_file" ]; then
   while read -r rule path max _; do
+    max=${max%$'\r'}
     case ${rule:-} in '' | '#'*) continue ;; esac
     case ${max:-} in '' | *[!0-9]*) echo "::error::$allow_file: bad line for $rule $path"; failed=1; continue ;; esac
     if ! grep -qF "$rule"$'\t'"$path:" "$violations"; then
