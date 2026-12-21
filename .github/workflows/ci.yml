@@ -44,6 +44,9 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
 
+      - name: Check the project standards
+        run: scripts/check-standards.sh
+
       - name: Install the stable Rust toolchain with clippy
         run: |
           rustup toolchain install stable --profile minimal --component clippy
@@ -85,6 +88,9 @@ jobs:
 
       - name: Test the pull request merge script
         run: scripts/test-merge-pr.sh
+
+      - name: Test the project standards check
+        run: scripts/test-check-standards.sh
 
       - name: Test the clippy baseline check
         run: scripts/test-check-clippy-baseline.sh
