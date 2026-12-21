@@ -108,10 +108,7 @@ pub fn is_local_marketplace(git: &str) -> bool {
         || git.starts_with('/')
         || git.starts_with('\\')
         || git.starts_with("file:")
-        || (bytes.len() > 2
-            && bytes[0].is_ascii_alphabetic()
-            && bytes[1] == b':'
-            && (bytes[2] == b'\\' || bytes[2] == b'/'))
+        || matches!(bytes, [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic())
         || Path::new(git).is_absolute()
 }
 

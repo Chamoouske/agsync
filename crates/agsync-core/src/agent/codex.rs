@@ -104,7 +104,7 @@ impl Codex {
         self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("CODEX_HOME", &self.home).args(args);
-        let what = format!("codex {}", args[..2].join(" "));
+        let what = format!("codex {}", args.get(..2).unwrap_or(args).join(" "));
         cli::run(cmd, &what, show_output)
     }
 
@@ -120,8 +120,9 @@ impl Codex {
             servers.set_implicit(true);
             doc.insert("mcp_servers", Item::Table(servers));
         }
-        let servers = doc["mcp_servers"]
-            .as_table_mut()
+        let servers = doc
+            .get_mut("mcp_servers")
+            .and_then(Item::as_table_mut)
             .with_context(|| format!("mcp_servers em {} não é uma tabela", file.display()))?;
         servers.insert(name, Item::Table(entry));
         self.servers.clear();

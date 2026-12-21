@@ -36,9 +36,10 @@ pub fn restrict_dir(path: &Path) -> anyhow::Result<()> {
 
 fn owner_only(path: &Path, flags: ACE_FLAGS) -> anyhow::Result<()> {
     let user = token_user()?;
-    let sid = user_sid(&user);
+    // SAFETY: `user` comes from `token_user`, so it holds a TOKEN_USER.
+    let sid = unsafe { user_sid(&user) };
     // SAFETY: `sid` points into `user`, which outlives the block. `acl_buf` is zeroed, 8-byte
-    // aligned and `acl_len` bytes long, room for the header, one ACE and the SID. `wide` is
+    // aligned and at least `acl_len` bytes long, room for the header, one ACE and the SID. `wide` is
     // NUL-terminated and outlives SetNamedSecurityInfoW, which copies the ACL.
     unsafe {
         let sid_len = GetLengthSid(sid) as usize;
@@ -86,10 +87,11 @@ pub fn only_user(path: &Path) -> anyhow::Result<bool> {
 
 fn read_dacl(path: &Path, must_be_protected: bool) -> anyhow::Result<bool> {
     let user = token_user()?;
-    let sid = user_sid(&user);
-    // SAFETY: `wide` is NUL-terminated and the out pointers are locals. On success `dacl` points
-    // into `sd`, which stays allocated until the LocalFree below, after the last use of `dacl`;
-    // `sid` points into `user`.
+    // SAFETY: `user` comes from `token_user`, so it holds a TOKEN_USER.
+    let sid = unsafe { user_sid(&user) };
+    // SAFETY: `wide` is NUL-terminated and the out pointers are locals. On success `dacl` is null
+    // (checked by `!dacl.is_null()` before use) or points into `sd`, which stays allocated until
+    // the LocalFree below, after the last use of `dacl`; `sid` points into `user`.
     unsafe {
         let wide = wide(path);
         let mut dacl: *mut ACL = null_mut();
@@ -162,7 +164,7 @@ unsafe fn only_user_allowed(dacl: *mut ACL, sid: *mut c_void) -> bool {
 fn token_user() -> anyhow::Result<Vec<u64>> {
     // SAFETY: `token` is the handle OpenProcessToken filled in, closed once. The first
     // GetTokenInformation call only asks for the length; `buf` is zeroed, 8-byte aligned and
-    // `len` bytes long.
+    // at least `len` bytes long.
     unsafe {
         let mut token: HANDLE = null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
@@ -186,9 +188,12 @@ fn token_user() -> anyhow::Result<Vec<u64>> {
     }
 }
 
-fn user_sid(token_user: &[u64]) -> *mut c_void {
-    // SAFETY: `token_user` holds the TOKEN_USER that GetTokenInformation wrote, in an 8-byte
-    // aligned buffer, so the cast and the read are valid; the SID points into the same buffer.
+/// # Safety
+/// `token_user` must be what `token_user()` returns: a TOKEN_USER in an 8-byte aligned buffer.
+/// The returned SID points into that buffer and is valid only while it lives.
+unsafe fn user_sid(token_user: &[u64]) -> *mut c_void {
+    // SAFETY: by the contract of this function `token_user` holds a TOKEN_USER, so the cast and
+    // the read are valid; the SID points into the same buffer.
     unsafe { (*(token_user.as_ptr() as *const TOKEN_USER)).User.Sid }
 }
 

@@ -1,5 +1,6 @@
 //! `imports`: items of one kind taken from other config repos, for the active profiles.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -102,11 +103,11 @@ impl<'a> Remotes<'a> {
     fn get(&mut self, import: &Import) -> anyhow::Result<(String, &Manifest)> {
         let sha = self.resolver.resolve(&import.git, import.git_ref())?;
         let key = (import.git.clone(), sha.clone());
-        if !self.read.contains_key(&key) {
-            let manifest = read_remote(import, &sha, self.cache)?;
-            self.read.insert(key.clone(), manifest);
-        }
-        Ok((sha, &self.read[&key]))
+        let manifest = match self.read.entry(key) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(slot) => slot.insert(read_remote(import, &sha, self.cache)?),
+        };
+        Ok((sha, manifest))
     }
 }
 
@@ -217,7 +218,9 @@ impl Merge {
     fn origins(&self) -> Origins {
         let mut origins = Origins::new();
         for (kind, name) in &self.imported {
-            let origin = self.owners.0[&(*kind, name.clone())].clone();
+            let Some(origin) = self.owners.0.get(&(*kind, name.clone())).cloned() else {
+                continue;
+            };
             let singular = kind.trim_end_matches('s');
             origins.insert((singular, name.clone()), origin);
         }
