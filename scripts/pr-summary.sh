@@ -8,7 +8,9 @@ base=${1:?usage: pr-summary.sh BASE HEAD}
 head=${2:?usage: pr-summary.sh BASE HEAD}
 range="$base...$head"
 
-files=$(git diff --name-only "$range")
+# --no-renames: a file moved out of a sensitive folder still counts. quotePath=false:
+# names with accents stay as they are, so the patterns with ^ match them.
+files=$(git -c core.quotePath=false diff --no-renames --name-only "$range")
 if [ -z "$files" ]; then
   echo "<!-- pr-summary -->"
   echo "### Resumo do PR"
@@ -18,7 +20,7 @@ if [ -z "$files" ]; then
 fi
 
 # Added and removed lines; binary files show "-" and count as 0.
-read -r added removed < <(git diff --numstat "$range" | awk '{ a += ($1 ~ /^[0-9]+$/ ? $1 : 0); r += ($2 ~ /^[0-9]+$/ ? $2 : 0) } END { print a + 0, r + 0 }')
+read -r added removed < <(git diff --no-renames --numstat "$range" | awk '{ a += ($1 ~ /^[0-9]+$/ ? $1 : 0); r += ($2 ~ /^[0-9]+$/ ? $2 : 0) } END { print a + 0, r + 0 }')
 total=$((added + removed))
 nfiles=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
 if [ "$total" -lt 100 ]; then size=pequeno; elif [ "$total" -lt 400 ]; then size=médio; else size=grande; fi
@@ -35,9 +37,10 @@ areas=(
   "apply e rollback|(^|/)(apply|rollback|deliver)(\\.rs|/)"
   "dependências|(^|/)(Cargo\\.(toml|lock)|package(-lock)?\\.json|deny\\.toml)$"
   "CI e scripts|^\\.github/|^scripts/.*\\.sh$|^install\\.(sh|ps1)$"
+  "processos, git e rede|^crates/agsync-core/src/(git|process|self_update|update|wrapper|plugin|manifest|machine|uninstall|hook|cleanup|source)\\.rs$|^crates/agsync-core/src/(mcp_run|shell|schedule)/|^build\\.rs$|^packaging/|\\.ps1$|^\\.claude/"
 )
 # These areas call for the security-auditor.
-audit_areas="segredo|IPC do desktop|config dos agentes|apply e rollback|dependências|CI e scripts"
+audit_areas="segredo|IPC do desktop|config dos agentes|apply e rollback|dependências|CI e scripts|processos, git e rede"
 
 echo "<!-- pr-summary -->"
 echo "### Resumo do PR"
@@ -52,7 +55,9 @@ for entry in "${areas[@]}"; do
   pattern=${entry#*|}
   hits=$(printf '%s\n' "$files" | grep -E "$pattern" || true)
   if [ -n "$hits" ]; then
-    list=$(printf '%s\n' "$hits" | head -5 | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+    # sed -n 1,5p, not head -5: head closing the pipe early would end the script with 141.
+    # A backtick or | in a file name would break the table.
+    list=$(printf '%s\n' "$hits" | sed -n 1,5p | tr '`' "'" | sed -e 's/|/\\|/g' -e 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
     more=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
     [ "$more" -gt 5 ] && list="$list e mais $((more - 5))"
     echo "| $name | sim | $list |"
@@ -71,5 +76,5 @@ echo
 if [ -n "$audit" ]; then
   echo "- **security-auditor:** sim, por causa de: $audit."
 else
-  echo "- **security-auditor:** não é preciso, nenhuma área sensível foi tocada."
+  echo "- **security-auditor:** nenhum padrão bateu; o revisor decide se precisa."
 fi

@@ -8,6 +8,11 @@ permissions:
   contents: read
   pull-requests: write
 
+# Two pushes in a row must not race to update the same comment.
+concurrency:
+  group: pr-summary-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   summary:
     name: pr summary
@@ -21,7 +26,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # shell: bash turns pipefail on, so a failing script fails the step instead of
+      # leaving an empty summary behind the pipe to tee.
       - name: Summarize the pull request
+        shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
