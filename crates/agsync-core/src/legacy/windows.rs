@@ -139,6 +139,8 @@ fn delete_user_var(name: &str) -> anyhow::Result<()> {
 fn broadcast_environment_change() {
     let area: Vec<u16> = "Environment\0".encode_utf16().collect();
     let mut result = 0usize;
+    // SAFETY: `area` is NUL-terminated UTF-16 and outlives the call; `result` is a valid out
+    // pointer; the window and the flags are plain values.
     unsafe {
         SendMessageTimeoutW(
             HWND_BROADCAST,
@@ -170,6 +172,8 @@ fn kill_trees(needle: &str) -> anyhow::Result<()> {
 
 fn process_ids() -> anyhow::Result<Vec<u32>> {
     let mut pids = Vec::new();
+    // SAFETY: the snapshot handle is checked against INVALID_HANDLE_VALUE before use and closed
+    // once; `entry` is zeroed, has dwSize set as the API requires and outlives the calls.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -190,6 +194,9 @@ fn process_ids() -> anyhow::Result<Vec<u32>> {
 /// Command line of a process, or `None` when it is gone or not ours to open.
 fn command_line(pid: u32) -> Option<String> {
     const PROCESS_COMMAND_LINE_INFORMATION: i32 = 60;
+    // SAFETY: the process handle is checked for null and closed once. The buffer is 8-byte
+    // aligned and its byte length is passed to the API; on success the API wrote a UNICODE_STRING
+    // at its start, whose Buffer points inside `buffer`, which outlives the slice.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {

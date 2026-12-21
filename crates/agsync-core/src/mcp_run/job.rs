@@ -13,21 +13,26 @@ struct Job(HANDLE);
 
 impl Drop for Job {
     fn drop(&mut self) {
+        // SAFETY: `self.0` is the job handle this value owns; it is closed only here.
         unsafe { CloseHandle(self.0) };
     }
 }
 
 impl Job {
     fn kill_on_close() -> std::io::Result<Job> {
+        // SAFETY: both arguments may be null: no security attributes and an unnamed job.
         let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if handle.is_null() {
             return Err(std::io::Error::last_os_error());
         }
         let job = Job(handle);
+        // SAFETY: the struct is plain data, for which all-zero is a valid value.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
         let info_ptr = (&raw const info).cast();
+        // SAFETY: `job.0` is a live job handle; `info_ptr` points to `info`, and `size` is its size,
+        // as JobObjectExtendedLimitInformation requires.
         let set = unsafe {
             SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, info_ptr, size)
         };
@@ -38,6 +43,7 @@ impl Job {
     }
 
     fn assign(&self, process: HANDLE) -> std::io::Result<()> {
+        // SAFETY: `self.0` is a live job handle and `process` is a process handle from the caller.
         if unsafe { AssignProcessToJobObject(self.0, process) } == 0 {
             return Err(std::io::Error::last_os_error());
         }
@@ -50,6 +56,7 @@ impl Job {
 /// handle is kept open until then on purpose.
 pub fn tie_children_to_this_process() -> std::io::Result<()> {
     let job = Job::kill_on_close()?;
+    // SAFETY: GetCurrentProcess takes no arguments and has no preconditions.
     job.assign(unsafe { GetCurrentProcess() })?;
     std::mem::forget(job);
     Ok(())
