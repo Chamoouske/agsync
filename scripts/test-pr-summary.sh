@@ -41,8 +41,8 @@ check() {
 }
 
 check "docs only: small, no audit" docs/a.md 'words' \
-  'pequeno, 1 linhas mudadas \(\+1 -0\) em 1 arquivo' '\| core \| não' 'security-auditor:\*\* nenhum padrão bateu'
-check "core file" crates/agsync-core/src/x.rs 'fn a() {}' '\| core \| sim \| `crates/agsync-core/src/x.rs`' 'security-auditor:\*\* nenhum padrão bateu'
+  'pequeno, 1 linhas mudadas \(\+1 -0\) em 1 arquivo' '\| core \| não' 'security-auditor:\*\* nenhum padrão sensível conhecido'
+check "core file" crates/agsync-core/src/x.rs 'fn a() {}' '\| core \| sim \| `crates/agsync-core/src/x.rs`' 'security-auditor:\*\* nenhum padrão sensível conhecido'
 check "secret module" crates/agsync-core/src/secret/key.rs 'fn a() {}' '\| segredo \| sim' 'security-auditor:\*\* sim.*segredo'
 check "gitleaks config" .gitleaks.toml 'title = "x"' '\| segredo \| sim'
 check "desktop IPC" crates/agsync-desktop/src/main.rs 'fn a() {}' '\| IPC do desktop \| sim' 'security-auditor:\*\* sim.*IPC'
@@ -56,6 +56,14 @@ check "git.rs asks for the audit" crates/agsync-core/src/git.rs 'fn a() {}' '\| 
 check "mcp_run asks for the audit" crates/agsync-core/src/mcp_run/env.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
 check "self_update asks for the audit" crates/agsync-core/src/self_update.rs 'fn a() {}' 'security-auditor:\*\* sim.*processos, git e rede'
 check "build.rs asks for the audit" build.rs 'fn main() {}' 'security-auditor:\*\* sim'
+check "mcp.rs asks for the audit" crates/agsync-core/src/mcp.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "background.rs asks for the audit" crates/agsync-core/src/background.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "host/wsl.rs asks for the audit" crates/agsync-core/src/host/wsl.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "which.rs asks for the audit" crates/agsync-core/src/which.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "compose.rs asks for the audit" crates/agsync-core/src/compose.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "validate.rs asks for the audit" crates/agsync-core/src/validate.rs 'fn a() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "desktop build.rs asks for the audit" crates/agsync-desktop/build.rs 'fn main() {}' '\| processos, git e rede \| sim' 'security-auditor:\*\* sim'
+check "other host file stays unmarked" crates/agsync-core/src/host/other.rs 'fn a() {}' 'security-auditor:\*\* nenhum padrão sensível conhecido'
 # Windows file systems refuse "|" in a name (Git Bash reports MINGW), so that case runs elsewhere.
 case $(uname -s) in
   MINGW* | MSYS* | CYGWIN*) echo "skip a pipe in a file name (Windows)" ;;
