@@ -115,6 +115,9 @@ jobs:
       - name: Test the project standards check
         run: scripts/test-check-standards.sh
 
+      - name: Test the pull request summary script
+        run: scripts/test-pr-summary.sh
+
       - name: Test the clippy baseline check
         run: scripts/test-check-clippy-baseline.sh
 
