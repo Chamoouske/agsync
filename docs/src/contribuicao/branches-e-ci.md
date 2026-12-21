@@ -44,6 +44,7 @@ gh api -X PUT repos/Chamoouske/agsync/rulesets/27474564 --input .github/rulesets
 | `desktop` | push em `stage` ou `master` e PR | job `desktop` (build do frontend, fmt, clippy e testes do app desktop) em Windows e Linux; em PR, só roda os passos se o PR mexe no desktop ou no `agsync-core` |
 | `conventional-commits` | PR (aberto, editado, push ou reaberto) | check `conventional commits`: título do PR e commits (fora merges) em Conventional Commits |
 | `master-pr` | PR para `master` (aberto, editado, push ou reaberto) | check `master pull request`: branch do PR é `stage` ou `release/manifests-*` e título em Conventional Commits, neste PR e em todo PR aberto para `master` com o mesmo commit no topo (`scripts/check-master-pr.sh`) |
+| `pr-summary` | PR (aberto, push ou reaberto) para outra branch que não `master` | job `pr summary`: `scripts/pr-summary.sh` comenta no PR o tamanho do diff, as áreas sensíveis tocadas (core, segredo, IPC, config dos agentes, apply, dependências, CI) e se o `security-auditor` é preciso; o comentário é atualizado a cada push. Em PR de fork só aparece no resumo do job |
 | `docs` | PR e push em `stage` ou `master` que mexem em `docs/`, no `CHANGELOG.md` ou no próprio workflow | gera a ajuda da CLI e confere que está em dia, roda `mdbook build` e confere os links internos; em push em `master`, publica no GitHub Pages |
 | `promote` | todo dia às 00:00 UTC e manual | PR `stage` -> `master` |
 | `sync-stage` | push em `master` e manual | PR `master` -> `stage` |
