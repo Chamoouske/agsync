@@ -18,7 +18,7 @@ esac
 count=0
 broken=0
 while IFS= read -r line || [ -n "$line" ]; do
-  if [[ "$line" =~ ^error ]]; then
+  if [[ "$line" =~ ^error || "$line" =~ \.rs:[0-9]+:[0-9]+:\ error ]]; then
     echo "$line"
     broken=1
   fi
