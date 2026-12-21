@@ -37,6 +37,31 @@ jobs:
       - name: Run every test
         run: cargo test --workspace --no-fail-fast
 
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Install the stable Rust toolchain with clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Run the quality lints on production code and compare with the baseline
+        run: |
+          set -o pipefail
+          cargo clippy --workspace --lib --bins --message-format=short -- \
+            -W clippy::unwrap_used -W clippy::expect_used -W clippy::panic \
+            -W clippy::todo -W clippy::unimplemented -W clippy::indexing_slicing \
+            -W clippy::cognitive_complexity -W clippy::too_many_lines \
+            -W clippy::too_many_arguments -W clippy::undocumented_unsafe_blocks 2>&1 \
+            | scripts/check-clippy-baseline.sh .github/clippy-baseline
+
   manifests:
     name: manifests
     runs-on: ubuntu-latest
@@ -52,6 +77,9 @@ jobs:
 
       - name: Test the pull request merge script
         run: scripts/test-merge-pr.sh
+
+      - name: Test the clippy baseline check
+        run: scripts/test-check-clippy-baseline.sh
 
       - name: Test the Conventional Commits check
         run: scripts/test-check-conventional.sh
