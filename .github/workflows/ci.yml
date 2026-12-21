@@ -69,6 +69,9 @@ jobs:
       - name: Check advisories, licenses, banned crates and sources
         run: cargo deny check
 
+      - name: Check advisories, licenses, banned crates and sources of the desktop app
+        run: cargo deny --manifest-path crates/agsync-desktop/Cargo.toml --config crates/agsync-desktop/deny.toml check
+
       - name: Check for dependencies that are declared and never used
         run: cargo machete
 
