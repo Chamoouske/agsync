@@ -61,7 +61,9 @@ pub fn path(config_dir: &Path) -> PathBuf {
 /// HMAC-SHA256 (RFC 2104) of `msg` under a key shorter than a block.
 fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     let mut block = [0u8; BLOCK];
-    block[..key.len()].copy_from_slice(key);
+    for (slot, byte) in block.iter_mut().zip(key) {
+        *slot = *byte;
+    }
     let pad = |byte: u8| block.map(|b| b ^ byte);
     let inner = Sha256::new()
         .chain_update(pad(0x36))

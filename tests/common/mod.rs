@@ -4,6 +4,7 @@
 //! temp home and temp config dirs for Claude Code, Codex, OpenCode and Hermes;
 //! Antigravity lives under the temp home.
 
+// Each test binary uses only part of these helpers.
 #![allow(dead_code)]
 
 use std::ffi::OsString;
