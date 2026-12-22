@@ -158,7 +158,7 @@ impl Claude {
         self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
-        let what = format!("claude {}", args[..2].join(" "));
+        let what = format!("claude {}", args.get(..2).unwrap_or(args).join(" "));
         cli::run(cmd, &what, show_output)
     }
 

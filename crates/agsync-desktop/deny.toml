@@ -1,0 +1,49 @@
+# cargo-deny for the desktop app (its own workspace, with the Tauri tree).
+# Same rules as the root deny.toml, plus what Tauri needs: more licenses and one advisory
+# that has no fix yet. Run from this folder: cargo deny check
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities fail. Unmaintained fails only for our direct dependencies, so an
+# abandoned transitive crate cannot block every PR and the release. Unsound fails
+# for the whole tree. Yanked crates only warn.
+unmaintained = "workspace"
+unsound = "all"
+yanked = "warn"
+ignore = [
+    # glib 0.18 is unsound in VariantStrIter. It comes from gtk 0.18 (tray-icon, Linux only)
+    # that Tauri pins; the fix is glib 0.20, which gtk 0.18 cannot use. The app calls no
+    # GVariant code. Drop this entry when Tauri moves to gtk 0.20 or later.
+    { id = "RUSTSEC-2024-0429", reason = "glib 0.18 pinned by gtk 0.18 through Tauri; VariantStrIter is not used" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Unlicense",
+    # Tauri tree: webview, HTML parsing and TLS roots.
+    "MPL-2.0",
+    "ISC",
+    "Zlib",
+    "Apache-2.0 WITH LLVM-exception",
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# agsync depends on agsync-core by path, without a version.
+allow-wildcard-paths = true
+deny = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

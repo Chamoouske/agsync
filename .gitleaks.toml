@@ -1,0 +1,14 @@
+# gitleaks: secrets committed in the history. Run: gitleaks git --redact --verbose --log-opts=HEAD
+title = "agsync"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake tokens that tests plant to prove secrets are redacted from logs and errors"
+# The regex is matched against the secret itself; the anchors make it match only the
+# whole fake token, never a real secret that happens to contain it.
+regexes = [
+  '''^ghp_sondagem0001$''',
+  '''^ghp_so-do-ambiente-4242$''',
+]

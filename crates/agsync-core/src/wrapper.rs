@@ -156,7 +156,7 @@ fn stable(cli: &Path) -> PathBuf {
                 .is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(name))
         };
         let at = (0..parts.len()).find(|&i| is(i, first) && second.is_none_or(|s| is(i + 1, s)))?;
-        Some(parts[..at].iter().collect::<PathBuf>())
+        Some(parts.get(..at)?.iter().collect::<PathBuf>())
     };
     let scoop = under("apps", Some("agsync")).map(|root| root.join("shims").join(cli_name()));
     let winget = under("WinGet", Some("Packages"))

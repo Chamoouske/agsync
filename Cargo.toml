@@ -7,8 +7,26 @@ license = "MIT"
 members = ["crates/agsync-core"]
 resolver = "3"
 
+# The core takes these lints (`[lints] workspace = true`). This package cannot: its `tests/`
+# crates fall outside the test exemption of clippy.toml. Its `main.rs` and `build.rs` repeat
+# the list as `#![deny(...)]`, so keep the three in step.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+cognitive_complexity = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+
 [package]
 name = "agsync"
+publish = false
 version.workspace = true
 edition.workspace = true
 description = "Sync MCP servers and skills from a git config repo into coding agents"
