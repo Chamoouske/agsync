@@ -5,3 +5,7 @@ disallowed-methods = [
     { path = "std::io::stdout", reason = "the core never writes to the terminal; hand lines to say::out!" },
     { path = "std::io::stderr", reason = "the core never writes to the terminal; hand lines to say::err!" },
 ]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

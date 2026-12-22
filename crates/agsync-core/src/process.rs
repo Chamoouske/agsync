@@ -23,6 +23,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// Whether this process shows a console window its children can share.
 #[cfg(windows)]
 fn has_console_window() -> bool {
+    // SAFETY: GetConsoleWindow takes no arguments and has no preconditions.
     let window = unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() };
     !window.is_null()
 }
@@ -100,8 +101,7 @@ fn tree_of(ps: &str, root: u32) -> Vec<u32> {
         .collect();
     let mut tree = vec![root];
     let mut next = 0;
-    while next < tree.len() {
-        let parent = tree[next];
+    while let Some(&parent) = tree.get(next) {
         next += 1;
         for &(pid, ppid) in &pairs {
             if ppid == parent && !tree.contains(&pid) {

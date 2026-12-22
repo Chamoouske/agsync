@@ -4,6 +4,25 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.2] - 2026-12-22
+
+### Documentação
+
+- SAFETY nos blocos unsafe do Windows (#293)
+
+### CI
+
+- Job quality com clippy estendido e contagem-base de warnings (#288)
+- Cargo-deny com deny.toml e baseline do clippy mais estrita (#289)
+- Check-standards.sh com as regras mecanicas do TECHNICAL_STANDARDS (#290)
+- Cargo-machete e gitleaks no job quality (#291)
+- Resumo automatico do PR e allowlist do gitleaks so com o token inteiro (#292)
+- Lints de qualidade em deny e fim da contagem-base do clippy (#294)
+- Resumo do PR marca mcp, background, wsl, which, compose, validate e build do desktop (#295)
+- Cargo-deny no app desktop e legacy no resumo do PR (#296)
+
+[0.26.2]: https://github.com/Chamoouske/agsync/compare/v0.26.1...v0.26.2
+
 ## [0.26.1] - 2026-12-21
 
 ### Alterado
