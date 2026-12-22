@@ -139,6 +139,8 @@ fn delete_user_var(name: &str) -> anyhow::Result<()> {
 fn broadcast_environment_change() {
     let area: Vec<u16> = "Environment\0".encode_utf16().collect();
     let mut result = 0usize;
+    // SAFETY: `area` is NUL-terminated UTF-16 and outlives the call; `result` is a valid out
+    // pointer; the window and the flags are plain values.
     unsafe {
         SendMessageTimeoutW(
             HWND_BROADCAST,
@@ -170,6 +172,8 @@ fn kill_trees(needle: &str) -> anyhow::Result<()> {
 
 fn process_ids() -> anyhow::Result<Vec<u32>> {
     let mut pids = Vec::new();
+    // SAFETY: the snapshot handle is checked against INVALID_HANDLE_VALUE before use and closed
+    // once; `entry` is zeroed, has dwSize set as the API requires and outlives the calls.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -190,6 +194,9 @@ fn process_ids() -> anyhow::Result<Vec<u32>> {
 /// Command line of a process, or `None` when it is gone or not ours to open.
 fn command_line(pid: u32) -> Option<String> {
     const PROCESS_COMMAND_LINE_INFORMATION: i32 = 60;
+    // SAFETY: the handle is checked for null and closed once; `buffer` is 8-byte aligned and its
+    // size is passed. On success it starts with a UNICODE_STRING whose Buffer (null is handled)
+    // Windows keeps inside `buffer`, which outlives the slice.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
@@ -207,7 +214,11 @@ fn command_line(pid: u32) -> Option<String> {
             );
             if status >= 0 {
                 let text = &*(buffer.as_ptr() as *const UNICODE_STRING);
-                let units = std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2);
+                let units: &[u16] = if text.Buffer.is_null() {
+                    &[]
+                } else {
+                    std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2)
+                };
                 break Some(String::from_utf16_lossy(units));
             }
             if (needed as usize) <= buffer.len() * 8 {

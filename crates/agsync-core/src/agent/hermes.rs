@@ -76,7 +76,7 @@ impl Hermes {
         self.servers.clear();
         let mut cmd = crate::process::command(&self.exe);
         cmd.env("HERMES_HOME", &self.home).args(args);
-        let what = format!("hermes {}", args[..2].join(" "));
+        let what = format!("hermes {}", args.get(..2).unwrap_or(args).join(" "));
         cli::run(cmd, &what, show_output)
     }
 }
