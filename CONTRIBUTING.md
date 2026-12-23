@@ -28,6 +28,16 @@ São os mesmos passos do CI. Para rodar sem mexer na sua máquina e para os test
 
 Detalhes do fluxo e da CI em [Branches e CI](docs/src/contribuicao/branches-e-ci.md); releases e CHANGELOG em [Releases](docs/src/contribuicao/releases.md).
 
+## Hooks git (opcional)
+
+O repositório traz hooks em `.githooks/` que atualizam o índice do spannercg depois de `commit`, `merge` e `checkout`. Para ligar, uma vez por clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Quem usa o spannercg roda `spannercg index` uma vez para criar o índice. Sem o comando no PATH, os hooks não fazem nada. Atenção: com `core.hooksPath`, o git ignora os hooks de `.git/hooks`.
+
 ## Bugs e ideias
 
 Abra uma [issue](https://github.com/Chamoouske/agsync/issues/new/choose) com o modelo de bug ou de funcionalidade. Antes, veja [Solução de problemas](docs/src/solucao-de-problemas.md).
