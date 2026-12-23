@@ -1,3 +1,4 @@
 *.sh text eol=lf
 scripts/standards-allow.txt text eol=lf
 graphify-out/graph.json merge=graphify
+.githooks/* text eol=lf
