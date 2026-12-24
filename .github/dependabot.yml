@@ -16,6 +16,23 @@ updates:
       cargo-minor-patch:
         update-types: [minor, patch]
 
+  # The desktop crate sits outside the workspace with its own Cargo.lock.
+  - package-ecosystem: cargo
+    directory: /crates/agsync-desktop
+    target-branch: stage
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      desktop-cargo-minor-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: stage
