@@ -402,3 +402,56 @@ fn after_a_partial_apply_each_imported_mcp_runs_from_the_import_it_was_written_f
     let (_, out) = token_of(&env, "team-bad");
     assert!(out.contains("H=v1"), "{out}");
 }
+
+/// Marks every cached snapshot as unused for 31 days.
+fn age_snapshots(env: &Env) {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 86400);
+    for entry in std::fs::read_dir(env.data.join("snapshots")).unwrap() {
+        let used = entry.unwrap().path().join("used");
+        let file = std::fs::File::options().write(true).open(used).unwrap();
+        file.set_modified(old).unwrap();
+    }
+}
+
+fn snapshots(env: &Env) -> usize {
+    common::count(&env.data.join("snapshots"))
+}
+
+/// A new commit in the config repo, seen by `check`, which caches it.
+fn check_new_commit(env: &Env, yaml: &str) {
+    env.push(yaml);
+    env.ok(&["check"]);
+}
+
+#[test]
+fn a_month_old_cache_keeps_what_is_applied_and_drops_the_rest() {
+    let env = applied_env();
+    env.push(&format!("{YAML}# b\n"));
+    env.ok(&["apply", "--yes"]);
+    check_new_commit(&env, &format!("{YAML}# seen, never applied\n"));
+    age_snapshots(&env);
+    let before = snapshots(&env);
+    check_new_commit(&env, &format!("{YAML}# newer\n"));
+    // One entry in, the unused one out: the applied and the previous commit stay.
+    assert_eq!(snapshots(&env), before);
+
+    let (code, out) = token_of(&env, "srv");
+    assert_eq!(code, Some(7), "{out}");
+
+    let away = env.root.path().join("remote-away");
+    std::fs::rename(&env.remote, away).unwrap();
+    let (ok, out) = env.agsync(&["rollback", "--yes"]);
+    assert!(ok, "rollback without the remote: {out}");
+}
+
+#[test]
+fn a_month_old_cache_keeps_the_commit_of_a_partial_apply() {
+    let env = applied_env();
+    env.push(&with_broken(&env, YAML));
+    env.agsync(&["apply", "--yes"]);
+    age_snapshots(&env);
+    check_new_commit(&env, &format!("{YAML}# newer\n"));
+
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(7), "{out}");
+}

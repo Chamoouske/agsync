@@ -33,6 +33,11 @@ impl McpCommits {
         self.mcps.get(name).map(String::as_str)
     }
 
+    /// Every commit some entry came from.
+    pub fn commits(&self) -> impl Iterator<Item = &str> {
+        self.mcps.values().map(String::as_str)
+    }
+
     /// Records that the entry of `name` now on the machine came from `commit`, and saves.
     pub fn record(&mut self, path: &Path, name: &str, commit: &str) -> anyhow::Result<()> {
         let old = self.mcps.insert(name.to_string(), commit.to_string());

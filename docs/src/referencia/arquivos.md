@@ -38,7 +38,7 @@
 | `imports/` | `agsync.yaml` validados dos repos importados, por url e commit |
 | `agsync-check.sh` | só no Linux com cron: script que o crontab roda, com o PATH congelado |
 
-Entradas de `snapshots/` e `imports/` sem uso há mais de 30 dias são removidas. Entradas de `skills/` e `sources/` que nenhum item do state usa são removidas depois do `apply`.
+Entradas de `snapshots/` e `imports/` sem uso há mais de 30 dias são removidas, menos as dos commits e imports aplicados (e o commit anterior, do `rollback`). Entradas de `skills/` e `sources/` que nenhum item do state usa são removidas depois do `apply`.
 
 Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes de cada rótulo:
 
