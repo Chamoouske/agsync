@@ -116,23 +116,51 @@ impl Resolver {
     }
 }
 
-/// Commit SHA that `git_ref` (branch or tag) points to on the remote.
+/// Commit SHA that `git_ref` (branch or tag) points to on the remote. Only the exact name
+/// counts: `ls-remote main` also lists `feature/main`. A branch and a tag of the same name at
+/// different commits are an error: whoever can create one could take the place of the other.
+/// A ref written as `refs/...` (or `HEAD`) is that one only.
 pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
     refuse_option(url, git_ref)?;
-    let peeled = format!("{git_ref}^{{}}");
-    let args = ["ls-remote", "--end-of-options", url, git_ref, &peeled];
+    let full = git_ref.starts_with("refs/") || git_ref == "HEAD";
+    let names = if full {
+        vec![git_ref.to_string()]
+    } else {
+        vec![
+            format!("refs/heads/{git_ref}"),
+            format!("refs/tags/{git_ref}"),
+        ]
+    };
+    // An annotated tag is listed twice: the tag object and, as `^{}`, its commit.
+    let peeled: Vec<String> = names.iter().map(|name| format!("{name}^{{}}")).collect();
+    let mut args = vec!["ls-remote", "--end-of-options", url];
+    args.extend(names.iter().chain(&peeled).map(String::as_str));
     let out = network(&args, None)?;
-    let mut fallback = None;
-    for line in out.lines() {
-        let Some((sha, name)) = line.split_once('\t') else {
-            continue;
-        };
-        if name.ends_with("^{}") {
-            return Ok(sha.to_string());
-        }
-        fallback.get_or_insert_with(|| sha.to_string());
+    let refs: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once('\t')).collect();
+    let sha_of = |want: &str| {
+        let found = refs.iter().find(|(_, name)| *name == want);
+        found.map(|(sha, _)| sha.to_string())
+    };
+    let mut shas: Vec<String> = names
+        .iter()
+        .zip(&peeled)
+        .filter_map(|(name, peeled)| sha_of(peeled).or_else(|| sha_of(name)))
+        .collect();
+    shas.dedup();
+    if shas.len() > 1 {
+        anyhow::bail!(
+            "ref '{git_ref}' é ambígua em {url}: branch e tag em commits diferentes; \
+             escreva 'refs/heads/{git_ref}' ou 'refs/tags/{git_ref}'"
+        );
     }
-    fallback.with_context(|| format!("ref '{git_ref}' não encontrada em {url}"))
+    let short_path = git_ref.starts_with("heads/") || git_ref.starts_with("tags/");
+    let hint = if short_path {
+        format!("; escreva 'refs/{git_ref}'")
+    } else {
+        String::new()
+    };
+    shas.pop()
+        .with_context(|| format!("ref '{git_ref}' não encontrada em {url}{hint}"))
 }
 
 /// Shallow checkout of exactly `sha` into `dest` (created; must not hold a repo yet).
@@ -172,6 +200,11 @@ fn fetch_sha(url: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
 }
 
 fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
+    // `--branch` takes the short name only; the SHA check below covers the difference.
+    let branch = git_ref
+        .strip_prefix("refs/heads/")
+        .or_else(|| git_ref.strip_prefix("refs/tags/"))
+        .unwrap_or(git_ref);
     // `network` runs in a neutral directory, so `dest` must not depend on where agsync runs.
     let absolute = std::path::absolute(dest).unwrap_or_else(|_| dest.to_path_buf());
     let dest_text = absolute.to_string_lossy().to_string();
@@ -188,7 +221,7 @@ fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result
             "--config",
             "core.autocrlf=false",
             "--branch",
-            git_ref,
+            branch,
             "--end-of-options",
             url,
             &dest_text,
@@ -593,6 +626,76 @@ mod tests {
         assert!(resolve(&url, "nope").is_err());
         let short = resolve(&url, &first[..10]).unwrap_err().to_string();
         assert!(short.contains("abreviado"), "{short}");
+    }
+
+    #[test]
+    fn a_ref_matches_only_its_exact_name() {
+        let (remote, url, first, head) = remote_with_two_commits();
+        let dir = remote.path().to_path_buf();
+        let tag_first = |args: &[&str]| run(&dir, &[args, &[first.as_str()]].concat());
+        let missing = |name: &str| {
+            let e = resolve(&url, name).unwrap_err().to_string();
+            assert!(e.contains("não encontrada"), "{name}: {e}");
+        };
+
+        // Only names that end in the ref: none is the ref.
+        tag_first(&["branch", "feature/only"]);
+        tag_first(&["tag", "-a", "x/v9", "-m", "x"]);
+        missing("only");
+        missing("v9");
+        missing("heads/main");
+        let hint = resolve(&url, "heads/main").unwrap_err().to_string();
+        assert!(hint.contains("escreva 'refs/heads/main'"), "{hint}");
+
+        // `feature/main` and `x/v2` sort before `main` and `v2`, at another commit.
+        tag_first(&["branch", "feature/main"]);
+        assert_eq!(resolve(&url, "main").unwrap(), head);
+        assert_eq!(resolve(&url, "refs/heads/main").unwrap(), head);
+        assert_eq!(resolve(&url, "HEAD").unwrap(), head);
+        tag_first(&["tag", "-a", "x/v2", "-m", "x"]);
+        run(&dir, &["tag", "v2", &head]);
+        assert_eq!(resolve(&url, "v2").unwrap(), head);
+        run(&dir, &["tag", "-a", "v3", "-m", "three", &head]);
+        assert_eq!(resolve(&url, "v3").unwrap(), head);
+        assert_eq!(resolve(&url, "refs/tags/v3").unwrap(), head);
+
+        // Same name for a branch and a tag at different commits: neither is safe to guess.
+        for (name, annotated) in [("main", true), ("light", false), ("noted", true)] {
+            if name != "main" {
+                run(&dir, &["branch", name, &head]);
+            }
+            if annotated {
+                tag_first(&["tag", "-a", name, "-m", name]);
+            } else {
+                tag_first(&["tag", name]);
+            }
+            let e = resolve(&url, name).unwrap_err().to_string();
+            assert!(e.contains(&format!("refs/heads/{name}")), "{name}: {e}");
+            assert!(e.contains(&format!("refs/tags/{name}")), "{name}: {e}");
+            let branch = format!("refs/heads/{name}");
+            assert_eq!(resolve(&url, &branch).unwrap(), head);
+            let tag = format!("refs/tags/{name}");
+            assert_eq!(resolve(&url, &tag).unwrap(), first);
+        }
+
+        // Same name at the same commit is not ambiguous.
+        for (name, annotated) in [("same-light", false), ("same-noted", true)] {
+            run(&dir, &["branch", name, &head]);
+            if annotated {
+                run(&dir, &["tag", "-a", name, "-m", name, &head]);
+            } else {
+                run(&dir, &["tag", name, &head]);
+            }
+            assert_eq!(resolve(&url, name).unwrap(), head, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_full_ref_can_be_cloned_when_the_server_refuses_the_sha() {
+        let (remote, url, _first, head) = remote_with_two_commits();
+        let dest = remote.path().join(".clone");
+        clone_ref(&url, "refs/heads/main", &head, &dest).unwrap();
+        assert!(dest.join("agsync.yaml").is_file());
     }
 
     #[test]
