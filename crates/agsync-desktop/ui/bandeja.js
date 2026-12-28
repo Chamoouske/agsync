@@ -228,7 +228,7 @@ function openUpdate() {
   }
   const result = el("div", { className: "stack", attrs: { role: "status" } });
   const close = button(ask.run ? "Cancelar" : "Fechar", "btn", false, () => dialog.close());
-  const go = ask.run ? button("Atualizar", "btn pri", false, () => runUpdate(ask.invoke, result, go, close)) : "";
+  const go = ask.run ? button("Atualizar", "btn pri", false, () => runUpdate(ask.invoke, { dialog, result, go, close })) : "";
   const dialog = el("dialog", { className: "dlg", attrs: { "aria-labelledby": "dlg-title", "aria-describedby": "dlg-text" } },
     el("h2", { id: "dlg-title", textContent: ask.title }),
     el("div", { id: "dlg-text", className: "stack" },
@@ -246,11 +246,39 @@ function openUpdate() {
   close.focus();
 }
 
+/** Keeps Esc from closing `dialog` until the returned function runs. */
+function holdOpen(dialog) {
+  // `cancel` alone is not enough: the browser closes on a second Esc whatever it answers.
+  const key = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+    }
+  };
+  const cancel = (event) => event.preventDefault();
+  document.addEventListener("keydown", key);
+  dialog.addEventListener("cancel", cancel);
+  return () => {
+    document.removeEventListener("keydown", key);
+    dialog.removeEventListener("cancel", cancel);
+  };
+}
+
+/** The update was not installed because an apply or rollback is running. */
+function postponedView() {
+  return el("div", { className: "banner warn" },
+    el("div", { className: "grow stack" },
+      el("div", { className: "t" }, "Atualização adiada"),
+      el("p", { textContent: "Há um apply ou rollback em andamento. Nada foi trocado." }),
+      el("p", { className: "muted", textContent: "Próximo passo: espere terminar e clique em Atualizar de novo." })));
+}
+
 /**
  * Runs the update `command` asked for, `update_app`: it sends its steps and, once installed,
- * the app quits and reopens.
+ * the app quits and reopens. It answers null when it installed nothing because an apply runs.
  */
-async function runUpdate(command, result, go, close) {
+async function runUpdate(command, { dialog, result, go, close }) {
+  const release = holdOpen(dialog);
+  let postponed = false;
   go.disabled = true;
   close.disabled = true;
   const step = el("div", { className: "t" }, "Procurando o app novo na release");
@@ -260,15 +288,25 @@ async function runUpdate(command, result, go, close) {
   const onStep = (event) => { step.textContent = updateProgress(event); };
   try {
     const output = await invoke(command, {}, onStep);
-    result.replaceChildren(banner("ok", "agsync atualizado", `Instalado o agsync ${output}; o app reabre na versão nova.`));
-    go.remove();
-    refresh();
+    postponed = output === null;
+    if (postponed) {
+      result.replaceChildren(postponedView());
+      go.disabled = false;
+    } else {
+      result.replaceChildren(banner("ok", "agsync atualizado", `Instalado o agsync ${output}; o app reabre na versão nova.`));
+      go.remove();
+      refresh();
+    }
   } catch (error) {
     const logNote = el("p", { className: "muted", attrs: { role: "status" } });
     const next = el("p", { className: "muted" }, "Nada foi trocado. Próximo passo: tente de novo mais tarde ou baixe a versão nova (instalador ou AppImage) em https://github.com/Chamoouske/agsync/releases.");
     result.replaceChildren(banner("bad", "A atualização não terminou", message(error), logButton(logNote)), logNote, next);
     go.disabled = false;
   }
+  release();
   close.textContent = "Fechar";
   close.disabled = false;
+  if (postponed) {
+    close.focus();
+  }
 }

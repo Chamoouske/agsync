@@ -390,7 +390,9 @@ async fn apply(
     app: AppHandle,
 ) -> Result<Applied, String> {
     applog::info(&format!("apply: iniciado (adopt={adopt})"));
-    let running = quit::APPLYING.start();
+    let Some(running) = quit::APPLYING.start() else {
+        return Err(failed("apply", quit::REFUSED_WHILE_INSTALLING.to_string()));
+    };
     let applied = blocking("apply", move || {
         apply_reviewed(adopt, &reviewed, &reviewed_builds, third_party, &on_event)
     })
@@ -480,7 +482,11 @@ async fn rollback(
     app: AppHandle,
 ) -> Result<rollback::Reviewed, String> {
     applog::info("rollback: iniciado");
-    let running = quit::APPLYING.start();
+    let Some(running) = quit::APPLYING.start() else {
+        let reason = quit::REFUSED_WHILE_INSTALLING.to_string();
+        applog::error(&format!("rollback: recusado, nada mudou: {reason}"));
+        return Ok(rollback::Reviewed::Refused { reason });
+    };
     let done = blocking("rollback", move || {
         rollback::run_reviewed(&from, &to, &reviewed_builds, third_party, &mut |event| {
             let _ = on_event.send(event.clone());
@@ -512,12 +518,13 @@ static UPDATING: AtomicBool = AtomicBool::new(false);
 /// the new app named by the release's `latest.json`, checks its signature, installs it and
 /// reopens the app, with the CLI inside on the same version. The steps go out on `on_event`.
 /// Any failure before the install leaves the app as it is. On Windows the installer quits the
-/// app and reopens it; elsewhere the app restarts itself once installed.
+/// app and reopens it; elsewhere the app restarts itself once installed. With an apply or
+/// rollback running it installs nothing and answers `None`.
 #[tauri::command]
 async fn update_app(
     app: AppHandle,
     on_event: Channel<app_update::UpdateStep>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let info = blocking("update_app", || Ok(cli_info())).await?;
     if !info.app_update {
         return Err(failed(
@@ -531,7 +538,11 @@ async fn update_app(
     applog::info("atualizar app: iniciado pelo usuário");
     let installed = install_app(&app, &on_event).await;
     UPDATING.store(false, Ordering::SeqCst);
-    let version = installed.map_err(|e| failed("update_app", format!("{e:#}")))?;
+    let installed = installed.map_err(|e| failed("update_app", format!("{e:#}")))?;
+    let Some((version, _no_apply_until_restart)) = installed else {
+        applog::info("atualizar app: adiado, há um apply ou rollback em andamento");
+        return Ok(None);
+    };
     applog::info(&format!("atualizar app: {version} instalado, reabrindo"));
     app.restart()
 }
@@ -539,17 +550,24 @@ async fn update_app(
 async fn install_app(
     app: &AppHandle,
     on_event: &Channel<app_update::UpdateStep>,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<Option<(String, quit::Installing<'static>)>> {
+    if quit::APPLYING.is_applying() {
+        return Ok(None);
+    }
     let updater = app.updater()?;
     let new = app_update::download(&updater, |step| {
         let _ = on_event.send(step);
     })
     .await?;
+    // An apply may have started during the download.
+    let Some(installing) = quit::APPLYING.install() else {
+        return Ok(None);
+    };
     let _ = on_event.send(app_update::UpdateStep::Installing);
     new.update
         .install(&new.bytes)
         .map_err(|e| anyhow::anyhow!("a instalação do app {} falhou: {e}", new.version))?;
-    Ok(new.version)
+    Ok(Some((new.version, installing)))
 }
 
 /// Opens the app log with the system's program for it and returns its path, to show. The path

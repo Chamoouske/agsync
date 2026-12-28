@@ -188,5 +188,6 @@ export function closing(sum) {
  * @param {string} text the error, as it came
  */
 export function nothingApplied(text) {
-  return /nada foi aplicado(; revise de novo)?$/.test(text.trim());
+  // The second ending is `quit::REFUSED_WHILE_INSTALLING` of the app.
+  return /(nada foi aplicado(; revise de novo)?|Nada foi alterado\. Próximo passo: espere o app reabrir e tente de novo\.)$/.test(text.trim());
 }

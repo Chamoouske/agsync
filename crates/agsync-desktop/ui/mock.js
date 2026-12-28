@@ -22,6 +22,9 @@
  */
 const scenario = new URLSearchParams(globalThis.location?.search).get("estado") ?? "normal";
 
+/** What an apply or rollback refused during the app's install says (`?estado=instalando`). */
+const installing = "O agsync está instalando uma atualização. Nada foi alterado. Próximo passo: espere o app reabrir e tente de novo.";
+
 const remote = "8d41e07a1b2c3d4e5f60718293a4b5c6d7e8f901";
 const applied = "3f2a9c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b";
 
@@ -114,6 +117,9 @@ async function read(args) {
 async function apply(args, onEvent) {
   if (scenario === "lento") {
     await sleep(5000);
+  }
+  if (scenario === "instalando") {
+    throw new Error(installing);
   }
   if (args.reviewed !== remote) {
     throw new Error(`o repo mudou desde a revisão (${args.reviewed.slice(0, 7)} -> ${remote.slice(0, 7)}): nada foi aplicado; revise de novo`);
@@ -547,6 +553,9 @@ async function rollbackPlan() {
 /** `rollback`: `?estado=rollback-recusado` is refused (the history moved), `falha` fails one item. */
 async function rollbackRun(args, onEvent) {
   const plan = await rollbackPlan();
+  if (scenario === "instalando") {
+    return { outcome: "refused", reason: installing };
+  }
   if (scenario === "rollback-recusado" || args.from !== plan.applied || args.to !== plan.remote) {
     return { outcome: "refused", reason: `o histórico mudou desde a revisão (${args.from.slice(0, 7)} -> ${args.to.slice(0, 7)} virou 8d41e07 -> ${applied.slice(0, 7)}): nada foi aplicado; revise de novo` };
   }
@@ -659,6 +668,10 @@ async function updateApp(_args, onEvent) {
       throw new Error("a atualização do app falhou: a assinatura do pacote não confere com a chave do app. Nada foi trocado");
     }
     onEvent?.({ kind: "downloading", downloaded: (total / 4) * part, total });
+  }
+  // `?estado=atualizacao-adiada`: an apply started during the download.
+  if (scenario === "atualizacao-adiada") {
+    return null;
   }
   onEvent?.({ kind: "installing" });
   trayUpdated = true;

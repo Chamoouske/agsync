@@ -120,6 +120,10 @@ test("an apply refused before writing says nothing was applied", () => {
   assert.equal(nothingApplied("1 build executa codigo de terceiros e nao foi confirmado: nada foi aplicado"), true);
 });
 
+test("an apply refused while the app installs an update says nothing was applied", () => {
+  assert.equal(nothingApplied("O agsync está instalando uma atualização. Nada foi alterado. Próximo passo: espere o app reabrir e tente de novo."), true);
+});
+
 test("an apply that stopped for another reason may have written something", () => {
   assert.equal(nothingApplied("apply: git fetch: Permission denied (publickey)."), false);
   assert.equal(nothingApplied(""), false);

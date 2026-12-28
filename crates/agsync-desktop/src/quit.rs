@@ -1,11 +1,14 @@
-//! Whether an apply is writing now, for "Sair": quitting in the middle of one would leave the
-//! configuration half written. Closing the window only hides it in the tray, so it never stops
-//! an apply; quitting does, and asks first.
+//! Whether an apply is writing now, for "Sair" and "Atualizar": quitting or updating in the
+//! middle of one would leave the configuration half written. Closing the window only hides it in
+//! the tray, so it never stops an apply; quitting does, and asks first; updating waits.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// The applies (and rollbacks) of this process that are running, for "Sair".
+/// The applies (and rollbacks) of this process that are running, and the app's install.
 pub static APPLYING: Applying = Applying::new();
+
+/// What an apply or rollback refused during the app's install says.
+pub const REFUSED_WHILE_INSTALLING: &str = "O agsync está instalando uma atualização. Nada foi alterado. Próximo passo: espere o app reabrir e tente de novo.";
 
 /// What "Sair" does now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,9 +25,10 @@ pub enum Quit {
 struct State {
     running: u32,
     quit_when_done: bool,
+    installing: bool,
 }
 
-/// Counts the applies running and remembers a "Sair" confirmed during one.
+/// Counts the applies running, keeps them apart from the app's install and remembers a "Sair" confirmed during one.
 pub struct Applying(Mutex<State>);
 
 impl Applying {
@@ -33,16 +37,38 @@ impl Applying {
         Self(Mutex::new(State {
             running: 0,
             quit_when_done: false,
+            installing: false,
         }))
     }
 
-    /// An apply begins: it counts as running until the guard ends, even by a panic.
-    pub fn start(&self) -> Running<'_> {
-        self.state().running += 1;
-        Running {
+    /// An apply begins: it counts as running until the guard ends, even by a panic. `None`
+    /// while the app installs an update.
+    pub fn start(&self) -> Option<Running<'_>> {
+        let mut state = self.state();
+        if state.installing {
+            return None;
+        }
+        state.running += 1;
+        Some(Running {
             applying: self,
             ended: false,
+        })
+    }
+
+    /// True while an apply or rollback runs.
+    pub fn is_applying(&self) -> bool {
+        self.state().running > 0
+    }
+
+    /// The app's install begins: no apply starts until the guard ends. `None` while an apply
+    /// runs, or another install does.
+    pub fn install(&self) -> Option<Installing<'_>> {
+        let mut state = self.state();
+        if state.running > 0 || state.installing {
+            return None;
         }
+        state.installing = true;
+        Some(Installing(self))
     }
 
     /// "Sair" was chosen: exit now, or ask while an apply is running.
@@ -76,6 +102,15 @@ impl Applying {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The app's install running; see [`Applying::install`].
+pub struct Installing<'a>(&'a Applying);
+
+impl Drop for Installing<'_> {
+    fn drop(&mut self) {
+        self.0.state().installing = false;
     }
 }
 
