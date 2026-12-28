@@ -207,7 +207,16 @@ impl World {
             key: None,
             failed_builds: &BTreeSet::new(),
         };
-        let outcome = apply_agent(plan, &target, &mut self.state, &mut self.saver, &mut |_| {});
+        let imported = ImportedMcps::default();
+        let mut record = Record::new(&self.dirs, &imported, "c", None);
+        let outcome = apply_agent(
+            plan,
+            &target,
+            &mut self.state,
+            &mut self.saver,
+            &mut record,
+            &mut |_| {},
+        );
         outcome.failures
     }
 
@@ -882,11 +891,14 @@ fn apply_with(world: &mut World, plan: &AgentPlan, key: Option<&Key>) -> usize {
         key,
         failed_builds: &BTreeSet::new(),
     };
+    let imported = ImportedMcps::default();
+    let mut record = Record::new(&world.dirs, &imported, "c", None);
     apply_agent(
         plan,
         &target,
         &mut world.state,
         &mut world.saver,
+        &mut record,
         &mut |_| {},
     )
     .failures

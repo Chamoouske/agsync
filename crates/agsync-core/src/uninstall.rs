@@ -172,7 +172,12 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
 }
 
 fn delete_local_state(dirs: &Dirs) -> anyhow::Result<()> {
-    for file in [dirs.state_file(), dirs.pending_file(), dirs.watch_file()] {
+    for file in [
+        dirs.state_file(),
+        dirs.pending_file(),
+        dirs.watch_file(),
+        dirs.mcp_commits_file(),
+    ] {
         match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 return Err(e).with_context(|| format!("apagar {}", file.display()));

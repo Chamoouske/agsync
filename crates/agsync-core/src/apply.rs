@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::agent::link;
 use crate::cleanup;
 use crate::lock::Lock;
+use crate::mcp_commits::McpCommits;
 use crate::paths::Dirs;
 use crate::pending::Pending;
 use crate::plan::{Action, Change};
@@ -14,7 +15,7 @@ use crate::prompt::Confirm;
 use crate::report::{AgentPlan, DiffView, Report};
 use crate::retention;
 use crate::secret::key::Key;
-use crate::state::State;
+use crate::state::{ImportedMcps, State};
 use crate::watch::Watch;
 
 mod outcome;
@@ -149,6 +150,12 @@ pub fn run(
         applied.skipped.push(line);
         None
     });
+    let mut record = Record::new(
+        &report.dirs,
+        &report.imported_mcps,
+        &report.snapshot.commit,
+        report.state.commit.as_deref(),
+    );
     let failed_builds = run_builds(&report, &mut emit);
     applied.failures = failed_builds.len();
     for plan in &report.agents {
@@ -157,7 +164,14 @@ pub fn run(
             key: key.as_ref(),
             failed_builds: &failed_builds,
         };
-        let outcome = apply_agent(plan, &target, &mut state, &mut saver, &mut emit);
+        let outcome = apply_agent(
+            plan,
+            &target,
+            &mut state,
+            &mut saver,
+            &mut record,
+            &mut emit,
+        );
         applied.failures += outcome.failures;
         applied.mcp_written |= outcome.mcp_written;
         if outcome.wrote {
@@ -172,9 +186,13 @@ pub fn run(
     } else {
         state.partly_applied(&report.snapshot.commit);
     }
-    report
-        .imported_mcps
-        .save(&report.dirs.imported_mcps_file())?;
+    // After a partial apply the file keeps what each written item saved: the MCPs that
+    // failed still run from the import they had.
+    if clean {
+        report
+            .imported_mcps
+            .save(&report.dirs.imported_mcps_file())?;
+    }
     state.save(&report.dirs.state_file())?;
     if clean {
         clean_caches(&report.dirs, &state, &mut emit);
@@ -342,6 +360,7 @@ fn apply_agent(
     target: &Target,
     state: &mut State,
     saver: &mut Saver,
+    record: &mut Record,
     emit: &mut dyn FnMut(Event),
 ) -> Outcome {
     let dirs = target.dirs;
@@ -366,7 +385,8 @@ fn apply_agent(
         return outcome;
     }
     for change in mcps {
-        match apply_mcp(plan, change, target.key, state, emit) {
+        let applied = apply_mcp(plan, change, target.key, state, emit);
+        match applied.and_then(|()| record.save(plan, change)) {
             Ok(()) => {
                 outcome.mcp_written |= change.action.writes();
                 outcome.wrote |= change.action.writes();
@@ -554,6 +574,49 @@ fn failed(plan: &AgentPlan, kind: &'static str, change: &Change, e: &anyhow::Err
         kind,
         name: change.name.clone(),
         error: format!("{e:#}"),
+    }
+}
+
+/// Where each MCP written or kept came from, saved along with the item, so that an apply
+/// that fails or is interrupted leaves `mcp-run` reading what the agents have.
+struct Record<'a> {
+    dirs: &'a Dirs,
+    /// The imported MCPs of the plan being applied, and its commit.
+    imported: &'a ImportedMcps,
+    commit: &'a str,
+    commits: McpCommits,
+}
+
+impl<'a> Record<'a> {
+    fn new(
+        dirs: &'a Dirs,
+        imported: &'a ImportedMcps,
+        commit: &'a str,
+        clean_commit: Option<&str>,
+    ) -> Record<'a> {
+        Record {
+            dirs,
+            imported,
+            commit,
+            commits: McpCommits::load(&dirs.mcp_commits_file(), clean_commit),
+        }
+    }
+
+    fn save(&mut self, plan: &AgentPlan, change: &Change) -> anyhow::Result<()> {
+        let name = &change.name;
+        let on_agent = change.action.writes() || change.action == Action::Keep;
+        if !on_agent || !plan.desired.mcps.contains_key(name) {
+            return Ok(());
+        }
+        if let Some(from) = self.imported.0.get(name) {
+            let file = self.dirs.imported_mcps_file();
+            // An invalid file is replaced, as the clean apply does: it must not fail the item.
+            let mut imported = ImportedMcps::load(&file).unwrap_or_default();
+            imported.0.insert(name.clone(), from.clone());
+            imported.save(&file)?;
+        }
+        let file = self.dirs.mcp_commits_file();
+        self.commits.record(&file, name, self.commit)
     }
 }
 

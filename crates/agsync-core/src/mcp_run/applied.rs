@@ -7,6 +7,7 @@ use anyhow::Context;
 use crate::machine::Machine;
 use crate::manifest::{Manifest, selected};
 use crate::mcp::McpSpec;
+use crate::mcp_commits::McpCommits;
 use crate::paths::Dirs;
 use crate::snapshot_cache;
 use crate::state::State;
@@ -18,14 +19,16 @@ use crate::state::State;
 pub fn spec(dirs: &Dirs, name: &str) -> anyhow::Result<McpSpec> {
     let machine = Machine::load(&dirs.machine_file())?;
     let state = State::load(&dirs.state_file())?;
-    let mut manifest = manifest(dirs, &machine, &state)?;
+    let commits = McpCommits::load(&dirs.mcp_commits_file(), state.commit.as_deref());
+    let commit = commits.get(name).or(state.commit.as_deref());
+    let mut manifest = manifest(dirs, &machine, commit)?;
     super::imported::add(&mut manifest, &machine.profiles, dirs, name)?;
     spec_in(&manifest, &machine.profiles, &state, &dirs.sources(), name)
 }
 
-/// The applied `agsync.yaml`, from the snapshot cache of the applied commit.
-fn manifest(dirs: &Dirs, machine: &Machine, state: &State) -> anyhow::Result<Manifest> {
-    let Some(commit) = &state.commit else {
+/// The applied `agsync.yaml`, from the snapshot cache of `commit`, the one the entry came from.
+fn manifest(dirs: &Dirs, machine: &Machine, commit: Option<&str>) -> anyhow::Result<Manifest> {
+    let Some(commit) = commit else {
         anyhow::bail!("nada aplicado nesta máquina; rode `agsync apply`");
     };
     let Some(tree) = snapshot_cache::find(&dirs.snapshot_cache(), &machine.repo, commit) else {

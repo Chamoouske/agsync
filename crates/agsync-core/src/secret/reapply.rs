@@ -11,7 +11,7 @@ use crate::prompt::{Confirm, Yes};
 use crate::report::{AgentPlan, Inputs, Report, read_manifest};
 use crate::secret::key::Key;
 use crate::secret::stale::stale;
-use crate::state::State;
+use crate::state::{ImportedMcps, State};
 use crate::watch::Watch;
 
 /// The applied commit planned for one secret, lock held: who uses it and what to rewrite.
@@ -67,6 +67,8 @@ pub fn plan(name: &str) -> anyhow::Result<Option<Planned>> {
         action.writes() && action != Action::SecretChanged
     });
     keep_only(&mut report, name);
+    // Only some MCPs are rewritten: the others keep the import they were applied from.
+    report.imported_mcps = ImportedMcps::load(&dirs.imported_mcps_file())?;
     Ok(Some(Planned {
         _lock: lock,
         report,
