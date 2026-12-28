@@ -117,30 +117,50 @@ impl Resolver {
 }
 
 /// Commit SHA that `git_ref` (branch or tag) points to on the remote. Only the exact name
-/// counts: `ls-remote main` also lists `feature/main`. An annotated tag wins over a branch
-/// of the same name, and a branch over a lightweight tag. A ref written as `refs/...`
-/// (or `HEAD`) is that one only.
+/// counts: `ls-remote main` also lists `feature/main`. A branch and a tag of the same name at
+/// different commits are an error: whoever can create one could take the place of the other.
+/// A ref written as `refs/...` (or `HEAD`) is that one only.
 pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
     refuse_option(url, git_ref)?;
     let full = git_ref.starts_with("refs/") || git_ref == "HEAD";
     let names = if full {
-        vec![format!("{git_ref}^{{}}"), git_ref.to_string()]
+        vec![git_ref.to_string()]
     } else {
         vec![
-            format!("refs/tags/{git_ref}^{{}}"),
             format!("refs/heads/{git_ref}"),
             format!("refs/tags/{git_ref}"),
         ]
     };
+    // An annotated tag is listed twice: the tag object and, as `^{}`, its commit.
+    let peeled: Vec<String> = names.iter().map(|name| format!("{name}^{{}}")).collect();
     let mut args = vec!["ls-remote", "--end-of-options", url];
-    args.extend(names.iter().map(String::as_str));
+    args.extend(names.iter().chain(&peeled).map(String::as_str));
     let out = network(&args, None)?;
     let refs: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once('\t')).collect();
-    names
+    let sha_of = |want: &str| {
+        let found = refs.iter().find(|(_, name)| *name == want);
+        found.map(|(sha, _)| sha.to_string())
+    };
+    let mut shas: Vec<String> = names
         .iter()
-        .find_map(|want| refs.iter().find(|(_, name)| name == want))
-        .map(|(sha, _)| sha.to_string())
-        .with_context(|| format!("ref '{git_ref}' não encontrada em {url}"))
+        .zip(&peeled)
+        .filter_map(|(name, peeled)| sha_of(peeled).or_else(|| sha_of(name)))
+        .collect();
+    shas.dedup();
+    if shas.len() > 1 {
+        anyhow::bail!(
+            "ref '{git_ref}' é ambígua em {url}: branch e tag em commits diferentes; \
+             escreva 'refs/heads/{git_ref}' ou 'refs/tags/{git_ref}'"
+        );
+    }
+    let short_path = git_ref.starts_with("heads/") || git_ref.starts_with("tags/");
+    let hint = if short_path {
+        format!("; escreva 'refs/{git_ref}'")
+    } else {
+        String::new()
+    };
+    shas.pop()
+        .with_context(|| format!("ref '{git_ref}' não encontrada em {url}{hint}"))
 }
 
 /// Shallow checkout of exactly `sha` into `dest` (created; must not hold a repo yet).
@@ -624,6 +644,8 @@ mod tests {
         missing("only");
         missing("v9");
         missing("heads/main");
+        let hint = resolve(&url, "heads/main").unwrap_err().to_string();
+        assert!(hint.contains("escreva 'refs/heads/main'"), "{hint}");
 
         // `feature/main` and `x/v2` sort before `main` and `v2`, at another commit.
         tag_first(&["branch", "feature/main"]);
@@ -637,15 +659,35 @@ mod tests {
         assert_eq!(resolve(&url, "v3").unwrap(), head);
         assert_eq!(resolve(&url, "refs/tags/v3").unwrap(), head);
 
-        // Same name for a branch and a tag: an annotated tag wins, then the branch.
-        run(&dir, &["branch", "both", &head]);
-        tag_first(&["tag", "both"]);
-        assert_eq!(resolve(&url, "both").unwrap(), head);
-        assert_eq!(resolve(&url, "refs/tags/both").unwrap(), first);
-        run(&dir, &["branch", "noted", &head]);
-        tag_first(&["tag", "-a", "noted", "-m", "noted"]);
-        assert_eq!(resolve(&url, "noted").unwrap(), first);
-        assert_eq!(resolve(&url, "refs/heads/noted").unwrap(), head);
+        // Same name for a branch and a tag at different commits: neither is safe to guess.
+        for (name, annotated) in [("main", true), ("light", false), ("noted", true)] {
+            if name != "main" {
+                run(&dir, &["branch", name, &head]);
+            }
+            if annotated {
+                tag_first(&["tag", "-a", name, "-m", name]);
+            } else {
+                tag_first(&["tag", name]);
+            }
+            let e = resolve(&url, name).unwrap_err().to_string();
+            assert!(e.contains(&format!("refs/heads/{name}")), "{name}: {e}");
+            assert!(e.contains(&format!("refs/tags/{name}")), "{name}: {e}");
+            let branch = format!("refs/heads/{name}");
+            assert_eq!(resolve(&url, &branch).unwrap(), head);
+            let tag = format!("refs/tags/{name}");
+            assert_eq!(resolve(&url, &tag).unwrap(), first);
+        }
+
+        // Same name at the same commit is not ambiguous.
+        for (name, annotated) in [("same-light", false), ("same-noted", true)] {
+            run(&dir, &["branch", name, &head]);
+            if annotated {
+                run(&dir, &["tag", "-a", name, "-m", name, &head]);
+            } else {
+                run(&dir, &["tag", name, &head]);
+            }
+            assert_eq!(resolve(&url, name).unwrap(), head, "{name}");
+        }
     }
 
     #[test]
