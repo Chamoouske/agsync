@@ -1,11 +1,14 @@
 //! Text of imported `agsync.yaml` files by url and commit, saved once they parsed
 //! and their skill folders were found. A commit never changes, so an entry never
-//! goes stale; entries unused for [`MAX_AGE`] are removed.
+//! goes stale; entries unused for [`MAX_AGE`] are removed, except the imports of the MCPs
+//! applied on this machine: an agent not opened for long would not have read them.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::manifest::Manifest;
+use crate::paths::IMPORTED_MCPS_FILE;
+use crate::state::ImportedMcps;
 
 /// Entries not read for this long are removed on the next save.
 pub const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -26,7 +29,7 @@ pub fn load(dir: &Path, url: &str, sha: &str) -> Option<Manifest> {
 /// Saves the checked `text` for `url` at `sha`, then removes old entries.
 pub fn save(dir: &Path, url: &str, sha: &str, text: &str) -> anyhow::Result<()> {
     crate::atomic::write_atomic(&entry(dir, url, sha), text.as_bytes())?;
-    evict(dir, SystemTime::now());
+    evict_unused(dir, SystemTime::now());
     Ok(())
 }
 
@@ -56,13 +59,30 @@ fn age(path: &Path, now: SystemTime) -> Option<Duration> {
     now.duration_since(modified).ok()
 }
 
-fn evict(dir: &Path, now: SystemTime) {
+/// [`evict`] sparing the imports in use. `dir` is [`Dirs::import_cache`], so the record of
+/// them is beside it. When it cannot be read, nothing is removed.
+fn evict_unused(dir: &Path, now: SystemTime) {
+    let Some(data) = dir.parent() else {
+        return;
+    };
+    let Ok(imported) = ImportedMcps::load(&data.join(IMPORTED_MCPS_FILE)) else {
+        return;
+    };
+    let keep: Vec<PathBuf> = imported
+        .0
+        .values()
+        .map(|from| entry(dir, &from.git, &from.sha))
+        .collect();
+    evict(dir, now, &keep);
+}
+
+fn evict(dir: &Path, now: SystemTime, keep: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let old = age(&entry.path(), now).is_some_and(|age| age > MAX_AGE);
-        if old {
+        if old && !keep.contains(&entry.path()) {
             std::fs::remove_file(entry.path()).ok();
         }
     }
@@ -71,6 +91,7 @@ fn evict(dir: &Path, now: SystemTime) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::ImportedMcp;
     use crate::tmp::TempDir;
 
     const YAML: &str = "version: 1\nmcps:\n  a:\n    command: node\n";
@@ -112,9 +133,31 @@ mod tests {
         save(dir, "u", "new", YAML).unwrap();
         let later = SystemTime::now() + MAX_AGE + Duration::from_secs(60);
         set_mtime(&entry(dir, "u", "new"), later);
-        evict(dir, later);
+        evict(dir, later, &[]);
         assert!(!entry(dir, "u", "old").exists());
         assert!(entry(dir, "u", "new").exists());
+    }
+
+    #[test]
+    fn an_old_import_of_an_applied_mcp_stays() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path().join("imports");
+        save(&dir, "u", "applied", YAML).unwrap();
+        save(&dir, "u", "unused", YAML).unwrap();
+        let from = ImportedMcp {
+            git: "u".into(),
+            git_ref: "main".into(),
+            sha: "applied".into(),
+        };
+        ImportedMcps([("a".to_string(), from)].into())
+            .save(&tmp.path().join(IMPORTED_MCPS_FILE))
+            .unwrap();
+        let old = SystemTime::now() - MAX_AGE - Duration::from_secs(60);
+        set_mtime(&entry(&dir, "u", "applied"), old);
+        set_mtime(&entry(&dir, "u", "unused"), old);
+        save(&dir, "u", "new", YAML).unwrap();
+        assert!(entry(&dir, "u", "applied").exists());
+        assert!(!entry(&dir, "u", "unused").exists());
     }
 
     #[test]
@@ -148,7 +191,7 @@ mod tests {
         std::os::unix::fs::symlink(&target, &link).unwrap();
         load(&dir, "u", "s");
         assert_eq!(mtime(&target), before);
-        evict(&dir, SystemTime::now());
+        evict(&dir, SystemTime::now(), &[]);
         assert!(std::fs::symlink_metadata(&link).is_ok());
         assert!(target.is_file());
     }

@@ -1,5 +1,6 @@
 //! Checkouts of the config repo by url and commit. A commit never changes, so an
-//! entry never goes stale; entries unused for [`MAX_AGE`] are removed.
+//! entry never goes stale; entries unused for [`MAX_AGE`] are removed, except the commits
+//! the machine is using: `mcp-run` and `rollback` read them without the network.
 //!
 //! An entry is `<key>/tree` (the checked-out files, without `.git`) and `<key>/used`
 //! (its mtime marks the last use), plus `<key>/committed` (the commit's git date, in
@@ -11,6 +12,9 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::Context;
 
+use crate::mcp_commits::McpCommits;
+use crate::paths::Dirs;
+use crate::state::State;
 use crate::tmp::TempDir;
 
 /// Entries not used for this long are removed on the next checkout.
@@ -33,7 +37,7 @@ pub fn open(dir: &Path, url: &str, git_ref: &str, sha: &str) -> anyhow::Result<P
         return Ok(entry.join(TREE));
     }
     fill(dir, url, git_ref, sha, &entry)?;
-    evict(dir, now);
+    evict_unused(dir, url, now);
     if !is_complete(&entry) {
         anyhow::bail!("cache de snapshot incompleto em {}", entry.display());
     }
@@ -114,16 +118,39 @@ fn touch(used: &Path, now: SystemTime) {
     }
 }
 
+/// [`evict`] sparing the commits of `url` in use. `dir` is [`Dirs::snapshot_cache`], so the
+/// state is beside it. When what is in use cannot be read, nothing is removed.
+fn evict_unused(dir: &Path, url: &str, now: SystemTime) {
+    let Some(data) = dir.parent() else {
+        return;
+    };
+    let dirs = Dirs {
+        config: PathBuf::new(),
+        data: data.to_path_buf(),
+    };
+    let Ok(state) = State::load(&dirs.state_file()) else {
+        return;
+    };
+    let partial = McpCommits::load(&dirs.mcp_commits_file(), state.commit.as_deref());
+    let applied = state.commit.iter().chain(&state.previous);
+    let keep: Vec<PathBuf> = applied
+        .map(String::as_str)
+        .chain(partial.commits())
+        .map(|sha| entry(dir, url, sha))
+        .collect();
+    evict(dir, now, &keep);
+}
+
 /// Removes entries whose `used` is older than [`MAX_AGE`], and temp dirs left by a
 /// crash once they are that old. `used` goes first, so a crash mid-removal leaves an
 /// entry that [`open`] checks out again. Symlinks are never followed.
-fn evict(dir: &Path, now: SystemTime) {
+fn evict(dir: &Path, now: SystemTime, keep: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !is_real_dir(&path) {
+        if !is_real_dir(&path) || keep.contains(&path) {
             continue;
         }
         let used = path.join(USED);
@@ -295,7 +322,7 @@ mod tests {
         let new = entry(&cache, &remote.url, &remote.head);
         let later = SystemTime::now() + MAX_AGE + Duration::from_secs(60);
         set_mtime(&new.join(USED), later);
-        evict(&cache, later);
+        evict(&cache, later, &[]);
         assert!(!old.exists());
         assert!(new.join(TREE).join("agsync.yaml").is_file());
     }
@@ -349,7 +376,7 @@ mod tests {
 
         let other = entry(&cache, &remote.url, &remote.first);
         assert!(symlink_dir(&outside, &other));
-        evict(&cache, SystemTime::now());
+        evict(&cache, SystemTime::now(), &[]);
         assert!(std::fs::symlink_metadata(&other).is_ok());
         assert!(outside.join(TREE).join("agsync.yaml").is_file());
         assert!(outside.join(USED).is_file());
