@@ -35,6 +35,24 @@ FunctionEnd
   System::Call 'user32::SendMessageTimeout(p ${HWND_BROADCAST}, i ${WM_SETTINGCHANGE}, p 0, t "Environment", i 0x2, i 5000, *p .r1)'
 !macroend
 
+; A running `agsync mcp-run` keeps agsync.exe open, and a silent install then skips the new CLI without
+; an error. Windows lets a running exe be renamed, so it moves aside and the MCP goes on. The app
+; check comes first: the template runs it after this hook, and a cancel there must keep the CLI.
+!macro AGSYNC_MOVE_CLI_ASIDE
+  ${If} ${FileExists} "$INSTDIR\agsync.exe"
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    Push $0
+    System::Call 'kernel32::GetTickCount() i .r0'
+    Rename "$INSTDIR\agsync.exe" "$INSTDIR\agsync.exe.old-$0"
+    Pop $0
+  ${EndIf}
+!macroend
+
+; The copies still in use stay until a later install or uninstall.
+!macro AGSYNC_DELETE_OLD_CLI
+  Delete "$INSTDIR\agsync.exe.old-*"
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro AGSYNC_INSTALL_OUTSIDE_DATA_DIR
   SetOutPath $INSTDIR
@@ -50,9 +68,11 @@ FunctionEnd
     !insertmacro AGSYNC_USER_PATH remove $R0
   ${EndIf}
   Pop $R0
+  !insertmacro AGSYNC_MOVE_CLI_ASIDE
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro AGSYNC_DELETE_OLD_CLI
   !insertmacro AGSYNC_USER_PATH add $INSTDIR
 !macroend
 
@@ -92,6 +112,8 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro AGSYNC_DELETE_OLD_CLI
+  RMDir "$INSTDIR"
   ${If} $UpdateMode <> 1
     !insertmacro AGSYNC_USER_PATH remove $INSTDIR
     Push $1
