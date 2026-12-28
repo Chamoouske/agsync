@@ -58,7 +58,9 @@ No agente, `command` vira o caminho absoluto do `agsync` e `args` vira `mcp-run 
 
 O caminho gravado é o que sobrevive à atualização: o shim do Scoop, o link do WinGet ou o próprio executável (instalador do app, `install.sh`, `install.ps1`). Dentro do AppImage, a CLI instalada fora dele. Com duas instalações (por exemplo Scoop e o app), o caminho já gravado é mantido enquanto existir e for um `agsync` com `mcp-run`. Se o `agsync` mudar de lugar ou for removido, esses MCPs param até o próximo `apply`, que grava o caminho atual.
 
-O valor continua indo para o agente, com aviso no plano, quando não há um caminho fixo do `agsync`. O MCP importado de outro repo (`imports.mcps`) usa o mesmo `mcp-run`: o `apply` guarda no `state.json` de qual repo e commit veio, e o `mcp-run` o lê do cache local, sem rede. Se o cache for apagado, rode `agsync apply`.
+O valor continua indo para o agente, com aviso no plano, quando não há um caminho fixo do `agsync`. O MCP importado de outro repo (`imports.mcps`) usa o mesmo `mcp-run`: o `apply` guarda no `imported-mcps.json`, no diretório de dados, de qual repo e commit veio, e o `mcp-run` o lê do cache local, sem rede. Se o cache for apagado, rode `agsync apply`.
+
+Num `apply` com item que falhou, o commit aplicado não avança, mas os MCPs gravados já são do commit novo. O `apply` anota o commit de cada um no `mcp-commits.json`, e o `mcp-run` usa esse commit até o próximo `apply` sem falhas.
 
 ## Garantias
 

@@ -9,7 +9,7 @@ O `uninstall`:
 1. tira dos agentes tudo o que está no `state.json` (MCPs, skills e plugins);
 2. remove o agendamento do `check`;
 3. remove o hook dos perfis de shell;
-4. apaga `state.json` e `pending.json`;
+4. apaga `state.json`, `pending.json` e `mcp-commits.json`;
 5. imprime onde ficaram o `machine.toml` e os backups.
 
 Entradas manuais nunca são tocadas. Os dados dos plugins ficam no disco (`--keep-data` no Claude), e os marketplaces continuam registrados no Claude.
