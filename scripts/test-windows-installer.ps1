@@ -23,11 +23,12 @@ With RunCli, the version agsync --version must print: the app version of Setup a
 A newer NSIS *-setup.exe: install Setup, then run NewSetup in update mode (/UPDATE, as the app
 updater does, but silent and without relaunching the app), which must replace the CLI and keep a
 single Path entry. Then the same with NewSetup run with only /S, as winget upgrade runs the
-nullsoft installer of packaging/winget.
+nullsoft installer of packaging/winget. Then both updates with an MCP running under the installed
+agsync mcp-run (scripts/live-mcp.ps1), which must keep running.
 
 .PARAMETER NewMsi
 A newer MSI: install Msi, then upgrade to NewMsi with msiexec /i (the app updater's major
-upgrade, but silent), with the same checks.
+upgrade, but silent), with the same checks, also with an MCP running.
 
 .PARAMETER Sidecar
 The CLI bundled in NewSetup and NewMsi, which the upgraded install must carry.
@@ -44,6 +45,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:failures = 0
+. (Join-Path $PSScriptRoot 'live-mcp.ps1')
 
 if ($env:GITHUB_ACTIONS -ne 'true') {
     Write-Error 'test-windows-installer.ps1 changes the real Path and %LOCALAPPDATA%\agsync: it runs only on a GitHub Actions runner.'
@@ -270,6 +272,62 @@ function Test-MsiUpgrade {
     Test-Data 'the uninstall after the msi upgrade'
 }
 
+# A byte at the end keeps the CLI runnable and makes it differ from the one in the new installer.
+function Start-OldLiveMcp($dir, $label) {
+    $exe = Join-Path $dir 'agsync.exe'
+    $stream = [IO.File]::Open($exe, 'Append')
+    $stream.WriteByte(0)
+    $stream.Close()
+    Check "$label starts from a CLI that differs from the new one" ((Get-FileHash $exe).Hash -ne (Get-FileHash $Sidecar).Hash)
+    Start-LiveMcp $exe
+}
+
+# A silent installer that hits a file it cannot replace must fail the test, not hang the job.
+function Invoke-Installer($file, $arguments, $label) {
+    $process = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+    $null = $process.Handle
+    $finished = $process.WaitForExit(300000)
+    if (-not $finished) { $process.Kill() }
+    Check "$label finishes with exit 0" ($finished -and ($process.ExitCode -eq 0)) "[finished $finished, exit $($process.ExitCode)]"
+}
+
+function Test-NsisUpdateLiveMcp($updateArgs, $label) {
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $first = Start-OldLiveMcp $userDir $label
+    Invoke-Installer $NewSetup $updateArgs $label
+    Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $first)
+    Test-CliReplaced $userDir $label
+    Test-AgsyncOnPath $userDir $newAppCliVersion
+
+    # A second update while the MCP from before the first one still runs.
+    $second = Start-OldLiveMcp $userDir "a second $label"
+    Invoke-Installer $NewSetup $updateArgs "a second $label"
+    Check "a second $label leaves both MCPs running" ((Test-LiveMcpRunning $first) -and (Test-LiveMcpRunning $second))
+    Test-CliReplaced $userDir "a second $label"
+
+    Stop-LiveMcp $first
+    Stop-LiveMcp $second
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    $left = @(Get-ChildItem $userDir -Filter 'agsync.exe*' -ErrorAction SilentlyContinue)
+    Check "uninstall after the $label leaves no CLI, old copies included" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+function Test-MsiUpgradeLiveMcp {
+    $label = 'msi upgrade with a running MCP'
+    Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
+    $mcp = Start-OldLiveMcp $machineDir $label
+    Invoke-Installer msiexec.exe @('/i', "`"$NewMsi`"", '/qn', '/norestart') $label
+    Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
+    Test-CliReplaced $machineDir $label
+    Test-AgsyncOnPath $machineDir $newAppCliVersion
+
+    Stop-LiveMcp $mcp
+    Start-Process -FilePath msiexec.exe -ArgumentList '/x', "`"$NewMsi`"", '/qn', '/norestart' -Wait
+    $left = @(Get-ChildItem $machineDir -Filter 'agsync.exe*' -ErrorAction SilentlyContinue)
+    Check "uninstall after the $label leaves no CLI, old copies included" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+}
+
 function Test-NsisOverOldInstall {
     $oldDir = Join-Path $env:TEMP 'agsync-old-install'
     $before = Get-UserPath
@@ -298,6 +356,7 @@ function Test-NsisOverOldInstall {
     $environment.Close()
 }
 
+if ($Sidecar) { $newAppCliVersion = (& $Sidecar --version) -replace '^agsync ', '' }
 Test-Nsis @('/S') 'nsis'
 Test-NsisOverOldInstall
 Test-Nsis @('/S', "/D=$dataDir") 'nsis asked for the data folder'
@@ -313,8 +372,13 @@ if ($RunCli) {
 if ($NewSetup) {
     Test-NsisUpdate @('/S', '/UPDATE') 'nsis update'
     Test-NsisUpdate @('/S') 'nsis upgrade as winget'
+    Test-NsisUpdateLiveMcp @('/S', '/UPDATE') 'nsis update with a running MCP'
+    Test-NsisUpdateLiveMcp @('/S') 'nsis upgrade as winget with a running MCP'
 }
-if ($NewMsi) { Test-MsiUpgrade }
+if ($NewMsi) {
+    Test-MsiUpgrade
+    Test-MsiUpgradeLiveMcp
+}
 
 if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"

@@ -39,7 +39,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ] \
             || git diff --name-only "origin/$BASE_REF...HEAD" \
-              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|src/|Cargo\.(toml|lock)$|build\.rs$|scripts/place-sidecar\.sh$|scripts/check-(sidecar|bundles)\.sh$|scripts/patchelf-keep-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|scripts/test-installed-cli\.ps1$|scripts/(test-)?watch-windows\.ps1$|\.github/workflows/(desktop|release)\.yml$)'; then
+              | grep -qE '^(crates/agsync-desktop/|crates/agsync-core/|src/|Cargo\.(toml|lock)$|build\.rs$|scripts/place-sidecar\.sh$|scripts/check-(sidecar|bundles)\.sh$|scripts/patchelf-keep-sidecar\.sh$|scripts/test-user-path\.ps1$|scripts/test-windows-installer\.ps1$|scripts/live-mcp\.ps1$|scripts/test-installed-cli\.ps1$|scripts/(test-)?watch-windows\.ps1$|\.github/workflows/(desktop|release)\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
