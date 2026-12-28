@@ -50,7 +50,7 @@ jobs:
         run: scripts/check-standards.sh
 
       - name: Install cargo-deny and cargo-machete
-        uses: taiki-e/install-action@v2.91.5
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-deny@0.22.3,cargo-machete@0.10.1
 
