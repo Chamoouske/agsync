@@ -77,7 +77,7 @@ imports:
 - **`profiles`** de um item: cada perfil precisa estar em `profiles` da raiz. Sem `profiles` (ou lista vazia), o item vale em todos os perfis.
 - **`agents`** de um item: `claude`, `codex`, `opencode`, `hermes`, `antigravity`. Sem `agents`, vale em todos. Lista vazia é erro.
 - **`git`**: URL, atalho do GitHub ou pasta local, conforme o campo. URL com senha ou token embutido é recusada (exceto o usuário de `ssh://git@host`); use o credential helper do git. Valor que começa com `-` é recusado.
-- **`ref`**: branch, tag ou SHA completo. SHA abreviado e valor que começa com `-` são recusados. Branch e tag são seguidas: um commit novo aparece no `check`.
+- **`ref`**: branch, tag ou SHA completo. SHA abreviado e valor que começa com `-` são recusados. Branch e tag são seguidas: um commit novo aparece no `check`. Vale só o nome exato (`main` não casa com `feature/main`). Com tag anotada e branch de mesmo nome, vale a tag; com tag leve, a branch. Para escolher, escreva `refs/heads/...` ou `refs/tags/...`.
 - **`${VAR}`**: aceito em `command`, `args`, `env`, `url` e `headers`. Veja [Segredos](../guias/segredos.md).
 
 ## mcps.&lt;nome&gt;
