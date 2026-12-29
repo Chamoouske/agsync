@@ -3,21 +3,9 @@
   <Fragment>
     <Property Id="ARPCOMMENTS" Value="Before uninstalling, each user should run 'agsync uninstall': this package does not remove their scheduled agsync check nor shell hook. machine.toml and the backups stay." />
     <SetProperty Id="INSTALLDIR" Value="[ProgramFiles64Folder]agsync\" After="AppSearch" Sequence="first">NOT (INSTALLDIR ~&lt;&lt; ProgramFiles64Folder)</SetProperty>
-    <!-- A running `agsync mcp-run` keeps agsync.exe open: the Restart Manager would end it. So it is off,
-         and the CLI moves aside before the old product is removed (afterInstallInitialize). A failed
-         install gives the name back; the commit deletes the copies no process holds. -->
+    <!-- A running `agsync mcp-run` keeps agsync.exe open and the Restart Manager would end it. Without
+         it, the upgrade moves the running file away and installs the new one in its place. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
-    <CustomAction Id="AgsyncRestoreCli" Directory="TARGETDIR" Execute="rollback" Impersonate="no" Return="ignore"
-      ExeCommand='"[System64Folder]cmd.exe" /c if not exist "[INSTALLDIR]agsync.exe" ren "[INSTALLDIR]agsync.exe.old-[ProductCode]" agsync.exe' />
-    <CustomAction Id="AgsyncMoveCli" Directory="TARGETDIR" Execute="deferred" Impersonate="no" Return="ignore"
-      ExeCommand='"[System64Folder]cmd.exe" /c ren "[INSTALLDIR]agsync.exe" "agsync.exe.old-[ProductCode]"' />
-    <CustomAction Id="AgsyncDeleteOldCli" Directory="TARGETDIR" Execute="commit" Impersonate="no" Return="ignore"
-      ExeCommand='"[System64Folder]cmd.exe" /c del /q "[INSTALLDIR]agsync.exe.old-*" &amp; rmdir "[INSTALLDIR]."' />
-    <InstallExecuteSequence>
-      <Custom Action="AgsyncRestoreCli" After="InstallInitialize">NOT (REMOVE="ALL")</Custom>
-      <Custom Action="AgsyncMoveCli" After="AgsyncRestoreCli">NOT (REMOVE="ALL")</Custom>
-      <Custom Action="AgsyncDeleteOldCli" Before="InstallFinalize">NOT UPGRADINGPRODUCTCODE</Custom>
-    </InstallExecuteSequence>
     <DirectoryRef Id="INSTALLDIR">
       <Component Id="AgsyncPath" Guid="A31B2E31-2C8C-4BEF-90D2-9776B5A2D1AB">
         <RegistryValue Root="HKLM" Key="Software\agsync\desktop" Name="PathEntry" Type="integer" Value="1" KeyPath="yes" />

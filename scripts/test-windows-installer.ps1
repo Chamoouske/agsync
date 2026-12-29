@@ -320,6 +320,9 @@ function Test-MsiUpgradeLiveMcp {
     Invoke-Installer msiexec.exe @('/i', "`"$NewMsi`"", '/qn', '/norestart') $label
     Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
     Test-CliReplaced $machineDir $label
+    $pending = (Get-ItemProperty "HKLM:\$((Split-Path $machineKey))" -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+    $onCli = @($pending | Where-Object { $_ -like "*$machineDir\agsync.exe" })
+    Check "$label leaves nothing to do to the CLI on the next boot" ($onCli.Count -eq 0) "[$($onCli -join ', ')]"
     Test-AgsyncOnPath $machineDir $newAppCliVersion
 
     Stop-LiveMcp $mcp
