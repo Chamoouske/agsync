@@ -213,11 +213,12 @@ pub fn install_into(profile: &Path, body: &str, backups: &Path) -> anyhow::Resul
         return Ok(false);
     }
     backup(profile, backups)?;
-    crate::atomic::write_atomic(profile, new.as_bytes())?;
+    crate::atomic::write_user_file(profile, new.as_bytes())?;
     Ok(true)
 }
 
-/// Takes the block out of `profile`; a file left empty is deleted. False if absent.
+/// Takes the block out of `profile`; a file left empty is deleted, unless it is behind a link,
+/// which stays with an empty target. False if absent.
 pub fn remove_from(profile: &Path, backups: &Path) -> anyhow::Result<bool> {
     let old = read(profile)?;
     if !block::has_block(&old) {
@@ -225,10 +226,11 @@ pub fn remove_from(profile: &Path, backups: &Path) -> anyhow::Result<bool> {
     }
     backup(profile, backups)?;
     let new = block::without_block(&old);
-    if new.trim().is_empty() {
+    let is_link = std::fs::symlink_metadata(profile).is_ok_and(|m| m.is_symlink());
+    if new.trim().is_empty() && !is_link {
         std::fs::remove_file(profile).with_context(|| format!("apagar {}", profile.display()))?;
     } else {
-        crate::atomic::write_atomic(profile, new.as_bytes())?;
+        crate::atomic::write_user_file(profile, new.as_bytes())?;
     }
     Ok(true)
 }

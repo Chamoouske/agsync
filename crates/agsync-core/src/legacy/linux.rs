@@ -148,7 +148,7 @@ impl Leftover for ExportLine {
             .with_context(|| format!("ler {}", self.file.display()))?;
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
         crate::agent::backup::copy(&self.file, backup, &format!("shell-{name}"))?;
-        crate::atomic::write_atomic(&self.file, without_export(&text, &self.var).as_bytes())
+        crate::atomic::write_user_file(&self.file, without_export(&text, &self.var).as_bytes())
     }
 }
 

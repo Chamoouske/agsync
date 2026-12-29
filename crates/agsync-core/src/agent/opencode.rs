@@ -107,7 +107,7 @@ impl OpenCode {
             if let Some(edited) = without_entry(&text, name, cut_v2)
                 .with_context(|| format!("{} inválido", file.display()))?
             {
-                crate::atomic::write_atomic(&file, edited.as_bytes())?;
+                crate::atomic::write_user_file(&file, edited.as_bytes())?;
             }
         }
         Ok(())

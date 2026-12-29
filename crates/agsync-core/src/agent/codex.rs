@@ -126,7 +126,7 @@ impl Codex {
             .with_context(|| format!("mcp_servers em {} não é uma tabela", file.display()))?;
         servers.insert(name, Item::Table(entry));
         self.servers.clear();
-        crate::atomic::write_atomic(&file, doc.to_string().as_bytes())
+        crate::atomic::write_user_file(&file, doc.to_string().as_bytes())
     }
 }
 

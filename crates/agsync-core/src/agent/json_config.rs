@@ -59,7 +59,7 @@ impl JsonConfig {
             }
         }
         self.servers.clear();
-        crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
+        crate::atomic::write_user_file(&self.file, root.to_string().as_bytes())
     }
 
     /// Removes the entry `name`; a missing file or entry is left alone.
@@ -73,7 +73,7 @@ impl JsonConfig {
         };
         prop.remove();
         self.servers.clear();
-        crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
+        crate::atomic::write_user_file(&self.file, root.to_string().as_bytes())
     }
 
     /// The syntax tree; `None` when the file is missing or blank.
