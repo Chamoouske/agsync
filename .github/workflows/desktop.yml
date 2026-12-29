@@ -147,10 +147,7 @@ jobs:
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
         env:
           TAURI_CLI_VERSION: 2.12.6
-        run: |
-          sed -i '/MSIRESTARTMANAGERCONTROL/d' windows/path.wxs
-          ! grep -q MSIRESTARTMANAGERCONTROL windows/path.wxs
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi -- --locked
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi -- --locked
 
       - name: Install and uninstall on this runner, checking the Path and the data folder
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
