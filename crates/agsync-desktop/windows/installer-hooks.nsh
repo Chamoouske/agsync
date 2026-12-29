@@ -38,15 +38,46 @@ FunctionEnd
 ; A running `agsync mcp-run` keeps agsync.exe open, and a silent install then skips the new CLI without
 ; an error. Windows lets a running exe be renamed, so it moves aside and the MCP goes on. The app
 ; check comes first: the template runs it after this hook, and a cancel there must keep the CLI.
+; AgsyncMovedCli holds where this install put the old CLI, to give it back if the new one does not run.
+Var AgsyncMovedCli
+
 !macro AGSYNC_MOVE_CLI_ASIDE
+  StrCpy $AgsyncMovedCli ""
   ${If} ${FileExists} "$INSTDIR\agsync.exe"
     !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
     Push $0
     System::Call 'kernel32::GetTickCount() i .r0'
+    ClearErrors
     Rename "$INSTDIR\agsync.exe" "$INSTDIR\agsync.exe.old-$0"
+    ${If} ${Errors}
+      DetailPrint "agsync: could not move the old agsync.exe aside; if it is in use, it stays"
+    ${Else}
+      StrCpy $AgsyncMovedCli "$INSTDIR\agsync.exe.old-$0"
+    ${EndIf}
     Pop $0
   ${EndIf}
 !macroend
+
+; A copy cut short (full disk, antivirus, a skipped file) leaves no CLI that runs: the old one returns.
+!macro AGSYNC_KEEP_A_WORKING_CLI
+  ${If} $AgsyncMovedCli != ""
+    Push $0
+    nsExec::Exec /TIMEOUT=60000 '"$INSTDIR\agsync.exe" --version'
+    Pop $0
+    ${If} $0 != 0
+      Delete "$INSTDIR\agsync.exe"
+      Rename "$AgsyncMovedCli" "$INSTDIR\agsync.exe"
+      DetailPrint "agsync: the new agsync.exe does not run ($0); the previous one was kept"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "The new agsync command line did not install; the previous one was kept. Run the installer again." /SD IDOK
+    ${EndIf}
+    Pop $0
+  ${EndIf}
+!macroend
+
+; An aborted install skips the hook after the files.
+Function .onInstFailed
+  !insertmacro AGSYNC_KEEP_A_WORKING_CLI
+FunctionEnd
 
 ; The copies still in use stay until a later install or uninstall.
 !macro AGSYNC_DELETE_OLD_CLI
@@ -72,6 +103,7 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro AGSYNC_KEEP_A_WORKING_CLI
   !insertmacro AGSYNC_DELETE_OLD_CLI
   !insertmacro AGSYNC_USER_PATH add $INSTDIR
 !macroend
