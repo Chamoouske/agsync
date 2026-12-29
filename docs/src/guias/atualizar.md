@@ -49,6 +49,7 @@ agsync update
 Numa CLI instalada pelo `install.ps1`, pelo `install.sh` ou baixada à mão, o `update` baixa o binário da última release, confere o SHA256 com o `SHA256SUMS` e troca o executável. Ele pergunta antes; sem terminal, rode com `--yes`.
 
 - No Windows, o binário anterior fica como `agsync.exe.old` até o próximo `update`. Se o novo não executar, o anterior volta; nesse caso o Defender ou o SmartScreen provavelmente bloqueou o binário novo. Veja [Microsoft Defender e SmartScreen](../solucao-de-problemas.md#microsoft-defender-e-smartscreen).
+- Se o servidor não responder, o `update` desiste e não troca nada: são 30 s para conectar e 60 s abaixo de 1 KB/s durante o download. Não há limite para o download inteiro, então um link lento termina.
 - O `AGSYNC_INSTALL_BASE_URL` troca o endereço das releases por um mirror; veja [Mirror das releases](../primeiros-passos/instalacao.md#mirror-das-releases).
 
 Em qualquer outra instalação, o `update` não troca nada e só diz o caminho certo:
