@@ -44,22 +44,46 @@ fn values(config_dir: &Path, manifest: Option<&Manifest>) -> Vec<String> {
 }
 
 fn check_file(checks: &mut Report, agent: &str, file: &Path, values: &[String]) {
+    // Before reading: a closed file needs no look, and a FIFO would block the read.
+    if !file.is_file() || !matches!(secret::file::is_private(file), Ok(false)) {
+        return;
+    }
     let Ok(bytes) = std::fs::read(file) else {
         return;
     };
     let text = String::from_utf8_lossy(&bytes);
+    let path = file.display().to_string();
+    let home = crate::paths::home().map(|home| home.display().to_string());
+    let home = home.unwrap_or_default();
     let holds = |value: &String| {
-        // JSON, TOML and YAML strings escape quotes and backslashes.
+        // A `${HOME}` or `${USER}` of the manifest is part of any path of the user: no secret.
+        if path.contains(value.as_str()) || home.contains(value.as_str()) {
+            return false;
+        }
+        // JSON, TOML and double-quoted YAML escape with `\`; single-quoted YAML doubles `'`.
         let escaped = serde_json::Value::from(value.as_str()).to_string();
-        text.contains(value.as_str()) || text.contains(&escaped[1..escaped.len() - 1])
+        text.contains(value.as_str())
+            || text.contains(&escaped[1..escaped.len() - 1])
+            || text.contains(&value.replace('\'', "''"))
     };
-    if values.iter().any(holds) && matches!(secret::file::is_private(file), Ok(false)) {
-        // Quoted for the shell, so the command can be pasted as it is.
-        let quoted = file.display().to_string().replace('\'', r"'\''");
+    if values.iter().any(holds) {
         checks.warn(&format!(
-            "{agent}: {} tem segredo em texto e pode ser lido por outros usuários; rode `chmod 600 '{quoted}'`",
-            file.display()
+            "{agent}: {path} tem segredo em texto e pode ser lido por outros usuários; rode `chmod 600 {}`",
+            shell_word(&path, &home)
         ));
+    }
+}
+
+/// `path` as a word to paste in a shell. When the output masks a part of it (a `${HOME}` that
+/// was resolved), it starts at `"$HOME"`, so the command still runs.
+fn shell_word(path: &str, home: &str) -> String {
+    let quote = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+    let inside = path.strip_prefix(home).and_then(|p| p.strip_prefix('/'));
+    match inside {
+        Some(rest) if !home.is_empty() && secret::redact(path) != path => {
+            format!(r#""$HOME"/{}"#, quote(rest))
+        }
+        _ => quote(path),
     }
 }
 
@@ -77,5 +101,32 @@ mod tests {
         let path = std::env::var("PATH").unwrap();
         assert_eq!(values(tmp.path(), None), ["from-file"]);
         assert_eq!(values(tmp.path(), Some(&manifest)), ["from-file", &path]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_secret_with_an_apostrophe_is_found_in_single_quoted_yaml() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("config.yaml");
+        std::fs::write(&file, "T: 'it''s-secret'\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut report = Report::default();
+        check_file(&mut report, "hermes", &file, &["it's-secret".to_string()]);
+        assert_eq!(report.checks.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_home_path_is_no_secret_even_for_a_config_outside_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("config.toml");
+        let home = crate::paths::home().unwrap().display().to_string();
+        std::fs::write(&file, format!("args = [\"{home}/srv.js\"]\n")).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut report = Report::default();
+        check_file(&mut report, "codex", &file, &[home]);
+        assert!(report.checks.is_empty());
     }
 }
