@@ -54,4 +54,6 @@ gh api -X PUT repos/Chamoouske/agsync/rulesets/27474564 --input .github/rulesets
 
 O [`.github/dependabot.yml`](https://github.com/Chamoouske/agsync/blob/stage/.github/dependabot.yml) abre, toda segunda-feira às 06:00 (horário de Brasília), PRs para `stage` com as atualizações de crates do `Cargo.toml` e das actions dos workflows. As atualizações minor e patch vêm num PR só por ecossistema; cada major vem num PR próprio. No máximo 5 PRs abertos por ecossistema.
 
+Actions que não são do GitHub (`actions/*` e `github/*`) vão fixadas pelo SHA completo do commit, com a versão em comentário (`uses: dono/acao@<sha> # v1.2.3`); o Dependabot atualiza os dois juntos, e o `scripts/check-standards.sh` recusa tag, branch ou SHA curto.
+
 Os títulos seguem Conventional Commits: `chore(deps): ...` para crates (seção Manutenção do changelog) e `ci(deps): ...` para actions (seção CI). Sozinhos, não disparam release: o `promote` agendado pula a promoção quando `stage` só tem esses commits, e eles vão para `master` junto com a próxima mudança. Os checks obrigatórios rodam nesses PRs como em qualquer outro, porque nenhum deles usa secrets.

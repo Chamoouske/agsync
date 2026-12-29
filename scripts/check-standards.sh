@@ -8,6 +8,8 @@
 #   allow-sem-motivo    Rust: #[allow(..)] needs a `//` comment on the line or above, or `reason =`
 #   todo-solto          TODO/FIXME in Rust, shell, JS, YAML or TOML: open an issue instead
 #   console-na-ui       desktop UI (not mock.js): no console.* calls
+#   action-sem-sha      .github workflows and actions: an action not owned by GitHub is pinned by
+#                       its full commit SHA, with the version in a comment (`@<sha> # v1.2.3`)
 #
 # Production Rust = outside tests/, examples/, benches/, tests.rs and *_test(s).rs,
 # and outside a `#[cfg(test)] mod name {` block (to the end of the file). A
@@ -47,6 +49,18 @@ $0 ~ /^[[:space:]]*#\[cfg\(test\)\]/ { pending = 1 }
   }
   if (todo && line ~ /(^|[^A-Za-z0-9_])(TODO|FIXME)([^A-Za-z0-9_]|$)/) print "todo-solto\t" F ":" NR ": " line
   if (ui && code ~ /console\.[a-z]+\(/) print "console-na-ui\t" F ":" NR ": " line
+  if (wf && line !~ /^[[:space:]]*#/ && match(line, /(^|[[:space:]{,])["\047]?uses["\047]?[[:space:]]*:[[:space:]]*/)) {
+    rest = substr(line, RSTART + RLENGTH)
+    ref = rest
+    sub(/^["\047]/, "", ref)
+    sub(/[[:space:]"\047,}].*/, "", ref)
+    split(ref, parts, "/")
+    owner = tolower(parts[1])
+    if (ref !~ /^\.\.?\// && owner != "actions" && owner != "github") {
+      pinned = split(ref, at, "@") == 2 && length(at[2]) == 40 && at[2] !~ /[^0-9a-f]/
+      if (!pinned || rest !~ /#[[:space:]]*v[0-9]/) print "action-sem-sha\t" F ":" NR ": " line
+    }
+  }
   prev = line
 }
 '
@@ -68,7 +82,10 @@ fi
 
 while IFS= read -r -d '' file; do
   [ -f "$root/$file" ] || continue
-  kind=other prod=0 crates=0 todo=0 ui=0
+  kind=other prod=0 crates=0 todo=0 ui=0 wf=0
+  case $file in
+    .github/workflows/*.yml | .github/workflows/*.yaml | .github/actions/*.yml | .github/actions/*.yaml) wf=1 ;;
+  esac
   case $file in
     scripts/check-standards.sh | scripts/test-check-standards.sh) continue ;;
     *.rs)
@@ -85,7 +102,7 @@ while IFS= read -r -d '' file; do
     *.js) todo=1 ;;
     *) continue ;;
   esac
-  awk -v F="$file" -v kind="$kind" -v prod="$prod" -v crates="$crates" -v todo="$todo" -v ui="$ui" \
+  awk -v F="$file" -v kind="$kind" -v prod="$prod" -v crates="$crates" -v todo="$todo" -v ui="$ui" -v wf="$wf" \
     "$awk_rules" "$root/$file" >> "$violations"
 done < "$list"
 
