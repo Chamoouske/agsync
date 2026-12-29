@@ -56,7 +56,9 @@ Os arquivos de cada agente que o agsync lê ou escreve estão em [Agentes](agent
 
 ## Fora das pastas
 
-Ao gravar um arquivo seu (config de agente ou perfil de shell), um symlink continua symlink: o agsync grava no destino do link e, no Linux, mantém a permissão do arquivo. Um link que não leva a um arquivo é um erro e nada é gravado. Um perfil atrás de um link que fique vazio ao remover o hook não é apagado.
+Ao gravar um arquivo seu (config de agente ou perfil de shell), um symlink continua symlink: o agsync grava no destino do link. No Linux, um arquivo novo só pode ser lido pelo dono (`0600`); um que já existe mantém a permissão e, quando o sistema deixa, o dono e o grupo. Sem essa permissão a gravação segue, e o arquivo passa a ser de quem rodou o agsync (só o root troca o dono; os demais só trocam para um grupo do qual participam). Um link que não leva a um arquivo é um erro e nada é gravado. Um perfil atrás de um link que fique vazio ao remover o hook não é apagado.
+
+> **Dotfiles com link:** o que é reescrito é o destino do link, ou seja, o arquivo dentro do seu repositório de dotfiles. A config do Antigravity guarda o segredo em texto puro: antes de fazer commit, confira se ele não vai junto.
 
 | caminho | quem escreve |
 |---|---|
