@@ -155,6 +155,10 @@ impl Adapter for Codex {
         self.skills_dir.clone()
     }
 
+    fn config_files(&self) -> Vec<PathBuf> {
+        vec![self.config_file()]
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         backup::copy(&self.config_file(), dir, "codex-config.toml")
     }

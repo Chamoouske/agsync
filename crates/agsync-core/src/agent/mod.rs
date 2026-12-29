@@ -45,6 +45,8 @@ pub trait Adapter {
     fn skills(&self, only: &BTreeSet<String>) -> anyhow::Result<BTreeMap<String, String>> {
         link::installed(&self.skills_dir(), only)
     }
+    /// The agent's config files that may hold MCP entries, existing or not.
+    fn config_files(&self) -> Vec<PathBuf>;
     /// Copies the agent config file into `dir` before changes.
     fn backup(&self, dir: &Path) -> anyhow::Result<()>;
     /// Creates or replaces one MCP entry.

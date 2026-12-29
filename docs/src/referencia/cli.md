@@ -98,7 +98,7 @@ O bloco instalado nos perfis fica entre as linhas `# >>> agsync hook >>>` e `# <
 
 ## doctor
 
-Confere, nesta ordem: ambiente (WSL), `git`, versão do agsync (e se há mais de um `agsync` no PATH: aviso com o ativo e o comando para remover o outro), agentes detectados, permissão do `secrets.env` e da pasta de backups, agendamento, `machine.toml`, acesso ao repo de config e, para cada item ativo, `requires`, segredos e repos de fonte. Termina com `tudo certo` ou `N problema(s)` e sai com `1` se houver problema.
+Confere, nesta ordem: ambiente (WSL), `git`, versão do agsync (e se há mais de um `agsync` no PATH: aviso com o ativo e o comando para remover o outro), agentes detectados, permissão do `secrets.env` e da pasta de backups, agendamento, `machine.toml`, acesso ao repo de config e, para cada item ativo, `requires`, segredos e repos de fonte. Por último, no Linux, avisa a config de agente que tem um segredo em texto e pode ser lida por outros usuários, com o `chmod 600` que corrige; não muda a permissão sozinho. Ele só reconhece os segredos do `secrets.env` e os que o `agsync.yaml` pede e estão no ambiente: um token escrito à mão ou um valor já trocado passa sem aviso. Termina com `tudo certo` ou `N problema(s)` e sai com `1` se houver problema.
 
 ## uninstall
 

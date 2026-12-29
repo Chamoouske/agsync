@@ -117,6 +117,10 @@ impl Adapter for Antigravity {
         ]
     }
 
+    fn config_files(&self) -> Vec<PathBuf> {
+        vec![self.config.file.clone()]
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         backup::copy(&self.config.file, dir, "antigravity-mcp_config.json")
     }

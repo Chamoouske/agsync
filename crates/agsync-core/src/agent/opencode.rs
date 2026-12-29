@@ -165,6 +165,10 @@ impl Adapter for OpenCode {
         self.dir.join("skills")
     }
 
+    fn config_files(&self) -> Vec<PathBuf> {
+        FILES.iter().map(|file| self.dir.join(file)).collect()
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         for (file, label) in self.files().iter().zip(FILES) {
             backup::copy(file, dir, label)?;
