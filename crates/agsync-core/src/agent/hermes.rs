@@ -102,6 +102,10 @@ impl Adapter for Hermes {
         legacy_home(cfg!(windows)).into_iter().collect()
     }
 
+    fn config_files(&self) -> Vec<PathBuf> {
+        vec![self.config_file()]
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         backup::copy(&self.config_file(), dir, "hermes-config.yaml")
     }

@@ -388,6 +388,10 @@ impl Adapter for Claude {
         self.skills_dir.clone()
     }
 
+    fn config_files(&self) -> Vec<PathBuf> {
+        vec![self.config_file.clone(), self.settings_file.clone()]
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         backup::copy(&self.config_file, dir, "claude.json")?;
         backup::copy(&self.settings_file, dir, "settings.json")
