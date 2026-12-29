@@ -141,6 +141,7 @@ jobs:
           newer=$(node -p "const m = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(require('./tauri.conf.json').version); if (!m) throw new Error('tauri.conf.json version is not X.Y.Z'); [m[1], m[2], +m[3] + 1].join('.')")
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi --config "{\"version\":\"$newer\"}" -- --locked
           mkdir -p "$RUNNER_TEMP/newer" "$RUNNER_TEMP/broken"
+          mv target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi "$RUNNER_TEMP/newer/"
           # An installer whose CLI does not run, then the real sidecar again (touched, so it is copied anew).
           sidecar=$(echo bin/agsync-*.exe)
           cp "$sidecar" "$RUNNER_TEMP/sidecar.exe"
@@ -149,7 +150,6 @@ jobs:
           mv target/debug/bundle/nsis/*-setup.exe "$RUNNER_TEMP/broken/"
           cp "$RUNNER_TEMP/sidecar.exe" "$sidecar"
           touch "$sidecar"
-          mv target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi "$RUNNER_TEMP/newer/"
 
       - name: Build the Windows installers
         if: steps.changes.outputs.run == 'true' && runner.os == 'Windows'
