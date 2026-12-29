@@ -140,7 +140,15 @@ jobs:
         run: |
           newer=$(node -p "const m = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(require('./tauri.conf.json').version); if (!m) throw new Error('tauri.conf.json version is not X.Y.Z'); [m[1], m[2], +m[3] + 1].join('.')")
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis,msi --config "{\"version\":\"$newer\"}" -- --locked
-          mkdir -p "$RUNNER_TEMP/newer"
+          mkdir -p "$RUNNER_TEMP/newer" "$RUNNER_TEMP/broken"
+          # An installer whose CLI does not run, then the real sidecar again (touched, so it is copied anew).
+          sidecar=$(echo bin/agsync-*.exe)
+          cp "$sidecar" "$RUNNER_TEMP/sidecar.exe"
+          echo 'not a program' > "$sidecar"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --ci --debug --bundles nsis --config "{\"version\":\"$newer\"}" -- --locked
+          mv target/debug/bundle/nsis/*-setup.exe "$RUNNER_TEMP/broken/"
+          cp "$RUNNER_TEMP/sidecar.exe" "$sidecar"
+          touch "$sidecar"
           mv target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi "$RUNNER_TEMP/newer/"
 
       - name: Build the Windows installers
@@ -159,7 +167,8 @@ jobs:
           $newSetup = (Get-Item "$env:RUNNER_TEMP/newer/*-setup.exe").FullName
           $newMsi = (Get-Item "$env:RUNNER_TEMP/newer/*.msi").FullName
           $sidecar = (Get-Item bin/agsync-*.exe).FullName
-          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli -Version $version -NewSetup $newSetup -NewMsi $newMsi -Sidecar $sidecar
+          $brokenSetup = (Get-Item "$env:RUNNER_TEMP/broken/*-setup.exe").FullName
+          ../../scripts/test-windows-installer.ps1 -Setup $setup -Msi $msi -RunCli -Version $version -NewSetup $newSetup -NewMsi $newMsi -Sidecar $sidecar -BrokenSetup $brokenSetup
 
       - name: Build the Linux installers
         if: steps.changes.outputs.run == 'true' && runner.os == 'Linux'

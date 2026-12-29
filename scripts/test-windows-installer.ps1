@@ -30,6 +30,10 @@ agsync mcp-run (scripts/live-mcp.ps1), which must keep running.
 A newer MSI: install Msi, then upgrade to NewMsi with msiexec /i (the app updater's major
 upgrade, but silent), with the same checks, also with an MCP running.
 
+.PARAMETER BrokenSetup
+An NSIS *-setup.exe whose CLI does not run, as after a copy cut short: installing it over Setup must
+keep the CLI that was there.
+
 .PARAMETER Sidecar
 The CLI bundled in NewSetup and NewMsi, which the upgraded install must carry.
 #>
@@ -40,7 +44,8 @@ param(
     [string]$Version,
     [string]$NewSetup,
     [string]$NewMsi,
-    [string]$Sidecar
+    [string]$Sidecar,
+    [string]$BrokenSetup
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,7 +61,7 @@ if (($NewSetup -or $NewMsi) -and -not $Sidecar) {
     Write-Error 'NewSetup and NewMsi need Sidecar: the CLI bundled in them.'
     exit 2
 }
-foreach ($file in $Setup, $Msi, $NewSetup, $NewMsi, $Sidecar) {
+foreach ($file in $Setup, $Msi, $NewSetup, $NewMsi, $Sidecar, $BrokenSetup) {
     if ($file -and -not (Test-Path -PathType Leaf $file)) {
         Write-Error "not a file: $file"
         exit 2
@@ -319,11 +324,25 @@ function Test-NoPendingCli($dir, $label) {
     Check "$label leaves nothing to do to the CLI on the next boot" ($onCli.Count -eq 0) "[$($onCli -join ', ')]"
 }
 
-function Test-MsiUpgradeLiveMcp {
-    $label = 'msi upgrade with a running MCP'
+function Test-NsisBrokenCli {
+    $label = 'nsis update with a CLI that does not run'
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $exe = Join-Path $userDir 'agsync.exe'
+    $before = (Get-FileHash $exe).Hash
+    Invoke-Installer $BrokenSetup @('/S', '/UPDATE') $label
+    Check "$label keeps the CLI that was there" ((Test-Path $exe) -and ((Get-FileHash $exe).Hash -eq $before))
+    $left = @(Get-ChildItem $userDir -Filter 'agsync.exe.old-*')
+    Check "$label leaves no old copy" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+# $updateArgs are the msiexec switches: the app updater runs /passive /promptrestart, where a file in use
+# may show a dialog or ask for a restart; /qn shows neither.
+function Test-MsiUpgradeLiveMcp($updateArgs, $label) {
     Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
     $mcp = Start-OldLiveMcp $machineDir $label
-    Invoke-Installer msiexec.exe @('/i', "`"$NewMsi`"", '/qn', '/norestart') $label
+    Invoke-Installer msiexec.exe (@('/i', "`"$NewMsi`"") + $updateArgs) $label
     Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
     Test-CliReplaced $machineDir $label
     Test-NoPendingCli $machineDir $label
@@ -385,11 +404,15 @@ if ($NewSetup) {
     Test-NsisUpdate @('/S') 'nsis upgrade as winget'
     Test-NsisUpdateLiveMcp @('/S', '/UPDATE') 'nsis update with a running MCP'
     Test-NsisUpdateLiveMcp @('/S') 'nsis upgrade as winget with a running MCP'
+    # The app updater's switches, without /R: it would relaunch the app.
+    Test-NsisUpdateLiveMcp @('/P', '/UPDATE') 'nsis passive update with a running MCP'
 }
 if ($NewMsi) {
     Test-MsiUpgrade
-    Test-MsiUpgradeLiveMcp
+    Test-MsiUpgradeLiveMcp @('/qn', '/norestart') 'msi upgrade with a running MCP'
+    Test-MsiUpgradeLiveMcp @('/passive', '/promptrestart') 'msi passive upgrade with a running MCP'
 }
+if ($BrokenSetup) { Test-NsisBrokenCli }
 
 if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"
