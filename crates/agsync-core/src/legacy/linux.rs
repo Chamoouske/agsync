@@ -148,7 +148,7 @@ impl Leftover for ExportLine {
             .with_context(|| format!("ler {}", self.file.display()))?;
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
         crate::agent::backup::copy(&self.file, backup, &format!("shell-{name}"))?;
-        crate::atomic::write_atomic(&self.file, without_export(&text, &self.var).as_bytes())
+        crate::atomic::write_user_file(&self.file, without_export(&text, &self.var).as_bytes())
     }
 }
 
@@ -188,5 +188,18 @@ mod tests {
             "  export  ONE_MCP_CONFIG=\"a b\"",
             "ONE_MCP_CONFIG"
         ));
+    }
+
+    #[test]
+    fn a_linked_profile_stays_linked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let text = "export ONE_MCP_CONFIG=1\nexport A=1\n";
+        let (link, file) = crate::tmp::linked(tmp.path(), ".bashrc", text);
+        let line = ExportLine {
+            file: link.clone(),
+            var: "ONE_MCP_CONFIG".into(),
+        };
+        line.remove(&tmp.path().join("backups")).unwrap();
+        assert_eq!(crate::tmp::still_linked(&link, &file), "export A=1\n");
     }
 }

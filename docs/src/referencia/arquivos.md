@@ -55,6 +55,8 @@ Os arquivos de cada agente que o agsync lê ou escreve estão em [Agentes](agent
 
 ## Fora das pastas
 
+Ao gravar um arquivo seu (config de agente ou perfil de shell), um symlink continua symlink: o agsync grava no destino do link e, no Linux, mantém a permissão do arquivo. Um link que não leva a um arquivo é um erro e nada é gravado. Um perfil atrás de um link que fique vazio ao remover o hook não é apagado.
+
 | caminho | quem escreve |
 |---|---|
 | perfis de shell (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/conf.d/agsync.fish`, perfis do PowerShell) | `hook install`, bloco entre `# >>> agsync hook >>>` e `# <<< agsync hook <<<` |
