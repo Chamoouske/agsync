@@ -313,6 +313,12 @@ function Test-NsisUpdateLiveMcp($updateArgs, $label) {
     Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
 }
 
+function Test-NoPendingCli($dir, $label) {
+    $pending = (Get-ItemProperty "HKLM:\$(Split-Path $machineKey)" -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+    $onCli = @($pending | Where-Object { $_ -like "*$dir\agsync.exe" })
+    Check "$label leaves nothing to do to the CLI on the next boot" ($onCli.Count -eq 0) "[$($onCli -join ', ')]"
+}
+
 function Test-MsiUpgradeLiveMcp {
     $label = 'msi upgrade with a running MCP'
     Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
@@ -320,13 +326,15 @@ function Test-MsiUpgradeLiveMcp {
     Invoke-Installer msiexec.exe @('/i', "`"$NewMsi`"", '/qn', '/norestart') $label
     Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
     Test-CliReplaced $machineDir $label
-    $pending = (Get-ItemProperty "HKLM:\$((Split-Path $machineKey))" -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
-    $onCli = @($pending | Where-Object { $_ -like "*$machineDir\agsync.exe" })
-    Check "$label leaves nothing to do to the CLI on the next boot" ($onCli.Count -eq 0) "[$($onCli -join ', ')]"
+    Test-NoPendingCli $machineDir $label
     Test-AgsyncOnPath $machineDir $newAppCliVersion
 
+    # Uninstalling with the MCP still running must not end it, nor leave the CLI path to be deleted on the
+    # next boot: a reinstall before that boot would lose the new CLI.
+    Invoke-Installer msiexec.exe @('/x', "`"$NewMsi`"", '/qn', '/norestart') "uninstall after the $label"
+    Check "uninstall after the $label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
+    Test-NoPendingCli $machineDir "uninstall after the $label"
     Stop-LiveMcp $mcp
-    Start-Process -FilePath msiexec.exe -ArgumentList '/x', "`"$NewMsi`"", '/qn', '/norestart' -Wait
     $left = @(Get-ChildItem $machineDir -Filter 'agsync.exe*' -ErrorAction SilentlyContinue)
     Check "uninstall after the $label leaves no CLI, old copies included" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
 }
