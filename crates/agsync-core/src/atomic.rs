@@ -16,8 +16,10 @@ const TMP_TRIES: u32 = 100;
 enum Access {
     /// The umask's default.
     Default,
-    /// Only the owner: a new file of the user, which may hold a secret.
-    Private,
+    /// Only the owner: a new file of the user, which may hold a secret. Holds the nearest
+    /// folder that already exists, whose owner gets the file when root writes it.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    Private(Option<Metadata>),
     /// The same permissions, owner and group as the file being replaced.
     #[cfg_attr(not(unix), allow(dead_code))]
     Keep(Metadata),
@@ -31,8 +33,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 /// [`write_atomic`] for a file the user owns (agent configs, shell profiles): a symlink stays one
 /// and its target is rewritten. On Unix a new file is readable only by its owner, and an existing
-/// one keeps its permissions and, as far as the system allows, its owner and group. A link that
-/// leads to no file is an error, with nothing written.
+/// one keeps its permissions and, as far as the system allows, its owner and group. A new file made
+/// by root (`sudo -E`) goes to the owner and group of its folder. A link that leads to no file is
+/// an error, with nothing written.
 pub fn write_user_file(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
     let target = if is_link {
@@ -54,7 +57,11 @@ pub fn write_user_file(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
         // Windows permissions are the folder's ACL; only its read-only flag would be copied.
         _ if !cfg!(unix) => Access::Default,
         Some(found) => Access::Keep(found),
-        None => Access::Private,
+        // Read before the missing folders are made: those would be root's under `sudo`.
+        None => {
+            let mut above = target.ancestors().skip(1);
+            Access::Private(above.find_map(|folder| std::fs::metadata(folder).ok()))
+        }
     };
     replace(&target, bytes, access)
 }
@@ -123,7 +130,14 @@ fn set_access(file: &File, access: Access) -> std::io::Result<()> {
     match access {
         Access::Default => Ok(()),
         // The umask may have taken bits from the mode given at creation.
-        Access::Private => file.set_permissions(std::fs::Permissions::from_mode(0o600)),
+        Access::Private(folder) => {
+            // `sudo -E` writes in the user's folders: root would keep the user out of the file.
+            // Without root the writer stays the owner, as before.
+            if let Some(folder) = folder.filter(|_| file.metadata().is_ok_and(|m| m.uid() == 0)) {
+                let _ = fchown(file, Some(folder.uid()), Some(folder.gid()));
+            }
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))
+        }
         Access::Keep(old) => {
             // Only root may give a file away, and others only to a group of their own; a
             // refusal does not stop the write. Before the mode, so no other group reads it.
@@ -297,5 +311,50 @@ mod tests {
         write_user_file(&file, b"new").unwrap();
         let kept = std::fs::metadata(&file).unwrap();
         assert_eq!((kept.uid(), kept.gid()), (uid, gid));
+    }
+
+    /// `sudo -E`: root writes in a folder of the user. Only root can set this up.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_user_file_made_by_root_belongs_to_the_owner_of_the_folder() {
+        use std::os::unix::fs::{MetadataExt, chown};
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        if std::fs::metadata(tmp.path()).unwrap().uid() != 0 {
+            return;
+        }
+        chown(tmp.path(), Some(65534), Some(65533)).unwrap();
+        // The second one is under folders that do not exist yet.
+        for name in ["config.json", "new/sub/config.json"] {
+            let file = tmp.path().join(name);
+            write_user_file(&file, b"secret").unwrap();
+            let made = std::fs::metadata(&file).unwrap();
+            assert_eq!((made.uid(), made.gid()), (65534, 65533), "{name}");
+            assert_eq!(mode_of(&file), 0o600, "{name}");
+        }
+        // agsync's own files are not the user's: unchanged.
+        let own = tmp.path().join("state.json");
+        write_atomic(&own, b"x").unwrap();
+        assert_eq!(std::fs::metadata(&own).unwrap().uid(), 0);
+    }
+
+    /// Without root nothing changes: the folder's group is not copied, even one of the user.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_user_file_made_without_root_keeps_the_group_of_the_writer() {
+        use std::os::unix::fs::{MetadataExt, chown};
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let mine = std::fs::metadata(tmp.path()).unwrap();
+        let groups = crate::process::command("id").arg("-G").output().unwrap();
+        let other = String::from_utf8_lossy(&groups.stdout)
+            .split_whitespace()
+            .filter_map(|g| g.parse::<u32>().ok())
+            .find(|g| *g != mine.gid());
+        let Some(gid) = other.filter(|_| mine.uid() != 0) else {
+            return;
+        };
+        chown(tmp.path(), None, Some(gid)).unwrap();
+        let file = tmp.path().join("config.json");
+        write_user_file(&file, b"x").unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().gid(), mine.gid());
     }
 }
