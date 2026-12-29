@@ -259,3 +259,199 @@ fn mcp_run_killed_takes_the_child_down_with_it() {
     std::thread::sleep(Duration::from_secs(8));
     assert!(!marks.join("done").exists(), "child outlived the wrapper");
 }
+
+/// Adds to `yaml` a new MCP with a secret and one whose build always fails, so the apply
+/// is partial. `{src}` is the repo of the failing one.
+fn with_broken(env: &Env, yaml: &str) -> String {
+    let src = env.root.path().join("srcrepo");
+    if !src.exists() {
+        std::fs::create_dir_all(&src).unwrap();
+        git(&src, &["init", "-q", "-b", "main"]);
+        std::fs::write(src.join("a.txt"), "x").unwrap();
+        git(&src, &["add", "."]);
+        git(&src, &["commit", "-q", "-m", "x"]);
+    }
+    let url = src.to_string_lossy().replace('\\', "/");
+    format!(
+        "{yaml}  novo:\n    command: node\n    env: {{TOKEN: \"${{MCPRUN_IN_FILE}}\"}}\n  quebrado:\n    command: node\n    source: {{git: '{url}', ref: main, build: ['exit 3']}}\n"
+    )
+}
+
+fn token_of(env: &Env, name: &str) -> (Option<i32>, String) {
+    mcp_run(env, &with_command(&[name], &print_env_and_exit()), "")
+}
+
+fn changed_env() -> String {
+    YAML.replace(
+        "env: {TOKEN: \"${MCPRUN_IN_FILE}\", HOST: \"${MCPRUN_FROM_ENV}\"}",
+        "env: {TOKEN: \"novo-valor-literal\", HOST: \"${MCPRUN_FROM_ENV}\"}",
+    )
+}
+
+#[test]
+fn after_a_partial_apply_the_written_mcps_start_with_what_was_applied() {
+    let env = applied_env();
+    env.push(&with_broken(&env, &changed_env()));
+    let (ok, out) = env.agsync(&["apply", "--yes"]);
+    assert!(!ok, "the build must fail: {out}");
+
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(7), "{out}");
+    assert!(out.contains(&format!("T={IN_FILE}")), "{out}");
+    let (code, out) = token_of(&env, "srv");
+    assert_eq!(code, Some(7), "{out}");
+    assert!(out.contains("T=novo-valor-literal"), "{out}");
+    let (code, out) = token_of(&env, "quebrado");
+    assert_eq!(code, Some(1), "{out}");
+
+    // The secret rewrite works at the clean commit and must not send the others back.
+    let (ok, out) = env.agsync_with_input(
+        &["secret", "set", "MCPRUN_IN_FILE", "--yes"],
+        Some("outro-valor-5521\n"),
+    );
+    assert!(ok, "{out}");
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(7), "{out}");
+
+    let (ok, out) = env.agsync(&["rollback", "--yes"]);
+    assert!(ok, "{out}");
+    let (code, out) = token_of(&env, "srv");
+    assert_eq!(code, Some(7), "{out}");
+    assert!(!out.contains("novo-valor-literal"), "{out}");
+}
+
+#[test]
+fn a_clean_apply_after_a_partial_one_is_what_counts() {
+    let env = applied_env();
+    env.push(&with_broken(&env, &changed_env()));
+    env.agsync(&["apply", "--yes"]);
+    env.push(YAML);
+    env.ok(&["apply", "--yes"]);
+
+    let (code, out) = token_of(&env, "srv");
+    assert_eq!(code, Some(7), "{out}");
+    assert!(!out.contains("novo-valor-literal"), "{out}");
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn a_first_apply_that_is_partial_still_starts_the_written_mcps() {
+    let env = applied_env();
+    std::fs::remove_file(env.data.join("state.json")).unwrap();
+    env.push(&with_broken(&env, YAML));
+    env.agsync(&["apply", "--yes", "--adopt"]);
+    let state = env.state();
+    assert!(state.contains("\"commit\": null"), "{state}");
+
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(7), "{out}");
+}
+
+#[test]
+fn after_a_partial_apply_each_imported_mcp_runs_from_the_import_it_was_written_from() {
+    let env = applied_env();
+    let team = env.root.path().join("team");
+    std::fs::create_dir_all(&team).unwrap();
+    git(&team, &["init", "-q", "-b", "main"]);
+    let publish = |dir: &std::path::Path, text: &str| {
+        std::fs::write(dir.join("agsync.yaml"), text).unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", "x"]);
+    };
+    let slashed = |dir: &std::path::Path| dir.to_string_lossy().replace('\\', "/");
+    let entry = |name: &str, mode: &str| {
+        format!(
+            "  {name}:\n    command: node\n    env: {{TOKEN: \"${{MCPRUN_IN_FILE}}\", HOST: \"{mode}\"}}\n"
+        )
+    };
+    let v1 = [entry("team-ok", "v1"), entry("team-bad", "v1")].concat();
+    publish(&team, &format!("version: 1\nmcps:\n{v1}"));
+    let main = format!(
+        "version: 1\nimports:\n  mcps:\n    - git: '{}'\n      ref: main\n      secrets: [MCPRUN_IN_FILE]\n{}",
+        slashed(&team),
+        YAML.replace("version: 1\n", "")
+    );
+    env.push(&main);
+    env.ok(&["apply", "--yes"]);
+
+    // v2 changes both, but team-bad stops being one agsync wrote, so the existing entry is a
+    // conflict and is not rewritten; the build of a main MCP fails, so the apply is partial.
+    let mut state: serde_json::Value = serde_json::from_str(&env.state()).unwrap();
+    let mcps = state["agents"]["codex"]["mcps"].as_object_mut().unwrap();
+    assert!(mcps.remove("team-bad").is_some());
+    std::fs::write(env.data.join("state.json"), state.to_string()).unwrap();
+    let v2 = [entry("team-ok", "v2"), entry("team-bad", "v2")].concat();
+    publish(&team, &format!("version: 1\nmcps:\n{v2}"));
+    env.push(&with_broken(&env, &main));
+    let (ok, out) = env.agsync(&["apply", "--yes"]);
+    assert!(!ok, "the build must fail: {out}");
+
+    let (_, out) = token_of(&env, "team-ok");
+    assert!(out.contains("H=v2"), "{out}");
+    let (_, out) = token_of(&env, "team-bad");
+    assert!(out.contains("H=v1"), "{out}");
+
+    let (ok, out) = env.agsync_with_input(
+        &["secret", "set", "MCPRUN_IN_FILE", "--yes"],
+        Some("outro-valor-5521\n"),
+    );
+    assert!(ok, "{out}");
+    let (_, out) = token_of(&env, "team-ok");
+    assert!(out.contains("H=v2"), "{out}");
+    let (_, out) = token_of(&env, "team-bad");
+    assert!(out.contains("H=v1"), "{out}");
+}
+
+/// Marks every cached snapshot as unused for 31 days.
+fn age_snapshots(env: &Env) {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 86400);
+    for entry in std::fs::read_dir(env.data.join("snapshots")).unwrap() {
+        let used = entry.unwrap().path().join("used");
+        let file = std::fs::File::options().write(true).open(used).unwrap();
+        file.set_modified(old).unwrap();
+    }
+}
+
+fn snapshots(env: &Env) -> usize {
+    common::count(&env.data.join("snapshots"))
+}
+
+/// A new commit in the config repo, seen by `check`, which caches it.
+fn check_new_commit(env: &Env, yaml: &str) {
+    env.push(yaml);
+    env.ok(&["check"]);
+}
+
+#[test]
+fn a_month_old_cache_keeps_what_is_applied_and_drops_the_rest() {
+    let env = applied_env();
+    env.push(&format!("{YAML}# b\n"));
+    env.ok(&["apply", "--yes"]);
+    check_new_commit(&env, &format!("{YAML}# seen, never applied\n"));
+    age_snapshots(&env);
+    let before = snapshots(&env);
+    check_new_commit(&env, &format!("{YAML}# newer\n"));
+    // One entry in, the unused one out: the applied and the previous commit stay.
+    assert_eq!(snapshots(&env), before);
+
+    let (code, out) = token_of(&env, "srv");
+    assert_eq!(code, Some(7), "{out}");
+
+    let away = env.root.path().join("remote-away");
+    std::fs::rename(&env.remote, away).unwrap();
+    let (ok, out) = env.agsync(&["rollback", "--yes"]);
+    assert!(ok, "rollback without the remote: {out}");
+}
+
+#[test]
+fn a_month_old_cache_keeps_the_commit_of_a_partial_apply() {
+    let env = applied_env();
+    env.push(&with_broken(&env, YAML));
+    env.agsync(&["apply", "--yes"]);
+    age_snapshots(&env);
+    check_new_commit(&env, &format!("{YAML}# newer\n"));
+
+    let (code, out) = token_of(&env, "novo");
+    assert_eq!(code, Some(7), "{out}");
+}

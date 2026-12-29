@@ -95,6 +95,10 @@ class FakeElement {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
 
+  removeEventListener(type, listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((l) => l !== listener));
+  }
+
   contains(node) {
     for (let at = node; at; at = at.parentElement) {
       if (at === this) {
@@ -206,6 +210,9 @@ export function installDom(invoke, { search = "" } = {}) {
     addEventListener(type, listener) {
       documentListeners.set(type, [...(documentListeners.get(type) ?? []), listener]);
     },
+    removeEventListener(type, listener) {
+      documentListeners.set(type, (documentListeners.get(type) ?? []).filter((l) => l !== listener));
+    },
   };
   globalThis.document.body = new FakeElement("body");
   const fire = (type) => {
@@ -213,9 +220,9 @@ export function installDom(invoke, { search = "" } = {}) {
       listener();
     }
   };
-  fire.document = (type) => {
+  fire.document = (type, event) => {
     for (const listener of documentListeners.get(type) ?? []) {
-      listener();
+      listener(event);
     }
   };
   return fire;

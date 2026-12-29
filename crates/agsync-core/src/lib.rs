@@ -37,6 +37,7 @@ pub mod lock;
 pub mod machine;
 pub mod manifest;
 pub mod mcp;
+pub mod mcp_commits;
 pub mod mcp_run;
 pub mod notify;
 pub mod panel;

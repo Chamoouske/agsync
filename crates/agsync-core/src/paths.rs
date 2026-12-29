@@ -41,6 +41,11 @@ impl Dirs {
         self.data.join(IMPORTED_MCPS_FILE)
     }
 
+    /// Next to the state; see [`crate::mcp_commits`].
+    pub fn mcp_commits_file(&self) -> PathBuf {
+        self.data.join("mcp-commits.json")
+    }
+
     pub fn backups(&self) -> PathBuf {
         self.data.join("backups")
     }
