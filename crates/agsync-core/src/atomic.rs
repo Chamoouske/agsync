@@ -129,4 +129,36 @@ mod tests {
         assert_eq!(std::fs::read(target.join("inside")).unwrap(), b"x");
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1);
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn user_file_keeps_its_mode_and_every_link_on_the_way() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "old").unwrap();
+        std::fs::set_permissions(&file, Permissions::from_mode(0o600)).unwrap();
+        let (near, far) = (tmp.path().join("near"), tmp.path().join("far"));
+        symlink("file", &near).unwrap();
+        symlink("near", &far).unwrap();
+        for (path, text) in [(&file, "plain"), (&far, "chain")] {
+            write_user_file(path, text.as_bytes()).unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert!(std::fs::symlink_metadata(&near).unwrap().is_symlink());
+        assert!(std::fs::symlink_metadata(&far).unwrap().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn user_file_refuses_a_link_loop() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let link = tmp.path().join("loop");
+        std::os::unix::fs::symlink("loop", &link).unwrap();
+        let error = write_user_file(&link, b"x").unwrap_err().to_string();
+        assert!(error.contains("é um link"), "{error}");
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
 }
