@@ -108,7 +108,7 @@ No modo navegador, `?saude=` escolhe o que o doctor acha: `normal` (agendamento 
 
 Abaixo do diagnóstico, a tabela de segredos (`agsync secret list`, com origem e "usado por") e o formulário para definir um (`agsync secret set`).
 
-- **Arquivo e permissão:** `secrets.env` na pasta de configuração do agsync (`secret::file_path(config_dir)`: `AGSYNC_CONFIG_DIR` ou o padrão do SO), escrito por `secret::file::write_private`: modo 0600 no Linux, DACL protegida só com o usuário atual no Windows, por arquivo temporário e rename. O doctor confere o mesmo ("acessível só pelo usuário").
+- **Arquivo e permissão:** `secrets.env` na pasta de configuração do agsync (`secret::file_path(config_dir)`: `AGSYNC_CONFIG_DIR` ou o padrão do SO), escrito por `secret::file::write_private`: modo 0600 no Linux, DACL protegida só com o usuário atual no Windows, por arquivo temporário, `sync` e rename; uma gravação por vez, travada em `secrets.env.lock`. O doctor confere o mesmo ("acessível só pelo usuário").
 - **Origem:** o ambiente vence o arquivo, como na resolução de `${VAR}`. Vindo do ambiente, a tela só informa e não oferece gravar por cima; ausente é o que o `agsync.yaml` pede e nada define.
 - **Usado por:** os `${VAR}` dos mcps do `agsync.yaml` do commit aplicado, lido do cache de snapshots, sem rede. Sem commit aplicado ou sem o cache, a coluna fica vazia e a tela avisa. Não cobre mcps de imports.
 - **Gravar:** nome só letras, números e `_` (sem começar por número); valor vazio não grava. Sobrescrever um valor que o `secrets.env` já tem pede confirmação (em "Trocar valor" e ao digitar um nome que já existe). Depois de gravar o campo é limpo e o valor não é mostrado de novo.
