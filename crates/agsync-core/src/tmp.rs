@@ -57,7 +57,8 @@ fn remove(path: &Path) -> std::io::Result<()> {
 }
 
 /// A user file `real/<name>`, mode 0600, behind the link `home/<name>`, as a dotfiles repo leaves it.
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 pub fn linked(root: &Path, name: &str, text: &str) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let (home, real) = (root.join("home"), root.join("real"));
@@ -71,7 +72,8 @@ pub fn linked(root: &Path, name: &str, text: &str) -> (PathBuf, PathBuf) {
 }
 
 /// Checks that `link` still is one and that `file` behind it kept mode 0600; returns its text.
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 pub fn still_linked(link: &Path, file: &Path) -> String {
     use std::os::unix::fs::PermissionsExt;
     assert!(
