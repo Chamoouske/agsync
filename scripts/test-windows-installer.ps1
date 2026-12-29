@@ -23,11 +23,16 @@ With RunCli, the version agsync --version must print: the app version of Setup a
 A newer NSIS *-setup.exe: install Setup, then run NewSetup in update mode (/UPDATE, as the app
 updater does, but silent and without relaunching the app), which must replace the CLI and keep a
 single Path entry. Then the same with NewSetup run with only /S, as winget upgrade runs the
-nullsoft installer of packaging/winget.
+nullsoft installer of packaging/winget. Then both updates with an MCP running under the installed
+agsync mcp-run (scripts/live-mcp.ps1), which must keep running.
 
 .PARAMETER NewMsi
 A newer MSI: install Msi, then upgrade to NewMsi with msiexec /i (the app updater's major
-upgrade, but silent), with the same checks.
+upgrade, but silent), with the same checks, also with an MCP running.
+
+.PARAMETER BrokenSetup
+An NSIS *-setup.exe whose CLI does not run, as after a copy cut short: installing it over Setup must
+keep the CLI that was there.
 
 .PARAMETER Sidecar
 The CLI bundled in NewSetup and NewMsi, which the upgraded install must carry.
@@ -39,11 +44,13 @@ param(
     [string]$Version,
     [string]$NewSetup,
     [string]$NewMsi,
-    [string]$Sidecar
+    [string]$Sidecar,
+    [string]$BrokenSetup
 )
 
 $ErrorActionPreference = 'Stop'
 $script:failures = 0
+. (Join-Path $PSScriptRoot 'live-mcp.ps1')
 
 if ($env:GITHUB_ACTIONS -ne 'true') {
     Write-Error 'test-windows-installer.ps1 changes the real Path and %LOCALAPPDATA%\agsync: it runs only on a GitHub Actions runner.'
@@ -54,7 +61,7 @@ if (($NewSetup -or $NewMsi) -and -not $Sidecar) {
     Write-Error 'NewSetup and NewMsi need Sidecar: the CLI bundled in them.'
     exit 2
 }
-foreach ($file in $Setup, $Msi, $NewSetup, $NewMsi, $Sidecar) {
+foreach ($file in $Setup, $Msi, $NewSetup, $NewMsi, $Sidecar, $BrokenSetup) {
     if ($file -and -not (Test-Path -PathType Leaf $file)) {
         Write-Error "not a file: $file"
         exit 2
@@ -270,6 +277,87 @@ function Test-MsiUpgrade {
     Test-Data 'the uninstall after the msi upgrade'
 }
 
+# A byte at the end keeps the CLI runnable and makes it differ from the one in the new installer.
+function Start-OldLiveMcp($dir, $label) {
+    $exe = Join-Path $dir 'agsync.exe'
+    $stream = [IO.File]::Open($exe, 'Append')
+    $stream.WriteByte(0)
+    $stream.Close()
+    Check "$label starts from a CLI that differs from the new one" ((Get-FileHash $exe).Hash -ne (Get-FileHash $Sidecar).Hash)
+    Start-LiveMcp $exe
+}
+
+# A silent installer that hits a file it cannot replace must fail the test, not hang the job.
+function Invoke-Installer($file, $arguments, $label) {
+    $process = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+    $null = $process.Handle
+    $finished = $process.WaitForExit(300000)
+    if (-not $finished) { $process.Kill() }
+    Check "$label finishes with exit 0" ($finished -and ($process.ExitCode -eq 0)) "[finished $finished, exit $($process.ExitCode)]"
+}
+
+function Test-NsisUpdateLiveMcp($updateArgs, $label) {
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $first = Start-OldLiveMcp $userDir $label
+    Invoke-Installer $NewSetup $updateArgs $label
+    Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $first)
+    Test-CliReplaced $userDir $label
+    Test-AgsyncOnPath $userDir $newAppCliVersion
+
+    # A second update while the MCP from before the first one still runs.
+    $second = Start-OldLiveMcp $userDir "a second $label"
+    Invoke-Installer $NewSetup $updateArgs "a second $label"
+    Check "a second $label leaves both MCPs running" ((Test-LiveMcpRunning $first) -and (Test-LiveMcpRunning $second))
+    Test-CliReplaced $userDir "a second $label"
+
+    Stop-LiveMcp $first
+    Stop-LiveMcp $second
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    $left = @(Get-ChildItem $userDir -Filter 'agsync.exe*' -ErrorAction SilentlyContinue)
+    Check "uninstall after the $label leaves no CLI, old copies included" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+function Test-NoPendingCli($dir, $label) {
+    $pending = (Get-ItemProperty "HKLM:\$(Split-Path $machineKey)" -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+    $onCli = @($pending | Where-Object { $_ -like "*$dir\agsync.exe" })
+    Check "$label leaves nothing to do to the CLI on the next boot" ($onCli.Count -eq 0) "[$($onCli -join ', ')]"
+}
+
+function Test-NsisBrokenCli {
+    $label = 'nsis update with a CLI that does not run'
+    Start-Process -FilePath $Setup -ArgumentList '/S' -Wait
+    $exe = Join-Path $userDir 'agsync.exe'
+    $before = (Get-FileHash $exe).Hash
+    Invoke-Installer $BrokenSetup @('/S', '/UPDATE') $label
+    Check "$label keeps the CLI that was there" ((Test-Path $exe) -and ((Get-FileHash $exe).Hash -eq $before))
+    $left = @(Get-ChildItem $userDir -Filter 'agsync.exe.old-*')
+    Check "$label leaves no old copy" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+    Start-Process -FilePath (Join-Path $userDir 'uninstall.exe') -ArgumentList '/S', "_?=$userDir" -Wait
+    Remove-Item -Recurse -Force $userDir -ErrorAction SilentlyContinue
+}
+
+# $updateArgs are the msiexec switches: the app updater runs /passive /promptrestart, where a file in use
+# may show a dialog or ask for a restart; /qn shows neither.
+function Test-MsiUpgradeLiveMcp($updateArgs, $label) {
+    Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait
+    $mcp = Start-OldLiveMcp $machineDir $label
+    Invoke-Installer msiexec.exe (@('/i', "`"$NewMsi`"") + $updateArgs) $label
+    Check "$label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
+    Test-CliReplaced $machineDir $label
+    Test-NoPendingCli $machineDir $label
+    Test-AgsyncOnPath $machineDir $newAppCliVersion
+
+    # Uninstalling with the MCP still running must not end it, nor leave the CLI path to be deleted on the
+    # next boot: a reinstall before that boot would lose the new CLI.
+    Invoke-Installer msiexec.exe @('/x', "`"$NewMsi`"", '/qn', '/norestart') "uninstall after the $label"
+    Check "uninstall after the $label leaves the running MCP alone" (Test-LiveMcpRunning $mcp)
+    Test-NoPendingCli $machineDir "uninstall after the $label"
+    Stop-LiveMcp $mcp
+    $left = @(Get-ChildItem $machineDir -Filter 'agsync.exe*' -ErrorAction SilentlyContinue)
+    Check "uninstall after the $label leaves no CLI, old copies included" ($left.Count -eq 0) "[$($left.Name -join ', ')]"
+}
+
 function Test-NsisOverOldInstall {
     $oldDir = Join-Path $env:TEMP 'agsync-old-install'
     $before = Get-UserPath
@@ -298,6 +386,7 @@ function Test-NsisOverOldInstall {
     $environment.Close()
 }
 
+if ($Sidecar) { $newAppCliVersion = (& $Sidecar --version) -replace '^agsync ', '' }
 Test-Nsis @('/S') 'nsis'
 Test-NsisOverOldInstall
 Test-Nsis @('/S', "/D=$dataDir") 'nsis asked for the data folder'
@@ -313,8 +402,17 @@ if ($RunCli) {
 if ($NewSetup) {
     Test-NsisUpdate @('/S', '/UPDATE') 'nsis update'
     Test-NsisUpdate @('/S') 'nsis upgrade as winget'
+    Test-NsisUpdateLiveMcp @('/S', '/UPDATE') 'nsis update with a running MCP'
+    Test-NsisUpdateLiveMcp @('/S') 'nsis upgrade as winget with a running MCP'
+    # The app updater's switches, without /R: it would relaunch the app.
+    Test-NsisUpdateLiveMcp @('/P', '/UPDATE') 'nsis passive update with a running MCP'
 }
-if ($NewMsi) { Test-MsiUpgrade }
+if ($NewMsi) {
+    Test-MsiUpgrade
+    Test-MsiUpgradeLiveMcp @('/qn', '/norestart') 'msi upgrade with a running MCP'
+    Test-MsiUpgradeLiveMcp @('/passive', '/promptrestart') 'msi passive upgrade with a running MCP'
+}
+if ($BrokenSetup) { Test-NsisBrokenCli }
 
 if ($script:failures -gt 0) {
     Write-Output "$($script:failures) failure(s)"
