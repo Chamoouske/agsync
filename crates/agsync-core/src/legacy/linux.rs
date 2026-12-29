@@ -189,4 +189,17 @@ mod tests {
             "ONE_MCP_CONFIG"
         ));
     }
+
+    #[test]
+    fn a_linked_profile_stays_linked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let text = "export ONE_MCP_CONFIG=1\nexport A=1\n";
+        let (link, file) = crate::tmp::linked(tmp.path(), ".bashrc", text);
+        let line = ExportLine {
+            file: link.clone(),
+            var: "ONE_MCP_CONFIG".into(),
+        };
+        line.remove(&tmp.path().join("backups")).unwrap();
+        assert_eq!(crate::tmp::still_linked(&link, &file), "export A=1\n");
+    }
 }

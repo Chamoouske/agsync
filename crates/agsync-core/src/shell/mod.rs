@@ -274,4 +274,27 @@ mod tests {
         assert!(remove_from(&fresh, &backups).unwrap());
         assert!(!fresh.exists());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_profile_stays_linked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let backups = tmp.path().join("backups");
+        let (link, file) = crate::tmp::linked(tmp.path(), ".bashrc", "export A=1\n");
+        assert!(install_into(&link, "run", &backups).unwrap());
+        assert!(crate::tmp::still_linked(&link, &file).contains("run"));
+        assert!(remove_from(&link, &backups).unwrap());
+        assert_eq!(crate::tmp::still_linked(&link, &file), "export A=1\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_profile_left_empty_is_emptied_not_unlinked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let backups = tmp.path().join("backups");
+        let (link, file) = crate::tmp::linked(tmp.path(), ".bashrc", "");
+        assert!(install_into(&link, "run", &backups).unwrap());
+        assert!(remove_from(&link, &backups).unwrap());
+        assert_eq!(crate::tmp::still_linked(&link, &file), "");
+    }
 }

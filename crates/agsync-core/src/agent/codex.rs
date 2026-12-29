@@ -574,4 +574,15 @@ args = [\"proxy\"]
         };
         assert_eq!(codex.mcp_spec("1mcp").unwrap(), Some(legacy));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn set_entry_keeps_the_link_and_the_mode() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (link, file) = crate::tmp::linked(tmp.path(), "config.toml", CONFIG);
+        let home = link.parent().unwrap();
+        let codex = Codex::at("codex-not-called".into(), home.into(), home.into());
+        codex.set_entry("srv", native(&stdio(&[]))).unwrap();
+        assert!(crate::tmp::still_linked(&link, &file).contains("[mcp_servers.srv]"));
+    }
 }
