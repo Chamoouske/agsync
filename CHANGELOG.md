@@ -4,6 +4,28 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.4] - 2026-12-29
+
+### Corrigido
+
+- Bump zbus to 5.19.1 in the desktop app (#312)
+- Mcp-run lê o commit de onde cada MCP foi gravado após apply parcial (#311)
+- Check não apaga o cache dos commits e imports em uso (#314)
+- Ref main não resolve mais para feature/main (#315)
+- Atualizar o app não interrompe um apply ou rollback (#316)
+
+### CI
+
+- Bump the actions-minor-patch group across 1 directory with 2 updates (#309)
+
+### Manutenção
+
+- Remover o graphify do repositório (#313)
+- Bump vite (#310)
+- Bump rpassword from 7.5.5 to 8.0.0 (#308)
+
+[0.26.4]: https://github.com/Chamoouske/agsync/compare/v0.26.3...v0.26.4
+
 ## [0.26.3] - 2026-12-24
 
 ### CI
