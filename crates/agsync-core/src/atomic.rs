@@ -1,6 +1,8 @@
 //! Atomic file write: temp file in the same folder, then rename.
 
 use std::fs::{File, Metadata, OpenOptions};
+#[cfg(unix)]
+use std::io::Read;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,6 +24,9 @@ enum Access {
     /// The same permissions, owner and group as the file being replaced.
     #[cfg_attr(not(unix), allow(dead_code))]
     Keep(Metadata),
+    /// A copy of a file: its permissions, never more open than it.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    CopyOf(Metadata),
 }
 
 /// Writes `bytes` to `path` so readers never see a partial file. For agsync's own files; a file
@@ -58,6 +63,78 @@ pub fn write_user_file(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
         None => Access::Private,
     };
     replace(&target, bytes, access)
+}
+
+/// `std::fs::copy` for backups and skills: the whole file or none of it, also on a disk that
+/// refuses `chmod`, and never more open than `source`.
+#[cfg(unix)]
+pub fn copy(source: &Path, path: &Path) -> anyhow::Result<()> {
+    let read = || format!("ler {}", source.display());
+    // One open: the permissions are those of the bytes read.
+    let mut file = File::open(source).with_context(read)?;
+    let found = file.metadata().with_context(read)?;
+    // As `std::fs::copy`: a link to `/dev/zero` would be read until the memory ran out.
+    anyhow::ensure!(found.is_file(), "{} não é um arquivo", source.display());
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).with_context(read)?;
+    replace(path, &bytes, Access::CopyOf(found))
+}
+
+/// On Windows the permissions are the folder's ACL, and a failed copy leaves nothing.
+#[cfg(not(unix))]
+pub fn copy(source: &Path, path: &Path) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("criar pasta {}", parent.display()))?;
+    }
+    std::fs::copy(source, path).with_context(|| format!("copiar {}", source.display()))?;
+    Ok(())
+}
+
+/// False on a disk such as vfat or CIFS, where a new `0600` file is born open to others and
+/// `chmod` cannot close it. Tried with an empty file in `folder`, removed at once.
+#[cfg(unix)]
+pub(crate) fn keeps_private(folder: &Path) -> bool {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    #[cfg(test)]
+    if tests::OPEN_DISK.get() {
+        return false;
+    }
+    let probe = folder.join(format!(
+        ".agsync-probe-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut options = OpenOptions::new();
+    let Ok(file) = options
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&probe)
+    else {
+        // A folder that takes no file says nothing about its disk.
+        return true;
+    };
+    let mode = file.metadata().map(|made| made.permissions().mode());
+    let _ = std::fs::remove_file(&probe);
+    mode.map_or(true, |mode| mode & 0o077 == 0)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn keeps_private(_: &Path) -> bool {
+    true
+}
+
+/// The mode of a copy of a file of mode `source`. In another group, the group gets no more than
+/// everyone had.
+#[cfg(unix)]
+fn copy_mode(source: u32, same_group: bool) -> u32 {
+    let mode = source & 0o777;
+    if same_group {
+        mode
+    } else {
+        mode & (0o707 | ((mode & 0o007) << 3))
+    }
 }
 
 fn replace(path: &Path, bytes: &[u8], access: Access) -> anyhow::Result<()> {
@@ -114,12 +191,18 @@ fn write_then_rename(
     bytes: &[u8],
     access: Access,
 ) -> anyhow::Result<()> {
+    // Not waited for, as with `std::fs::copy`: a skill has many files, and the source stays.
+    let copying = matches!(access, Access::CopyOf(_));
     set_access(&file, access).with_context(|| format!("gravar {}", tmp.display()))?;
     file.write_all(bytes)
         .with_context(|| format!("gravar {}", tmp.display()))?;
     // Without this a crash after the rename can leave the new name over empty contents.
-    file.sync_all()
-        .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    if !copying {
+        #[cfg(all(test, unix))]
+        tests::SYNCS.set(tests::SYNCS.get() + 1);
+        file.sync_all()
+            .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    }
     drop(file);
     std::fs::rename(tmp, path).with_context(|| format!("renomear para {}", path.display()))?;
     Ok(())
@@ -138,6 +221,10 @@ fn set_access(file: &File, access: Access) -> std::io::Result<()> {
             let _ = fchown(file, None, Some(old.gid()));
             let _ = fchown(file, Some(old.uid()), None);
             chmod(file, old.permissions())
+        }
+        Access::CopyOf(source) => {
+            let mode = copy_mode(source.mode(), file.metadata()?.gid() == source.gid());
+            chmod(file, std::fs::Permissions::from_mode(mode))
         }
     }
 }
@@ -172,7 +259,7 @@ fn set_access(_: &File, _: Access) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     #[cfg(unix)]
     use std::fs::Permissions;
@@ -398,13 +485,35 @@ mod tests {
     #[cfg(unix)]
     thread_local! {
         pub(super) static REFUSAL: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+        /// Waits for the disk made by this thread.
+        pub(super) static SYNCS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        /// Makes [`keeps_private`] answer as on vfat.
+        pub(crate) static OPEN_DISK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
     // Linux numbers: EPERM (vfat, CIFS), EACCES, EOPNOTSUPP and ENOSYS.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_disk_that_refuses_chmod_still_gets_the_user_file() {
+        use std::os::unix::fs::PermissionsExt;
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        // An existing file that others read, as every file of a vfat disk is.
+        let open = tmp.path().join("open");
+        std::fs::write(&open, "old").unwrap();
+        std::fs::set_permissions(&open, Permissions::from_mode(0o644)).unwrap();
+        refuse_chmod(1);
+        write_user_file(&open, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&open).unwrap(), "new");
+        assert_eq!(mode_of(&open), 0o600);
+        // And its backup is whole, though the disk refuses the mode of the original.
+        let kept = tmp.path().join("kept");
+        refuse_chmod(1);
+        copy(&open, &kept).unwrap();
+        // The refusal is met here, and tolerated: `std::fs::copy` would fail on it.
+        assert_eq!(REFUSAL.take(), None, "chmod was not tried");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "new");
+        std::fs::remove_file(open).unwrap();
+        std::fs::remove_file(kept).unwrap();
         for errno in [1, 13, 95, 38] {
             let file = tmp.path().join(format!("f{errno}"));
             for text in ["new", "again"] {
@@ -416,6 +525,44 @@ mod tests {
             }
         }
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 4);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_is_never_more_open_than_its_source() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let source = tmp.path().join("source");
+        std::fs::write(&source, "x").unwrap();
+        for mode in [0o400, 0o600, 0o644, 0o755] {
+            std::fs::set_permissions(&source, Permissions::from_mode(mode)).unwrap();
+            let kept = tmp.path().join(format!("kept{mode:o}"));
+            copy(&source, &kept).unwrap();
+            assert_eq!(mode_of(&kept), mode, "{mode:o}");
+            std::fs::set_permissions(&source, Permissions::from_mode(0o600)).unwrap();
+        }
+        // In another group, the group reads no more than everyone did.
+        assert_eq!(copy_mode(0o640, false), 0o600);
+        assert_eq!(copy_mode(0o664, false), 0o644);
+        assert_eq!(copy_mode(0o755, false), 0o755);
+        assert_eq!(copy_mode(0o4750, true), 0o750);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_takes_only_a_regular_file_and_does_not_wait_for_the_disk() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let source = tmp.path().join("source");
+        SYNCS.set(0);
+        write_atomic(&source, b"x").unwrap();
+        assert_eq!(SYNCS.get(), 1);
+        // A skill has many files: waiting for each one made the first apply take seconds.
+        copy(&source, &tmp.path().join("kept")).unwrap();
+        assert_eq!(SYNCS.get(), 1);
+        let device = tmp.path().join("unit");
+        std::os::unix::fs::symlink("/dev/null", &device).unwrap();
+        assert!(copy(&device, &tmp.path().join("other")).is_err());
+        assert!(!tmp.path().join("other").exists());
     }
 
     // EIO and EROFS.

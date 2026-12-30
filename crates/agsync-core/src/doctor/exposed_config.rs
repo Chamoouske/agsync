@@ -85,9 +85,13 @@ fn check_file(checks: &mut Report, agent: &str, file: &Path, values: &[String]) 
             || text.contains(&value.replace('\'', "''"))
     };
     if values.iter().any(holds) {
+        // A link is closed where it leads.
+        let target = std::fs::canonicalize(file).ok();
+        let fix = super::open_disk(target.as_deref().and_then(Path::parent))
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("rode `chmod 600 {}`", shell_word(&path, &home)));
         checks.warn(&format!(
-            "{agent}: {path} tem segredo em texto e pode ser lido por outros usuários; rode `chmod 600 {}`",
-            shell_word(&path, &home)
+            "{agent}: {path} tem segredo em texto e pode ser lido por outros usuários; {fix}"
         ));
     }
 }
@@ -146,5 +150,27 @@ mod tests {
         let mut report = Report::default();
         check_file(&mut report, "codex", &file, &[home]);
         assert!(report.checks.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_disk_that_refuses_chmod_gets_no_chmod_advice() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("config.toml");
+        std::fs::write(&file, "T = \"valor-9137\"\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let said = |open: bool| {
+            crate::atomic::tests::OPEN_DISK.set(open);
+            let mut report = Report::default();
+            check_file(&mut report, "codex", &file, &["valor-9137".to_string()]);
+            crate::atomic::tests::OPEN_DISK.set(false);
+            format!("{:?}", serde_json::to_string(&report).unwrap())
+        };
+        assert!(said(false).contains("chmod 600"));
+        assert!(!said(true).contains("chmod"));
+        assert!(said(true).contains("não pode ser restringida"));
+        // The probe leaves nothing.
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 }
