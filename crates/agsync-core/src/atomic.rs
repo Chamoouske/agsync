@@ -136,15 +136,39 @@ fn set_access(file: &File, access: Access) -> std::io::Result<()> {
             if let Some(folder) = folder.filter(|_| file.metadata().is_ok_and(|m| m.uid() == 0)) {
                 let _ = fchown(file, Some(folder.uid()), Some(folder.gid()));
             }
-            file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            chmod(file, std::fs::Permissions::from_mode(0o600))
         }
         Access::Keep(old) => {
             // Only root may give a file away, and others only to a group of their own; a
             // refusal does not stop the write. Before the mode, so no other group reads it.
             let _ = fchown(file, None, Some(old.gid()));
             let _ = fchown(file, Some(old.uid()), None);
-            file.set_permissions(old.permissions())
+            chmod(file, old.permissions())
         }
+    }
+}
+
+/// `chmod` on the file being written. A disk that does not take it (vfat or CIFS mounted for
+/// another user) does not stop the write: the file was born `0600`, so it is never more open than
+/// the mount itself makes its files.
+#[cfg(unix)]
+fn chmod(file: &File, permissions: std::fs::Permissions) -> std::io::Result<()> {
+    let done = || file.set_permissions(permissions);
+    #[cfg(test)]
+    let done = || match tests::REFUSAL.take() {
+        Some(errno) => Err(std::io::Error::from_raw_os_error(errno)),
+        None => done(),
+    };
+    match done() {
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::Unsupported
+            ) =>
+        {
+            Ok(())
+        }
+        other => other,
     }
 }
 
@@ -356,5 +380,46 @@ mod tests {
         let file = tmp.path().join("config.json");
         write_user_file(&file, b"x").unwrap();
         assert_eq!(std::fs::metadata(&file).unwrap().gid(), mine.gid());
+    }
+
+    /// Makes the next `chmod` of this thread fail with `errno`, as a mounted disk would.
+    #[cfg(unix)]
+    pub(super) fn refuse_chmod(errno: i32) {
+        REFUSAL.set(Some(errno));
+    }
+
+    #[cfg(unix)]
+    thread_local! {
+        pub(super) static REFUSAL: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    }
+
+    // Linux numbers: EPERM (vfat, CIFS), EACCES, EOPNOTSUPP and ENOSYS.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_disk_that_refuses_chmod_still_gets_the_user_file() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        for errno in [1, 13, 95, 38] {
+            let file = tmp.path().join(format!("f{errno}"));
+            for text in ["new", "again"] {
+                refuse_chmod(errno);
+                write_user_file(&file, text.as_bytes()).unwrap();
+                assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+                assert_eq!(mode_of(&file), 0o600, "errno {errno}");
+                assert_eq!(REFUSAL.take(), None, "chmod was not tried");
+            }
+        }
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 4);
+    }
+
+    // EIO and EROFS.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn any_other_chmod_failure_still_stops_the_write() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        for errno in [5, 30] {
+            refuse_chmod(errno);
+            assert!(write_user_file(&tmp.path().join("f"), b"x").is_err());
+            assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+        }
     }
 }
