@@ -48,6 +48,7 @@ pub mod plan;
 pub mod plugin;
 pub mod process;
 pub mod prompt;
+mod regular;
 pub mod report;
 pub mod resolved;
 pub mod retention;

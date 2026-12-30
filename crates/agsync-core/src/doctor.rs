@@ -310,8 +310,12 @@ fn check_agents(checks: &mut Report) {
 
 fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
     let file = secret::file_path(&dirs.config);
-    if !file.is_file() {
+    if !file.exists() {
         checks.info(&format!("{} não existe", file.display()));
+        return;
+    }
+    if !file.is_file() {
+        checks.problem(&format!("{} não é um arquivo comum", file.display()));
         return;
     }
     check_private(

@@ -17,6 +17,9 @@
 | `secrets.env.lock` | arquivo vazio; só uma gravação por vez altera o `secrets.env` |
 | `secrets.key` | chave aleatória desta máquina para as impressões HMAC dos segredos no `state.json`; criada no primeiro `apply` que grava um valor do `secrets.env`; acessível só pelo usuário |
 
+`machine.toml` e `secrets.env` precisam ser arquivos comuns. Com FIFO ou pasta no lugar, o
+comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado.
+
 ## Na pasta de dados
 
 | caminho | conteúdo |
