@@ -15,15 +15,12 @@ pub fn copy(file: &Path, dir: &Path, label: &str) -> anyhow::Result<()> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    crate::own::create_dir_all(dir)?;
     let mut dest = dir.join(format!("{label}.{millis}"));
     while dest.exists() {
         millis += 1;
         dest = dir.join(format!("{label}.{millis}"));
     }
-    std::fs::copy(file, &dest).with_context(|| format!("backup de {}", file.display()))?;
-    crate::own::give(&dest);
-    Ok(())
+    crate::atomic::copy(file, &dest).with_context(|| format!("backup de {}", file.display()))
 }
 
 #[cfg(test)]

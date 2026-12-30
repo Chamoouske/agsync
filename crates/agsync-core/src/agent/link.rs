@@ -119,8 +119,7 @@ pub fn copy_dir(src: &Path, dest: &Path) -> anyhow::Result<()> {
         if kind.is_dir() {
             copy_dir(&from, &to)?;
         } else {
-            std::fs::copy(&from, &to).with_context(|| format!("copiar {}", from.display()))?;
-            crate::own::give(&to);
+            crate::atomic::copy(&from, &to)?;
         }
     }
     Ok(())
