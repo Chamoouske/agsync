@@ -106,26 +106,31 @@ fn list(root: &Path) -> anyhow::Result<Vec<(String, String)>> {
     };
     for name in names {
         let name = name?;
-        if !name.path().is_dir() {
+        if set_aside(&name.file_name()) || !name.path().is_dir() {
             continue;
         }
         let ids = std::fs::read_dir(name.path())
             .with_context(|| format!("ler {}", name.path().display()))?;
         for id in ids {
-            let pair = (
-                name.file_name().to_string_lossy().to_string(),
-                id?.file_name().to_string_lossy().to_string(),
-            );
-            found.push(pair);
+            let id = id?.file_name();
+            if !set_aside(&id) {
+                let name = name.file_name().to_string_lossy().to_string();
+                found.push((name, id.to_string_lossy().to_string()));
+            }
         }
     }
     Ok(found)
 }
 
+/// A folder [`crate::own::discard`] could only move: trying it again would only move it again.
+fn set_aside(name: &std::ffi::OsStr) -> bool {
+    name.to_string_lossy().starts_with(".sobra-")
+}
+
 fn remove(path: &Path) -> anyhow::Result<()> {
     let meta = std::fs::symlink_metadata(path)?;
     let result = if meta.is_dir() {
-        std::fs::remove_dir_all(path)
+        crate::own::discard(path)
     } else {
         std::fs::remove_file(path)
     };
