@@ -62,7 +62,7 @@ fn checkout(url: &str, git_ref: &str, sha: &str, dir: &Path) -> anyhow::Result<(
     }
     let tmp = dir.with_extension("tmp");
     if tmp.exists() {
-        std::fs::remove_dir_all(&tmp).with_context(|| format!("limpar {}", tmp.display()))?;
+        crate::own::discard(&tmp).with_context(|| format!("limpar {}", tmp.display()))?;
     }
     if let Some(parent) = tmp.parent() {
         crate::own::create_dir_all(parent)?;
@@ -100,7 +100,7 @@ impl BuildJob {
     /// Output goes to a new log in `logs`; on failure the error names that log.
     pub fn run(&self, logs: &Path) -> anyhow::Result<()> {
         if self.dir.is_dir() && !is_built(&self.dir, &self.commands) {
-            std::fs::remove_dir_all(&self.dir)
+            crate::own::discard(&self.dir)
                 .with_context(|| format!("limpar checkout {}", self.dir.display()))?;
         }
         checkout(&self.repo, &self.git_ref, &self.sha, &self.dir)?;

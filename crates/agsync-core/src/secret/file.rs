@@ -19,12 +19,17 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let old = match crate::regular::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let (old, roots_alone) = match crate::regular::read_owned(path) {
+        Ok(found) => found,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
-    write_private(path, with_value(&old, name, value).as_bytes())
+    // A link to a file only root reads: what it holds stays root's in the new file.
+    write_owned(
+        path,
+        with_value(&old, name, value).as_bytes(),
+        !roots_alone && !crate::own::is_root(path),
+    )
 }
 
 /// Holds `secrets.env.lock` until dropped, so that reading and rewriting the file is one step
@@ -106,6 +111,11 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 /// Linux: mode 0600. Windows: a protected DACL with one entry for the current user,
 /// set through the Win32 API (see `acl.rs`).
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    write_owned(path, bytes, !crate::own::is_root(path))
+}
+
+/// [`write_private`]; `give` hands the file to the user who owns the folder.
+fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
@@ -119,7 +129,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     ));
     // A run that died with the same process id may have left this name.
     let _ = std::fs::remove_file(&tmp);
-    let result = write_then_rename(&tmp, path, bytes);
+    let result = write_then_rename(&tmp, path, bytes, give);
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -127,9 +137,9 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     restrict(path)
 }
 
-fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
-    if !crate::own::is_root(path) {
+    if give {
         crate::own::give(tmp);
     }
     file.write_all(bytes)

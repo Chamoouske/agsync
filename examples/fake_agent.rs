@@ -95,6 +95,13 @@ fn codex_plugin(words: &[&str], doc: &mut DocumentMut) -> Result<bool, String> {
         }
         ["list", "--json"] => {
             plugin_list(doc);
+            // As a CLI that saves its config again while it only reads it.
+            if std::env::var_os("FAKE_LIST_REWRITES").is_some() {
+                let file = env_dir("CODEX_HOME").join("config.toml");
+                let tmp = file.with_extension("new");
+                std::fs::write(&tmp, doc.to_string()).map_err(|e| e.to_string())?;
+                std::fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
+            }
             return Ok(false);
         }
         _ => return Err(format!("codex falso: comando nao suportado {words:?}")),

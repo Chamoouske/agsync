@@ -74,6 +74,30 @@ pub fn configs_not_of_root(adapter: &dyn crate::agent::Adapter) -> Vec<PathBuf> 
     found
 }
 
+/// `std::fs::remove_dir_all` of a folder of a cache. A `sudo -E` run that died may have left it
+/// root's: the user cannot delete it, only move it aside, as a hidden sibling. Only on Unix: on
+/// Windows the refusal is a program still running, and the next run deletes the folder.
+pub fn discard(dir: &Path) -> std::io::Result<()> {
+    let denied = match std::fs::remove_dir_all(dir) {
+        Err(e) if cfg!(unix) && e.kind() == std::io::ErrorKind::PermissionDenied => e,
+        done => return done,
+    };
+    let Some(name) = dir.file_name() else {
+        return Err(denied);
+    };
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let aside = dir.with_file_name(format!(".sobra-{millis}-{}", name.to_string_lossy()));
+    std::fs::rename(dir, &aside).map_err(|_| denied)?;
+    crate::say::err!(
+        "sem permissão para apagar {}; movida para {}, apague com `sudo rm -r`",
+        dir.display(),
+        aside.display()
+    );
+    Ok(())
+}
+
 /// `std::fs::create_dir_all`, with each folder it makes given to the user.
 pub fn create_dir_all(path: &Path) -> std::io::Result<()> {
     let missing: Vec<&Path> = path
@@ -88,9 +112,54 @@ pub fn create_dir_all(path: &Path) -> std::io::Result<()> {
     made
 }
 
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_a_running_program_stays_where_it_is() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path().join("abc123");
+        std::fs::create_dir(&dir).unwrap();
+        let exe = dir.join("running.exe");
+        let system = std::env::var_os("SystemRoot").unwrap();
+        std::fs::copy(Path::new(&system).join("System32").join("PING.EXE"), &exe).unwrap();
+        let mut child = crate::process::command(&exe)
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let done = discard(&dir);
+        let there = exe.exists();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(done.is_err() && there, "{done:?}");
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// A folder that refuses to lose its files stands for one of root: CI is not root.
+    #[test]
+    fn a_folder_that_cannot_be_deleted_is_moved_aside() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path().join("abc123");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("file"), "x").unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        discard(&dir).unwrap();
+        assert!(!dir.exists());
+        // Root deletes it instead; either way the name is free and the test leaves nothing shut.
+        for entry in std::fs::read_dir(tmp.path()).unwrap() {
+            let aside = entry.unwrap().path();
+            let name = aside.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(name.starts_with(".sobra-") && name.ends_with("-abc123"));
+            std::fs::set_permissions(&aside, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
 
     #[test]
     fn only_the_user_gets_files_back() {
