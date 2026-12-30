@@ -47,6 +47,14 @@ pub trait Adapter {
     }
     /// The agent's config files that may hold MCP entries, existing or not.
     fn config_files(&self) -> Vec<PathBuf>;
+    /// MCP entries of `file` alone, one of [`Adapter::config_files`]; an error when the agent's
+    /// parser rejects it. The default fits an agent whose entries are all in one file.
+    fn file_mcps(&self, _file: &Path) -> anyhow::Result<BTreeMap<String, Option<McpSpec>>> {
+        let names = self.mcps()?.into_keys();
+        names
+            .map(|name| Ok((name.clone(), self.mcp_spec(&name)?)))
+            .collect()
+    }
     /// Copies the agent config file into `dir` before changes.
     fn backup(&self, dir: &Path) -> anyhow::Result<()>;
     /// Creates or replaces one MCP entry.
