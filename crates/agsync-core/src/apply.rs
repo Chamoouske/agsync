@@ -419,6 +419,7 @@ fn apply_agent(
         }
         saver.save(state, dirs, emit);
     }
+    crate::own::give_configs(plan.adapter.as_ref());
     outcome
 }
 

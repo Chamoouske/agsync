@@ -76,7 +76,7 @@ fn is_complete(entry: &Path) -> bool {
 /// Checks out into a temp dir beside `entry`, then renames it into place. When another
 /// process wins the rename, its entry is kept and the temp dir is dropped.
 fn fill(dir: &Path, url: &str, git_ref: &str, sha: &str, entry: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(dir).with_context(|| format!("criar {}", dir.display()))?;
+    crate::own::create_dir_all(dir).with_context(|| format!("criar {}", dir.display()))?;
     let tmp = TempDir::new_in(dir, "tmp")?;
     let tree = tmp.path().join(TREE);
     crate::git::checkout(url, git_ref, sha, &tree)?;
@@ -90,6 +90,7 @@ fn fill(dir: &Path, url: &str, git_ref: &str, sha: &str, entry: &Path) -> anyhow
         return Ok(());
     }
     remove(entry);
+    crate::own::give_tree(tmp.path());
     if std::fs::rename(tmp.path(), entry).is_err() && !is_complete(entry) {
         anyhow::bail!("mover snapshot para {}", entry.display());
     }

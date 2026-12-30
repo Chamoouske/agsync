@@ -54,7 +54,11 @@ pub fn ensure_checkout(url: &str, git_ref: &str, sha: &str, dir: &Path) -> anyho
     if tmp.exists() {
         std::fs::remove_dir_all(&tmp).with_context(|| format!("limpar {}", tmp.display()))?;
     }
+    if let Some(parent) = tmp.parent() {
+        crate::own::create_dir_all(parent)?;
+    }
     git::checkout(url, git_ref, sha, &tmp)?;
+    crate::own::give_tree(&tmp);
     std::fs::rename(&tmp, dir).with_context(|| format!("renomear para {}", dir.display()))
 }
 
@@ -92,7 +96,10 @@ impl BuildJob {
         }
         ensure_checkout(&self.repo, &self.git_ref, &self.sha, &self.dir)?;
         let log = log_path(logs, &self.name, &self.sha);
-        build(&self.dir, &self.commands, &log)
+        let built = build(&self.dir, &self.commands, &log);
+        // What the commands wrote, whether they passed or not.
+        crate::own::give_tree(&self.dir);
+        built
     }
 }
 
@@ -115,9 +122,10 @@ fn build_within(
     limit: Duration,
 ) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::own::create_dir_all(parent)?;
     }
     let file = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    crate::own::give(log);
     let out = Arc::new(BuildLog {
         file: Mutex::new(BufWriter::new(file)),
         redactor: Redactor::new(&[]),

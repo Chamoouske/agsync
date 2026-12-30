@@ -179,7 +179,7 @@ impl Adapter for OpenCode {
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
         // The plan read this before the prompt; the file may have changed since.
         self.servers.clear();
-        std::fs::create_dir_all(&self.dir)
+        crate::own::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
         let mut cmd = crate::process::command(&self.exe);
@@ -239,7 +239,7 @@ impl Adapter for OpenCode {
         spec: &PluginSpec,
         _managed: &BTreeSet<String>,
     ) -> anyhow::Result<String> {
-        std::fs::create_dir_all(&self.dir)
+        crate::own::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let package = spec.opencode_package();
         cli::run(

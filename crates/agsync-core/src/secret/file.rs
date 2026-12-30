@@ -31,7 +31,8 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
 /// for every thread and process. The system also releases it if the process dies.
 fn lock(path: &Path) -> anyhow::Result<File> {
     let parent = path.parent().context("caminho sem pasta pai")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
+    crate::own::create_dir_all(parent)
+        .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -39,6 +40,7 @@ fn lock(path: &Path) -> anyhow::Result<File> {
         .write(true)
         .open(&lock)
         .with_context(|| format!("abrir {}", lock.display()))?;
+    crate::own::give(&lock);
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
@@ -102,7 +104,8 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 /// set through the Win32 API (see `acl.rs`).
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
+    crate::own::create_dir_all(parent)
+        .with_context(|| format!("criar pasta {}", parent.display()))?;
     let name = path.file_name().context("caminho sem nome de arquivo")?;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tmp = parent.join(format!(
@@ -123,6 +126,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
+    crate::own::give(tmp);
     file.write_all(bytes)
         .with_context(|| format!("gravar {}", tmp.display()))?;
     // Without this a power loss after the rename can leave the file empty.
@@ -137,7 +141,7 @@ fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()
 /// Linux: mode 0700. Windows: a protected DACL with one inheritable entry for the
 /// current user, so files copied in later get it too.
 pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
+    crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

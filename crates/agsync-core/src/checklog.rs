@@ -32,7 +32,7 @@ pub fn write(dirs: &Dirs, text: &str) {
 /// its own.
 pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        crate::own::create_dir_all(dir)?;
     }
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if size + line.len() as u64 > max && size > 0 {
@@ -42,6 +42,7 @@ pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
+    crate::own::give(path);
     file.write_all(line.as_bytes())
 }
 

@@ -168,6 +168,7 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
             }
         }
     }
+    crate::own::give_configs(adapter);
     left
 }
 

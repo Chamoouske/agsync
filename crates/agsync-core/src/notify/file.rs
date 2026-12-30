@@ -13,6 +13,7 @@ impl Notifier for FileNotifier {
             .create(true)
             .append(true)
             .open(&self.0)?;
+        crate::own::give(&self.0);
         writeln!(file, "{title}\t{text}")?;
         Ok(())
     }

@@ -119,8 +119,9 @@ impl Leftover for Units {
                 crate::agent::link::copy_dir(file, &dest.join(name))?;
                 std::fs::remove_dir_all(file)
             } else {
-                std::fs::create_dir_all(&dest)?;
+                crate::own::create_dir_all(&dest)?;
                 std::fs::copy(file, dest.join(name))?;
+                crate::own::give(&dest.join(name));
                 std::fs::remove_file(file)
             }
             .with_context(|| format!("apagar {}", file.display()))?;
