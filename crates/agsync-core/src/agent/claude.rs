@@ -392,6 +392,18 @@ impl Adapter for Claude {
         vec![self.config_file.clone(), self.settings_file.clone()]
     }
 
+    fn file_mcps(&self, file: &Path) -> anyhow::Result<BTreeMap<String, Option<McpSpec>>> {
+        // `settings.json` holds no MCP, but must parse all the same.
+        if file != self.config_file {
+            super::json_config::read(file)?;
+            return Ok(BTreeMap::new());
+        }
+        let names = self.mcps()?.into_keys();
+        names
+            .map(|name| Ok((name.clone(), self.mcp_spec(&name)?)))
+            .collect()
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         backup::copy(&self.config_file, dir, "claude.json")?;
         backup::copy(&self.settings_file, dir, "settings.json")

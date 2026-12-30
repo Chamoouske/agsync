@@ -75,21 +75,7 @@ impl OpenCode {
     fn read_servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
         let mut found = BTreeMap::new();
         for file in self.files() {
-            let Some(root) = read(&file)? else {
-                continue;
-            };
-            let Some(mcp) = root.get("mcp").and_then(Value::as_object) else {
-                continue;
-            };
-            for (name, value) in mcp {
-                if name != "servers" && value.is_object() {
-                    found.insert(name.clone(), value.clone());
-                }
-            }
-            let v2 = mcp.get("servers").and_then(Value::as_object);
-            for (name, value) in v2.into_iter().flatten() {
-                found.insert(name.clone(), value.clone());
-            }
+            found.extend(entries(&file)?);
         }
         Ok(found)
     }
@@ -167,6 +153,11 @@ impl Adapter for OpenCode {
 
     fn config_files(&self) -> Vec<PathBuf> {
         FILES.iter().map(|file| self.dir.join(file)).collect()
+    }
+
+    fn file_mcps(&self, file: &Path) -> anyhow::Result<BTreeMap<String, Option<McpSpec>>> {
+        let found = entries(file)?.into_iter();
+        Ok(found.map(|(name, value)| (name, to_spec(&value))).collect())
     }
 
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
@@ -285,6 +276,27 @@ fn config_dir() -> anyhow::Result<PathBuf> {
         return Ok(PathBuf::from(dir).join("opencode"));
     }
     Ok(crate::paths::home()?.join(".config").join("opencode"))
+}
+
+/// MCP entries of one file, v1 and v2; none when it is missing.
+fn entries(file: &Path) -> anyhow::Result<BTreeMap<String, Value>> {
+    let mut found = BTreeMap::new();
+    let Some(root) = read(file)? else {
+        return Ok(found);
+    };
+    let Some(mcp) = root.get("mcp").and_then(Value::as_object) else {
+        return Ok(found);
+    };
+    for (name, value) in mcp {
+        if name != "servers" && value.is_object() {
+            found.insert(name.clone(), value.clone());
+        }
+    }
+    let v2 = mcp.get("servers").and_then(Value::as_object);
+    for (name, value) in v2.into_iter().flatten() {
+        found.insert(name.clone(), value.clone());
+    }
+    Ok(found)
 }
 
 /// JSONC file as a JSON value; `None` when the file or its value is missing.
