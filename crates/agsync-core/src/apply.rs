@@ -376,6 +376,7 @@ fn apply_agent(
         .chain(&plan.skills)
         .chain(&plan.plugins)
         .any(|c| c.action.writes());
+    let configs = crate::own::configs_not_of_root(plan.adapter.as_ref());
     if writes && let Err(e) = plan.adapter.backup(&dirs.backups()) {
         emit(Event::BackupFailed {
             agent: plan.agent,
@@ -419,7 +420,7 @@ fn apply_agent(
         }
         saver.save(state, dirs, emit);
     }
-    crate::own::give_configs(plan.adapter.as_ref());
+    configs.iter().for_each(|path| crate::own::give(path));
     outcome
 }
 

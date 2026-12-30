@@ -34,13 +34,16 @@ fn lock(path: &Path) -> anyhow::Result<File> {
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
+    let of_root = crate::own::is_root(&lock);
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&lock)
         .with_context(|| format!("abrir {}", lock.display()))?;
-    crate::own::give(&lock);
+    if !of_root {
+        crate::own::give(&lock);
+    }
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
@@ -126,7 +129,9 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
-    crate::own::give(tmp);
+    if !crate::own::is_root(path) {
+        crate::own::give(tmp);
+    }
     file.write_all(bytes)
         .with_context(|| format!("gravar {}", tmp.display()))?;
     // Without this a power loss after the rename can leave the file empty.

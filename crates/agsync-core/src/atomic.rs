@@ -95,8 +95,10 @@ fn create_tmp(parent: &Path, path: &Path, access: &Access) -> anyhow::Result<(Pa
         tries += 1;
         match options.open(&tmp) {
             Ok(file) => {
-                // A replaced file keeps its own owner instead: see `set_access`.
-                crate::own::give(&tmp);
+                // A replaced user file keeps its own owner instead: see `set_access`.
+                if !matches!(access, Access::Keep(_)) && !crate::own::is_root(path) {
+                    crate::own::give(&tmp);
+                }
                 return Ok((tmp, file));
             }
             Err(e) if e.kind() == ErrorKind::AlreadyExists && tries < TMP_TRIES => {}

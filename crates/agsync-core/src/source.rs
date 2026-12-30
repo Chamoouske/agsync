@@ -47,6 +47,16 @@ fn build_id(commands: &[String]) -> String {
 /// Checks out `sha` into `dir` unless it is already there. Uses a `.tmp` sibling and a
 /// rename, so a half-done checkout is never taken for a complete one.
 pub fn ensure_checkout(url: &str, git_ref: &str, sha: &str, dir: &Path) -> anyhow::Result<()> {
+    if !dir.is_dir() {
+        checkout(url, git_ref, sha, dir)?;
+        crate::own::give_tree(dir);
+    }
+    Ok(())
+}
+
+/// [`ensure_checkout`] without giving the tree away: a build runs `git` in it, which refuses, as
+/// root, a folder that is not root's.
+fn checkout(url: &str, git_ref: &str, sha: &str, dir: &Path) -> anyhow::Result<()> {
     if dir.is_dir() {
         return Ok(());
     }
@@ -58,7 +68,6 @@ pub fn ensure_checkout(url: &str, git_ref: &str, sha: &str, dir: &Path) -> anyho
         crate::own::create_dir_all(parent)?;
     }
     git::checkout(url, git_ref, sha, &tmp)?;
-    crate::own::give_tree(&tmp);
     std::fs::rename(&tmp, dir).with_context(|| format!("renomear para {}", dir.display()))
 }
 
@@ -94,7 +103,7 @@ impl BuildJob {
             std::fs::remove_dir_all(&self.dir)
                 .with_context(|| format!("limpar checkout {}", self.dir.display()))?;
         }
-        ensure_checkout(&self.repo, &self.git_ref, &self.sha, &self.dir)?;
+        checkout(&self.repo, &self.git_ref, &self.sha, &self.dir)?;
         let log = log_path(logs, &self.name, &self.sha);
         let built = build(&self.dir, &self.commands, &log);
         // What the commands wrote, whether they passed or not.

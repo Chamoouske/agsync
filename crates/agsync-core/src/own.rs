@@ -1,7 +1,20 @@
 //! `sudo -E` runs agsync as root in the user's folders. What it creates there goes back to the
-//! user, or the user could not write it again. Without root, and on Windows, nothing happens.
+//! user, or the user could not write it again. What was root's before stays root's: ask
+//! [`is_root`] before writing over a file. Without root, and on Windows, nothing happens.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Whether `path` is there and is root's. A link counts for itself.
+#[cfg(unix)]
+pub fn is_root(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.uid() == 0)
+}
+
+#[cfg(not(unix))]
+pub fn is_root(_: &Path) -> bool {
+    false
+}
 
 /// Gives `path`, which agsync has just created, to the owner and group of its folder. Only when
 /// root made it and the folder is the user's: of the owner of `HOME`, or of `SUDO_UID`. So
@@ -9,7 +22,7 @@ use std::path::Path;
 #[cfg(unix)]
 pub fn give(path: &Path) {
     use std::os::unix::fs::{MetadataExt, lchown};
-    if !std::fs::symlink_metadata(path).is_ok_and(|made| made.uid() == 0) {
+    if !is_root(path) {
         return;
     }
     let Some(folder) = path.parent().and_then(|p| std::fs::metadata(p).ok()) else {
@@ -48,14 +61,17 @@ pub fn give_tree(path: &Path) {
     }
 }
 
-/// [`give`] to the configs an agent's own CLI may have just written, and to their folders.
-pub fn give_configs(adapter: &dyn crate::agent::Adapter) {
+/// The configs of an agent, and their folders, that are not root's. Ask before writing, and
+/// [`give`] them after: the agent's own CLI may have written them.
+pub fn configs_not_of_root(adapter: &dyn crate::agent::Adapter) -> Vec<PathBuf> {
+    let mut found = Vec::new();
     for file in adapter.config_files() {
-        if let Some(folder) = file.parent() {
-            give(folder);
-        }
-        give(&file);
+        // The folder first: the file takes its owner.
+        found.extend(file.parent().map(Path::to_path_buf));
+        found.push(file);
     }
+    found.retain(|path| !is_root(path));
+    found
 }
 
 /// `std::fs::create_dir_all`, with each folder it makes given to the user.
