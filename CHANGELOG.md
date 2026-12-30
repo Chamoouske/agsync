@@ -4,6 +4,26 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.5] - 2026-12-30
+
+### Corrigido
+
+- Atualizar o app com MCP rodando no Windows (#317)
+- Gravação mantém o symlink e a permissão do arquivo do usuário (#322)
+- Secrets.env com sync, temporário único e lock na gravação (#323)
+- Agsync update desiste de servidor que não responde (#324)
+- Config nova nasce 0600 e a gravação mantém dono e grupo (#326)
+- Doctor avisa config com segredo legível por outros usuários (#327)
+- Arquivo novo criado pelo root fica com o dono da pasta (#328)
+- Atualiza zbus e zvariant por alertas de segurança (#330)
+- Disco que recusa chmod não aborta a gravação (#329)
+
+### CI
+
+- Fixar actions de terceiros por SHA e recusar tag no check-standards (#325)
+
+[0.26.5]: https://github.com/Chamoouske/agsync/compare/v0.26.4...v0.26.5
+
 ## [0.26.4] - 2026-12-29
 
 ### Corrigido
