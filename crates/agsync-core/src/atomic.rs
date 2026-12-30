@@ -1,6 +1,8 @@
 //! Atomic file write: temp file in the same folder, then rename.
 
 use std::fs::{File, Metadata, OpenOptions};
+#[cfg(unix)]
+use std::io::Read;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -68,8 +70,13 @@ pub fn write_user_file(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 #[cfg(unix)]
 pub fn copy(source: &Path, path: &Path) -> anyhow::Result<()> {
     let read = || format!("ler {}", source.display());
-    let found = std::fs::metadata(source).with_context(read)?;
-    let bytes = std::fs::read(source).with_context(read)?;
+    // One open: the permissions are those of the bytes read.
+    let mut file = File::open(source).with_context(read)?;
+    let found = file.metadata().with_context(read)?;
+    // As `std::fs::copy`: a link to `/dev/zero` would be read until the memory ran out.
+    anyhow::ensure!(found.is_file(), "{} não é um arquivo", source.display());
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).with_context(read)?;
     replace(path, &bytes, Access::CopyOf(found))
 }
 
@@ -184,12 +191,18 @@ fn write_then_rename(
     bytes: &[u8],
     access: Access,
 ) -> anyhow::Result<()> {
+    // Not waited for, as with `std::fs::copy`: a skill has many files, and the source stays.
+    let copying = matches!(access, Access::CopyOf(_));
     set_access(&file, access).with_context(|| format!("gravar {}", tmp.display()))?;
     file.write_all(bytes)
         .with_context(|| format!("gravar {}", tmp.display()))?;
     // Without this a crash after the rename can leave the new name over empty contents.
-    file.sync_all()
-        .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    if !copying {
+        #[cfg(all(test, unix))]
+        tests::SYNCS.set(tests::SYNCS.get() + 1);
+        file.sync_all()
+            .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    }
     drop(file);
     std::fs::rename(tmp, path).with_context(|| format!("renomear para {}", path.display()))?;
     Ok(())
@@ -472,6 +485,8 @@ pub(crate) mod tests {
     #[cfg(unix)]
     thread_local! {
         pub(super) static REFUSAL: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+        /// Waits for the disk made by this thread.
+        pub(super) static SYNCS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
         /// Makes [`keeps_private`] answer as on vfat.
         pub(crate) static OPEN_DISK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
@@ -531,6 +546,23 @@ pub(crate) mod tests {
         assert_eq!(copy_mode(0o664, false), 0o644);
         assert_eq!(copy_mode(0o755, false), 0o755);
         assert_eq!(copy_mode(0o4750, true), 0o750);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_takes_only_a_regular_file_and_does_not_wait_for_the_disk() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let source = tmp.path().join("source");
+        SYNCS.set(0);
+        write_atomic(&source, b"x").unwrap();
+        assert_eq!(SYNCS.get(), 1);
+        // A skill has many files: waiting for each one made the first apply take seconds.
+        copy(&source, &tmp.path().join("kept")).unwrap();
+        assert_eq!(SYNCS.get(), 1);
+        let device = tmp.path().join("unit");
+        std::os::unix::fs::symlink("/dev/null", &device).unwrap();
+        assert!(copy(&device, &tmp.path().join("other")).is_err());
+        assert!(!tmp.path().join("other").exists());
     }
 
     // EIO and EROFS.
