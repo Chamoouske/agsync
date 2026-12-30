@@ -21,6 +21,15 @@ pub(super) fn check(checks: &mut Report, dirs: &Dirs) {
 }
 
 fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter, imported: &ImportedMcps) {
+    // Before `mcps` reads them: opening a FIFO blocks until someone writes to it.
+    let files = adapter.config_files();
+    if let Some(file) = files.iter().find(|f| f.exists() && !f.is_file()) {
+        checks.info(&format!(
+            "{agent}: {} não é um arquivo comum; checagem parcial, os MCPs e segredos dele não foram verificados",
+            file.display()
+        ));
+        return;
+    }
     let Ok(entries) = adapter.mcps() else { return };
     // An imported MCP needs an `agsync` that also finds imported MCPs: grouped apart.
     let mut by_path: BTreeMap<(PathBuf, bool), Vec<&str>> = BTreeMap::new();
