@@ -9,12 +9,21 @@ use crate::agent;
 use crate::manifest::Manifest;
 use crate::mcp::McpSpec;
 use crate::paths::Dirs;
-use crate::secret::{self, MIN_USED_LEN};
+use crate::secret::{self, MIN_USED_LEN, Secrets};
 
 pub(super) fn check(checks: &mut Report, dirs: &Dirs, manifest: Option<&Manifest>) {
     // On Windows the permissions are the folder's ACL, which agsync does not set on these files.
     if cfg!(windows) {
         return;
+    }
+    if let Err(e) = Secrets::load(&secret::file_path(&dirs.config)) {
+        partial(checks, &format!("{e:#}"));
+    }
+    if manifest.is_none() {
+        partial(
+            checks,
+            "sem o agsync.yaml, segredos que só existem no ambiente não foram procurados",
+        );
     }
     let values = values(&dirs.config, manifest);
     for (name, detect) in agent::AGENTS {
@@ -23,6 +32,12 @@ pub(super) fn check(checks: &mut Report, dirs: &Dirs, manifest: Option<&Manifest
             check_file(checks, name, &file, &values);
         }
     }
+}
+
+fn partial(checks: &mut Report, why: &str) {
+    checks.info(&format!(
+        "checagem parcial de segredo em config legível por outros: {why}"
+    ));
 }
 
 /// The secrets agsync can tell apart: what `secrets.env` defines, and the environment value of
@@ -39,7 +54,9 @@ fn values(config_dir: &Path, manifest: Option<&Manifest>) -> Vec<String> {
                 .filter_map(|name| std::env::var(name).ok()),
         );
     }
-    values.retain(|value| value.len() >= MIN_USED_LEN);
+    // A folder or file of the machine, like a `${PROJETOS}` of the manifest, is no secret.
+    let is_path = |value: &str| Path::new(value).is_absolute() && Path::new(value).exists();
+    values.retain(|value| value.len() >= MIN_USED_LEN && !is_path(value));
     values
 }
 
@@ -48,8 +65,9 @@ fn check_file(checks: &mut Report, agent: &str, file: &Path, values: &[String]) 
     if !file.is_file() || !matches!(secret::file::is_private(file), Ok(false)) {
         return;
     }
-    let Ok(bytes) = std::fs::read(file) else {
-        return;
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(e) => return partial(checks, &format!("ler {}: {e}", file.display())),
     };
     let text = String::from_utf8_lossy(&bytes);
     let path = file.display().to_string();

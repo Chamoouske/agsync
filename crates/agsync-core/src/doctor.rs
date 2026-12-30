@@ -186,10 +186,13 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
         }
     };
     let manifest = check_config_repo(checks, &machine);
-    if let Some(manifest) = &manifest {
-        check_items(checks, manifest, &machine.profiles, &dirs)?;
-    }
+    let items = match &manifest {
+        Some(manifest) => check_items(checks, manifest, &machine.profiles, &dirs),
+        None => Ok(()),
+    };
+    // Before the `?`: an unreadable secrets.env must not hide an exposed config.
     exposed_config::check(checks, &dirs, manifest.as_ref());
+    items?;
     Ok(true)
 }
 
