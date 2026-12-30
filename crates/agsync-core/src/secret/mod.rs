@@ -128,7 +128,7 @@ impl Redactor {
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
 /// defines, because the environment wins over the file when agsync resolves one.
 pub fn file_values(config_dir: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(file_path(config_dir)).unwrap_or_default();
+    let text = crate::regular::read_to_string(&file_path(config_dir)).unwrap_or_default();
     let mut values = Vec::new();
     for (name, value) in parse(&text) {
         values.push(value);
@@ -190,7 +190,7 @@ pub struct Secrets {
 impl Secrets {
     /// Reads `secrets.env`; a missing file means no file secrets.
     pub fn load(path: &Path) -> anyhow::Result<Secrets> {
-        let file_values = match std::fs::read_to_string(path) {
+        let file_values = match crate::regular::read_to_string(path) {
             Ok(text) => parse(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(e) => return Err(anyhow::anyhow!("ler {}: {e}", path.display())),

@@ -19,7 +19,7 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let old = match std::fs::read_to_string(path) {
+    let old = match crate::regular::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
@@ -59,7 +59,7 @@ pub struct SecretEntry {
 
 /// Names in the file, sorted, and whether each has a value.
 pub fn list(path: &Path) -> anyhow::Result<Vec<SecretEntry>> {
-    let text = match std::fs::read_to_string(path) {
+    let text = match crate::regular::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),

@@ -29,7 +29,7 @@ impl Machine {
     }
 
     pub fn load(path: &Path) -> anyhow::Result<Machine> {
-        let text = std::fs::read_to_string(path).with_context(|| {
+        let text = crate::regular::read_to_string(path).with_context(|| {
             format!(
                 "ler {} (rode `agsync init <url> --profile P` antes)",
                 path.display()

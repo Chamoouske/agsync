@@ -118,7 +118,7 @@ pub fn load(dirs: &Dirs) -> anyhow::Result<PanelView> {
 /// Reads the local files into a [`PanelView`]; an invalid `machine.toml` or `state.json` is an
 /// error naming the file. `agents` is who is detected.
 pub fn load_with(dirs: &Dirs, agents: Vec<AgentView>) -> anyhow::Result<PanelView> {
-    if !dirs.machine_file().is_file() {
+    if !dirs.machine_file().exists() {
         return Ok(PanelView {
             configured: false,
             repo: None,

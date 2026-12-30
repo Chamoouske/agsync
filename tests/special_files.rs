@@ -1,0 +1,129 @@
+//! A FIFO in place of `machine.toml` or `secrets.env`: reading it would block for ever.
+#![cfg(unix)]
+
+mod common;
+
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use agsync_core::paths::Dirs;
+use common::{Env, git};
+
+const REASON: &str = "não é um arquivo comum";
+
+/// A machine with a fake `agy` as its only agent and two commits applied, so that
+/// `rollback` has where to go.
+fn applied_env() -> Env {
+    let mut env = Env::new();
+    let bin = env.root.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let agy = bin.join("agy");
+    std::fs::write(&agy, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    env.path = Some(format!("{}:/usr/bin:/bin", bin.display()).into());
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    let yaml = "version: 1\nprofiles: [work]\nmcps:\n  m:\n    command: echo\n";
+    env.push(&format!("{yaml}    args: [a]\n"));
+    std::fs::write(env.config.join("secrets.env"), "A=b\n").unwrap();
+    let remote = env.remote.to_string_lossy().to_string();
+    env.ok(&["init", &remote, "--profile", "work", "--yes"]);
+    env.push(&format!("{yaml}    args: [b]\n"));
+    env.ok(&["apply", "--yes"]);
+    env
+}
+
+fn put_fifo(file: &Path) {
+    std::fs::remove_file(file).unwrap();
+    let made = Command::new("mkfifo").arg(file).status();
+    assert!(made.unwrap().success());
+}
+
+/// Output of a run that ends by itself; `timeout` kills the one that blocks on the FIFO.
+fn ends(env: &Env, args: &[&str]) -> String {
+    let mut cmd = Command::new("timeout");
+    cmd.arg("20").arg(env!("CARGO_BIN_EXE_agsync")).args(args);
+    env.isolate(&mut cmd);
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    // A run that fails before reading it closes the pipe.
+    let _ = child.stdin.take().unwrap().write_all(b"value\n");
+    let out = child.wait_with_output().unwrap();
+    let text = common::text(&out);
+    assert_ne!(out.status.code(), Some(124), "{args:?} hung:\n{text}");
+    text
+}
+
+fn assert_cites(env: &Env, file: &Path, commands: &[&[&str]]) {
+    let file = file.display().to_string();
+    for args in commands {
+        let out = ends(env, args);
+        assert!(
+            out.contains(&file) && out.contains(REASON),
+            "{args:?}:\n{out}"
+        );
+    }
+}
+
+#[test]
+fn a_fifo_as_machine_toml_is_named_and_never_read() {
+    let env = applied_env();
+    let file = env.config.join("machine.toml");
+    put_fifo(&file);
+
+    assert_cites(
+        &env,
+        &file,
+        &[
+            &["doctor"],
+            &["status"],
+            &["diff"],
+            &["apply", "--yes"],
+            &["check"],
+            &["rollback", "--yes"],
+            &["schedule", "install"],
+            &["mcp-run", "m", "--", "true"],
+        ],
+    );
+    // The shell hook stays quiet, as with any `machine.toml` it cannot read.
+    ends(&env, &["hook"]);
+
+    // What the app reads: an error, not a machine that was never set up.
+    let dirs = Dirs {
+        config: env.config.clone(),
+        data: env.data.clone(),
+    };
+    for error in [
+        agsync_core::panel::load_with(&dirs, Vec::new()).map(|_| ()),
+        agsync_core::history::load(&dirs).map(|_| ()),
+    ] {
+        let error = format!("{:#}", error.unwrap_err());
+        assert!(error.contains(REASON), "{error}");
+    }
+}
+
+#[test]
+fn a_fifo_as_secrets_env_is_named_and_never_read() {
+    let env = applied_env();
+    let file = env.config.join("secrets.env");
+    put_fifo(&file);
+
+    assert_cites(
+        &env,
+        &file,
+        &[
+            &["doctor"],
+            &["apply", "--yes"],
+            &["rollback", "--yes"],
+            &["secret", "list"],
+            &["secret", "set", "A"],
+        ],
+    );
+    for args in [&["status"][..], &["diff"], &["check"]] {
+        ends(&env, args);
+    }
+    assert!(agsync_core::secret::file_values(&env.config).is_empty());
+}
