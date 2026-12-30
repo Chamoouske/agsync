@@ -97,7 +97,7 @@ pub fn migrate_legacy(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bo
     crate::secret::file::private_dir(&dirs.backups())?;
     let stamp = crate::checklog::utc_now().replace(':', "-");
     let backup = dirs.backups().join(format!("legacy-{stamp}"));
-    std::fs::create_dir_all(&backup)?;
+    crate::own::create_dir_all(&backup)?;
     let mut failures = 0;
     for item in &found {
         match item.remove(&backup) {

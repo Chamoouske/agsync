@@ -40,6 +40,7 @@ pub mod mcp;
 pub mod mcp_commits;
 pub mod mcp_run;
 pub mod notify;
+pub mod own;
 pub mod panel;
 pub mod paths;
 pub mod pending;

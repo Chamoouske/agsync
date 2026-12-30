@@ -121,6 +121,7 @@ fn remove_entries(dirs: &Dirs) -> anyhow::Result<bool> {
 /// Entries that could not be removed.
 fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &Dirs) -> AgentState {
     let backups = dirs.backups();
+    let configs = crate::own::configs_not_of_root(adapter);
     if let Err(e) = adapter.backup(&backups) {
         crate::say::err!(
             "{name}: backup falhou, agente pulado: {}",
@@ -168,6 +169,7 @@ fn remove_agent(name: &str, adapter: &dyn Adapter, entries: AgentState, dirs: &D
             }
         }
     }
+    configs.iter().for_each(|path| crate::own::give(path));
     left
 }
 
