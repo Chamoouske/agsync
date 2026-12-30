@@ -13,6 +13,7 @@ use crate::secret::{self, Secrets};
 use crate::source;
 
 mod agsync_path;
+mod exposed_config;
 mod wrapper_path;
 
 /// How bad one check is; only `Problem` makes the exit code 1.
@@ -180,12 +181,15 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
         Ok(machine) => machine,
         Err(e) => {
             checks.problem(&format!("{e:#}"));
+            exposed_config::check(checks, &dirs, None);
             return Ok(false);
         }
     };
-    if let Some(manifest) = check_config_repo(checks, &machine) {
-        check_items(checks, &manifest, &machine.profiles, &dirs)?;
+    let manifest = check_config_repo(checks, &machine);
+    if let Some(manifest) = &manifest {
+        check_items(checks, manifest, &machine.profiles, &dirs)?;
     }
+    exposed_config::check(checks, &dirs, manifest.as_ref());
     Ok(true)
 }
 

@@ -71,6 +71,27 @@ expect "repeated allow entry" 1 $core 'fn a() {}' $'unsafe-sem-safety x.rs 1\nun
 
 expect "allowed entry without a number" 1 $core 'fn a() {}' 'unsafe-sem-safety x.rs'
 
+wf=.github/workflows/a.yml
+sha=d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+expect "third-party action by tag" 1 $wf '      - uses: Swatinem/rust-cache@v2.9.3'
+expect "third-party action by branch" 1 $wf '        uses: taiki-e/install-action@main'
+expect "third-party action by short sha" 1 $wf '      - uses: Swatinem/rust-cache@d1527c8 # v2.9.3'
+expect "third-party action without a ref" 1 $wf '      - uses: Swatinem/rust-cache'
+expect "third-party action by sha and version" 0 $wf "      - uses: Swatinem/rust-cache@$sha # v2.9.3"
+expect "third-party action by sha without version" 1 $wf "      - uses: Swatinem/rust-cache@$sha"
+expect "quoted action by tag" 1 $wf '      - uses: "softprops/action-gh-release@v3"'
+expect "quoted action by sha" 0 $wf "      - uses: 'o/a@$sha' # v1.0.0"
+expect "action by tag in a flow mapping" 1 $wf '      - { name: x, uses: o/a@v1 }'
+expect "action by tag with CRLF" 1 $wf $'      - uses: o/a@v1\r'
+expect "action by sha with CRLF" 0 $wf "      - uses: o/a@$sha # v1.0.0"$'\r'
+expect "reusable workflow of another repo by tag" 1 $wf '    uses: o/r/.github/workflows/x.yml@v1'
+expect "composite action by tag" 1 .github/actions/x/action.yml '    - uses: o/a@v1'
+expect "GitHub actions may use a tag" 0 $wf $'      - uses: actions/checkout@v7.0.1\n      - uses: github/codeql-action/init@v3'
+expect "local workflow has no ref" 0 $wf '    uses: ./.github/workflows/ci.yml'
+expect "commented-out action" 0 $wf '      # - uses: o/a@v1'
+expect "uses outside .github is not a workflow" 0 docs/a.yml 'uses: o/a@v1'
+
 # A git failure or no file at all must not read as "ok".
 plain="$work/not-a-repo"
 mkdir -p "$plain"

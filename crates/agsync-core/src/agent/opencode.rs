@@ -107,7 +107,7 @@ impl OpenCode {
             if let Some(edited) = without_entry(&text, name, cut_v2)
                 .with_context(|| format!("{} inválido", file.display()))?
             {
-                crate::atomic::write_atomic(&file, edited.as_bytes())?;
+                crate::atomic::write_user_file(&file, edited.as_bytes())?;
             }
         }
         Ok(())
@@ -163,6 +163,10 @@ impl Adapter for OpenCode {
 
     fn skills_dir(&self) -> PathBuf {
         self.dir.join("skills")
+    }
+
+    fn config_files(&self) -> Vec<PathBuf> {
+        FILES.iter().map(|file| self.dir.join(file)).collect()
     }
 
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
@@ -544,5 +548,16 @@ mod tests {
         };
         assert_eq!(opencode.mcp_spec("1mcp").unwrap(), Some(legacy));
         assert_eq!(opencode.mcp_spec("other").unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cut_keeps_the_link_and_the_mode() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (link, file) = crate::tmp::linked(tmp.path(), "opencode.jsonc", JSONC);
+        let dir = link.parent().unwrap();
+        let oc = OpenCode::at(PathBuf::from("opencode-not-called"), dir.into());
+        oc.remove_mcp("gone").unwrap();
+        assert!(!crate::tmp::still_linked(&link, &file).contains("gone"));
     }
 }

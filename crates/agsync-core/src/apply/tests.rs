@@ -35,6 +35,10 @@ impl Agent {
 struct Fake(Rc<Agent>);
 
 impl Adapter for Fake {
+    fn config_files(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn mcps(&self) -> anyhow::Result<BTreeMap<String, String>> {
         let mcps = self.0.mcps.borrow();
         Ok(mcps.iter().map(|(n, s)| (n.clone(), s.hash())).collect())

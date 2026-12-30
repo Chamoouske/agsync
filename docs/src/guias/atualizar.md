@@ -30,7 +30,7 @@ Atualiza o app e a CLI juntos. O Scoop não atualiza com o app aberto: feche o a
 
 ## NSIS, MSI e AppImage: updater do app
 
-No app, **Atualizar agsync para X…** no menu da bandeja pergunta antes e, confirmado, baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova, com a CLI junto. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo. Com um apply ou rollback rodando no app, a atualização é adiada e nada é trocado; enquanto ela instala, o app recusa apply e rollback novos. A trava é do app: um `agsync apply` no terminal não a vê. Sem o `latest.json` na release ou com a assinatura errada, mostra o erro e não troca nada. No Linux, sem o ícone da bandeja (falta a `libayatana-appindicator3`), o app não procura versão nova: atualize baixando o AppImage novo da release.
+No app, **Atualizar agsync para X…** no menu da bandeja pergunta antes e, confirmado, baixa o app novo da release, confere a assinatura, instala e reabre o app na versão nova, com a CLI junto. Instalado pelo MSI, o Windows pede permissão de administrador; negada, nada é trocado e o app precisa ser aberto de novo. Com um apply ou rollback rodando no app, a atualização é adiada e nada é trocado; enquanto ela instala, o app recusa apply e rollback novos. A trava é do app: um `agsync apply` no terminal não a vê. No Windows, um MCP em uso (`agsync mcp-run`, com o agente aberto) não precisa ser fechado: o instalador tira a CLI antiga do caminho, instala a nova e o MCP segue na antiga até o agente reiniciar. No NSIS, a antiga vira `agsync.exe.old-…`, apagada numa instalação ou desinstalação depois que o MCP fechar. No MSI, a primeira atualização a partir de uma versão anterior a essa correção ainda encerra o MCP em uso: quem remove a versão antiga segue as regras dela. O agente o inicia de novo ao reiniciar. Sem o `latest.json` na release ou com a assinatura errada, mostra o erro e não troca nada. No Linux, sem o ícone da bandeja (falta a `libayatana-appindicator3`), o app não procura versão nova: atualize baixando o AppImage novo da release.
 
 ## deb
 
@@ -49,6 +49,7 @@ agsync update
 Numa CLI instalada pelo `install.ps1`, pelo `install.sh` ou baixada à mão, o `update` baixa o binário da última release, confere o SHA256 com o `SHA256SUMS` e troca o executável. Ele pergunta antes; sem terminal, rode com `--yes`.
 
 - No Windows, o binário anterior fica como `agsync.exe.old` até o próximo `update`. Se o novo não executar, o anterior volta; nesse caso o Defender ou o SmartScreen provavelmente bloqueou o binário novo. Veja [Microsoft Defender e SmartScreen](../solucao-de-problemas.md#microsoft-defender-e-smartscreen).
+- Se o servidor não responder, o `update` desiste e não troca nada: são 30 s para conectar e 60 s abaixo de 1 KB/s durante o download. Não há limite para o download inteiro, então um link lento termina.
 - O `AGSYNC_INSTALL_BASE_URL` troca o endereço das releases por um mirror; veja [Mirror das releases](../primeiros-passos/instalacao.md#mirror-das-releases).
 
 Em qualquer outra instalação, o `update` não troca nada e só diz o caminho certo:

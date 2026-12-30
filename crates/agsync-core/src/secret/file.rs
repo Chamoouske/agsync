@@ -1,6 +1,9 @@
 //! `secrets.env` on disk: private permissions and line-preserving updates.
 
+use std::fs::File;
+use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Context;
 use serde::Serialize;
@@ -15,12 +18,30 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
     if value.contains('\n') || value.contains('\r') {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
+    let _lock = lock(path)?;
     let old = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
     write_private(path, with_value(&old, name, value).as_bytes())
+}
+
+/// Holds `secrets.env.lock` until dropped, so that reading and rewriting the file is one step
+/// for every thread and process. The system also releases it if the process dies.
+fn lock(path: &Path) -> anyhow::Result<File> {
+    let parent = path.parent().context("caminho sem pasta pai")?;
+    std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
+    let lock = path.with_extension("env.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .with_context(|| format!("abrir {}", lock.display()))?;
+    file.lock()
+        .with_context(|| format!("travar {}", lock.display()))?;
+    Ok(file)
 }
 
 /// One name in `secrets.env`; the value never leaves the file.
@@ -83,16 +104,32 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
     std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
     let name = path.file_name().context("caminho sem nome de arquivo")?;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tmp = parent.join(format!(
-        ".{}.tmp-{}",
+        ".{}.tmp-{}-{}",
         name.to_string_lossy(),
-        std::process::id()
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
+    // A run that died with the same process id may have left this name.
     let _ = std::fs::remove_file(&tmp);
-    create_private(&tmp)?;
-    std::fs::write(&tmp, bytes).with_context(|| format!("gravar {}", tmp.display()))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("renomear para {}", path.display()))?;
+    let result = write_then_rename(&tmp, path, bytes);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result?;
     restrict(path)
+}
+
+fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    let mut file = create_private(tmp)?;
+    file.write_all(bytes)
+        .with_context(|| format!("gravar {}", tmp.display()))?;
+    // Without this a power loss after the rename can leave the file empty.
+    file.sync_all()
+        .with_context(|| format!("sincronizar {}", tmp.display()))?;
+    drop(file);
+    std::fs::rename(tmp, path).with_context(|| format!("renomear para {}", path.display()))
 }
 
 /// Creates `dir` if needed and makes it reachable by the current user only.
@@ -128,21 +165,21 @@ pub fn is_private(path: &Path) -> anyhow::Result<bool> {
 }
 
 #[cfg(unix)]
-fn create_private(path: &Path) -> anyhow::Result<()> {
+fn create_private(path: &Path) -> anyhow::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(path)
-        .with_context(|| format!("criar {}", path.display()))?;
-    Ok(())
+        .with_context(|| format!("criar {}", path.display()))
 }
 
 #[cfg(windows)]
-fn create_private(path: &Path) -> anyhow::Result<()> {
-    std::fs::File::create_new(path).with_context(|| format!("criar {}", path.display()))?;
-    super::acl::restrict(path)
+fn create_private(path: &Path) -> anyhow::Result<File> {
+    let file = File::create_new(path).with_context(|| format!("criar {}", path.display()))?;
+    super::acl::restrict(path)?;
+    Ok(file)
 }
 
 #[cfg(unix)]
@@ -188,8 +225,33 @@ mod tests {
         assert!(is_private(&file).unwrap());
         assert!(set(&file, "bad name", "x").is_err());
         assert!(set(&file, "A", "x\ny").is_err());
-        let leftovers = std::fs::read_dir(file.parent().unwrap()).unwrap().count();
-        assert_eq!(leftovers, 1);
+        let mut left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["secrets.env", "secrets.env.lock"]);
+    }
+
+    #[test]
+    fn writes_at_the_same_time_keep_every_name() {
+        let dir = TempDir::new("agsync-test").unwrap();
+        let file = dir.path().join("cfg").join("secrets.env");
+        let writers = 8;
+        for round in 0..5 {
+            let gate = std::sync::Barrier::new(writers);
+            std::thread::scope(|scope| {
+                for n in 0..writers {
+                    let (file, gate) = (&file, &gate);
+                    scope.spawn(move || {
+                        gate.wait();
+                        set(file, &format!("R{round}_N{n}"), "v").unwrap();
+                    });
+                }
+            });
+        }
+        assert_eq!(names(&file).unwrap().len(), 5 * writers);
+        assert!(is_private(&file).unwrap());
     }
 
     #[test]

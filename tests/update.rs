@@ -4,6 +4,8 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use common::{Env, fake_bin, git, path_with};
 
@@ -562,6 +564,51 @@ fn update_at_the_latest_version_with_a_leftover_update_json_does_nothing() {
 
     let (ok, out) = run(&env, &exe, &["update", "--yes"]);
     assert!(ok, "{out}");
+    assert_eq!(std::fs::read(&exe).unwrap(), before);
+    assert_eq!(names(exe.parent().unwrap()).len(), 1);
+}
+
+/// Accepts connections and never answers them; they stay open while the test runs.
+fn silent_server() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let _held: Vec<_> = listener.incoming().collect();
+    });
+    port
+}
+
+#[test]
+fn update_gives_up_on_a_server_that_never_answers_and_changes_nothing() {
+    let mut env = setup();
+    let exe = agsync_copy(&env);
+    let repo = releases(&env, "releases", &["v99.0.0"]);
+    use_releases(&mut env, &repo);
+    let base = format!("https://127.0.0.1:{}", silent_server());
+    set_var(&mut env, "AGSYNC_INSTALL_BASE_URL", &base);
+    let before = std::fs::read(&exe).unwrap();
+
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.args(["update", "--yes"])
+        .env_remove("SCOOP")
+        .env_remove("SCOOP_GLOBAL");
+    env.isolate(&mut cmd);
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            child.kill().unwrap();
+            panic!("update ainda esperava o servidor depois de 120 s");
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let out = child.wait_with_output().unwrap();
+    let text = common::text(&out);
+
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("não respondeu a tempo"), "{text}");
+    assert!(text.contains("Nada foi trocado"), "{text}");
     assert_eq!(std::fs::read(&exe).unwrap(), before);
     assert_eq!(names(exe.parent().unwrap()).len(), 1);
 }

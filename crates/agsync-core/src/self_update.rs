@@ -21,6 +21,12 @@ const INSTALL_BASE_URL: &str = "https://github.com/Chamoouske/agsync/releases";
 const DEFENDER_GUIDE: &str =
     "https://github.com/Chamoouske/agsync#microsoft-defender-e-smartscreen";
 
+/// How long curl may take to connect, and then how long a download may stay under
+/// [`SLOWEST_BYTES`] per second. No limit on the whole transfer: a slow link may still finish.
+const CONNECT_SECS: u64 = 30;
+const STALL_SECS: u64 = 60;
+const SLOWEST_BYTES: u64 = 1024;
+
 /// Updates whatever WinGet installed as `Chamoouske.agsync`.
 const WINGET_UPGRADE: &str = "winget upgrade Chamoouske.agsync";
 
@@ -204,9 +210,16 @@ fn protocol(base: &str) -> anyhow::Result<&'static str> {
 /// `None` when the file does not exist (HTTP 404, or a missing `file://`). `-q` comes
 /// first so no `.curlrc` changes the options.
 fn curl(url: &str, proto: &str) -> anyhow::Result<Option<Vec<u8>>> {
+    curl_within(url, proto, STALL_SECS)
+}
+
+fn curl_within(url: &str, proto: &str, stall_secs: u64) -> anyhow::Result<Option<Vec<u8>>> {
     let exe = crate::which::require("curl").map_err(anyhow::Error::msg)?;
     let out = crate::process::command(exe)
         .args(["-q", "--proto", proto, "--proto-redir", proto, "-fsSL"])
+        .args(["--connect-timeout", &CONNECT_SECS.to_string()])
+        .args(["--speed-limit", &SLOWEST_BYTES.to_string()])
+        .args(["--speed-time", &stall_secs.to_string()])
         .arg(url)
         .stdin(Stdio::null())
         .output()
@@ -214,6 +227,13 @@ fn curl(url: &str, proto: &str) -> anyhow::Result<Option<Vec<u8>>> {
     let stderr = String::from_utf8_lossy(&out.stderr);
     if not_found(out.status.code(), &stderr) {
         return Ok(None);
+    }
+    // 28: one of the time limits above.
+    if out.status.code() == Some(28) {
+        anyhow::bail!(
+            "o servidor não respondeu a tempo ao baixar {url} ({}); confira a rede ou o mirror e rode de novo. Nada foi trocado",
+            stderr.trim()
+        );
     }
     if !out.status.success() {
         anyhow::bail!("baixar {url} falhou: {}", stderr.trim());
@@ -333,6 +353,19 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"one");
         assert!(write_new(&path, b"two").is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"one");
+    }
+
+    /// Past the connection (plain HTTP, so no handshake to wait on), only the stall limit
+    /// can end a download.
+    #[test]
+    fn a_server_that_stops_answering_is_given_up_on() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/agsync", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let _held: Vec<_> = listener.incoming().collect();
+        });
+        let error = curl_within(&url, "=http", 2).unwrap_err().to_string();
+        assert!(error.contains("não respondeu a tempo"), "{error}");
     }
 
     #[test]

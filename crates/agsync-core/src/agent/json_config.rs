@@ -59,7 +59,7 @@ impl JsonConfig {
             }
         }
         self.servers.clear();
-        crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
+        crate::atomic::write_user_file(&self.file, root.to_string().as_bytes())
     }
 
     /// Removes the entry `name`; a missing file or entry is left alone.
@@ -73,7 +73,7 @@ impl JsonConfig {
         };
         prop.remove();
         self.servers.clear();
-        crate::atomic::write_atomic(&self.file, root.to_string().as_bytes())
+        crate::atomic::write_user_file(&self.file, root.to_string().as_bytes())
     }
 
     /// The syntax tree; `None` when the file is missing or blank.
@@ -284,5 +284,31 @@ mod tests {
         assert!(config.servers().unwrap().is_empty());
         config.set("y", &json!({"command": "c"})).unwrap();
         assert_eq!(config.servers().unwrap().len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn set_and_remove_keep_the_link_and_the_mode() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (link, file) = crate::tmp::linked(tmp.path(), "settings.json", FIXTURE);
+        let config = JsonConfig::new(link.clone(), "mcpServers");
+        config.set("new", &json!({"command": "node"})).unwrap();
+        assert!(crate::tmp::still_linked(&link, &file).contains("\"new\""));
+        config.remove("new").unwrap();
+        assert!(!crate::tmp::still_linked(&link, &file).contains("\"new\""));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn set_refuses_a_broken_link() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let link = tmp.path().join("settings.json");
+        std::os::unix::fs::symlink(tmp.path().join("gone.json"), &link).unwrap();
+        let config = JsonConfig::new(link.clone(), "mcpServers");
+        let err = config.set("new", &json!({"command": "node"})).unwrap_err();
+        assert!(format!("{err:#}").contains("é um link"), "{err:#}");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(!tmp.path().join("gone.json").exists());
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 }

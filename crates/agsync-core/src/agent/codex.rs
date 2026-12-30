@@ -126,7 +126,7 @@ impl Codex {
             .with_context(|| format!("mcp_servers em {} não é uma tabela", file.display()))?;
         servers.insert(name, Item::Table(entry));
         self.servers.clear();
-        crate::atomic::write_atomic(&file, doc.to_string().as_bytes())
+        crate::atomic::write_user_file(&file, doc.to_string().as_bytes())
     }
 }
 
@@ -153,6 +153,10 @@ impl Adapter for Codex {
 
     fn skills_dir(&self) -> PathBuf {
         self.skills_dir.clone()
+    }
+
+    fn config_files(&self) -> Vec<PathBuf> {
+        vec![self.config_file()]
     }
 
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
@@ -573,5 +577,16 @@ args = [\"proxy\"]
             env: BTreeMap::new(),
         };
         assert_eq!(codex.mcp_spec("1mcp").unwrap(), Some(legacy));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn set_entry_keeps_the_link_and_the_mode() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (link, file) = crate::tmp::linked(tmp.path(), "config.toml", CONFIG);
+        let home = link.parent().unwrap();
+        let codex = Codex::at("codex-not-called".into(), home.into(), home.into());
+        codex.set_entry("srv", native(&stdio(&[]))).unwrap();
+        assert!(crate::tmp::still_linked(&link, &file).contains("[mcp_servers.srv]"));
     }
 }
