@@ -75,10 +75,11 @@ pub fn configs_not_of_root(adapter: &dyn crate::agent::Adapter) -> Vec<PathBuf> 
 }
 
 /// `std::fs::remove_dir_all` of a folder of a cache. A `sudo -E` run that died may have left it
-/// root's: the user cannot delete it, only move it aside, as a hidden sibling.
+/// root's: the user cannot delete it, only move it aside, as a hidden sibling. Only on Unix: on
+/// Windows the refusal is a program still running, and the next run deletes the folder.
 pub fn discard(dir: &Path) -> std::io::Result<()> {
     let denied = match std::fs::remove_dir_all(dir) {
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => e,
+        Err(e) if cfg!(unix) && e.kind() == std::io::ErrorKind::PermissionDenied => e,
         done => return done,
     };
     let Some(name) = dir.file_name() else {
@@ -109,6 +110,31 @@ pub fn create_dir_all(path: &Path) -> std::io::Result<()> {
         give(folder);
     }
     made
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_a_running_program_stays_where_it_is() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path().join("abc123");
+        std::fs::create_dir(&dir).unwrap();
+        let exe = dir.join("running.exe");
+        let system = std::env::var_os("SystemRoot").unwrap();
+        std::fs::copy(Path::new(&system).join("System32").join("PING.EXE"), &exe).unwrap();
+        let mut child = crate::process::command(&exe)
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let done = discard(&dir);
+        let there = exe.exists();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(done.is_err() && there, "{done:?}");
+    }
 }
 
 #[cfg(all(test, unix))]

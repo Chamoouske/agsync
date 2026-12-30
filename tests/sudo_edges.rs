@@ -211,3 +211,27 @@ fn what_a_link_to_a_file_of_root_holds_stays_roots() {
         }
     }
 }
+
+#[test]
+fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
+    let Some(env) = sudo_env() else { return };
+    init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
+    let folder = env.root.path().join("shared");
+    std::fs::create_dir(&folder).unwrap();
+    let target = folder.join("secrets.env");
+    std::fs::write(&target, "SHARED=v4lue\n").unwrap();
+    let link = env.config.join("secrets.env");
+    let mode = |path: &Path, bits| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap()
+    };
+    mode(&target, 0o644);
+    // Open folder: the user could read it. Folder only root enters: they could not.
+    for (bits, kept_by) in [(0o755, USER), (0o700, 0)] {
+        mode(&folder, bits);
+        let _ = std::fs::remove_file(&link);
+        symlink(&target, &link).unwrap();
+        lchown(&link, Some(USER), Some(USER)).unwrap();
+        env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+        assert_eq!(owner(&link), kept_by, "{bits:o}");
+    }
+}

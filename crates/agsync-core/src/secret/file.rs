@@ -19,28 +19,17 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let old = match crate::regular::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let (old, roots_alone) = match crate::regular::read_owned(path) {
+        Ok(found) => found,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
-    // A link to a file of root: what it holds stays root's in the new file.
-    let of_root = std::fs::metadata(path).is_ok_and(|found| is_roots(&found));
+    // A link to a file only root reads: what it holds stays root's in the new file.
     write_owned(
         path,
         with_value(&old, name, value).as_bytes(),
-        !of_root && !crate::own::is_root(path),
+        !roots_alone && !crate::own::is_root(path),
     )
-}
-
-#[cfg(unix)]
-fn is_roots(found: &std::fs::Metadata) -> bool {
-    std::os::unix::fs::MetadataExt::uid(found) == 0
-}
-
-#[cfg(not(unix))]
-fn is_roots(_: &std::fs::Metadata) -> bool {
-    false
 }
 
 /// Holds `secrets.env.lock` until dropped, so that reading and rewriting the file is one step
