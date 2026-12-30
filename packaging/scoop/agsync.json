@@ -1,5 +1,5 @@
 {
-    "version": "0.26.4",
+    "version": "0.26.5",
     "description": "Sync MCP servers and skills from a git config repo into coding agents: the agsync desktop app (tray) with the agsync CLI",
     "homepage": "https://github.com/Chamoouske/agsync",
     "license": "MIT",
@@ -9,8 +9,8 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.26.4/agsync-desktop-x86_64.msi",
-            "hash": "2b30712777886b6f4da40f34aeec242d7e7d8075d4dac91b595aba2aec7a53a9"
+            "url": "https://github.com/Chamoouske/agsync/releases/download/v0.26.5/agsync-desktop-x86_64.msi",
+            "hash": "8f3f8fe6c2c7d095429f4c7a652ab92837597e7bf43cce028e653e7a0cc9387b"
         }
     },
     "extract_dir": "PFiles\\agsync",
