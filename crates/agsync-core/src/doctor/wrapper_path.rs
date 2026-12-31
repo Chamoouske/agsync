@@ -3,10 +3,12 @@
 //! comes from a config other tools can edit), and says nothing of the entry but its path.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use super::Report;
 use crate::agent::{self, Adapter};
+use crate::mcp::McpSpec;
 use crate::paths::Dirs;
 use crate::state::ImportedMcps;
 use crate::wrapper;
@@ -21,12 +23,19 @@ pub(super) fn check(checks: &mut Report, dirs: &Dirs) {
 }
 
 fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter, imported: &ImportedMcps) {
-    let Ok(entries) = adapter.mcps() else { return };
+    // One file at a time: a bad one must not hide the entries of the others.
+    let mut entries = BTreeMap::new();
+    for file in adapter.config_files() {
+        match read_config(adapter, &file) {
+            Ok(found) => entries.extend(found),
+            Err(why) => checks.warn(&format!("{agent}: {why}; o arquivo não foi verificado")),
+        }
+    }
     // An imported MCP needs an `agsync` that also finds imported MCPs: grouped apart.
     let mut by_path: BTreeMap<(PathBuf, bool), Vec<&str>> = BTreeMap::new();
-    for name in entries.keys() {
-        let spec = adapter.mcp_spec(name).ok().flatten();
-        if let Some(path) = spec.and_then(|spec| wrapper::wrapped_exe(name, &spec)) {
+    for (name, spec) in &entries {
+        let spec = spec.as_ref();
+        if let Some(path) = spec.and_then(|spec| wrapper::wrapped_exe(name, spec)) {
             let is_imported = imported.0.contains_key(name);
             by_path.entry((path, is_imported)).or_default().push(name);
         }
@@ -42,4 +51,22 @@ fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter, imported
             ));
         }
     }
+}
+
+/// The MCP entries of `file`, none when it is missing; or why it cannot be used.
+fn read_config(
+    adapter: &dyn Adapter,
+    file: &Path,
+) -> Result<BTreeMap<String, Option<McpSpec>>, String> {
+    let path = file.display();
+    // Before the adapter opens it: a FIFO blocks until someone writes to it.
+    match crate::regular::read_to_string(file) {
+        Ok(_) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(format!("ler {path}: {e}")),
+    }
+    // The parser's message quotes the line, which may hold a secret: not shown.
+    adapter
+        .file_mcps(file)
+        .map_err(|_| format!("{path} é inválido"))
 }

@@ -189,7 +189,7 @@ pub fn describe(status: &Status, exe: &Path) -> String {
 fn interval() -> anyhow::Result<u32> {
     let dirs = Dirs::from_env()?;
     let file = dirs.machine_file();
-    if !file.is_file() {
+    if !file.exists() {
         return Ok(Machine::new(String::new(), None, Vec::new()).check_interval_minutes);
     }
     let minutes = Machine::load(&file)?.check_interval_minutes;

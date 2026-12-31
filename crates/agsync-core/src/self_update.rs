@@ -141,6 +141,10 @@ fn install(exe: &Path, version: Version, asset: &str) -> anyhow::Result<()> {
     std::fs::remove_file(&old).ok();
     let bytes = download(version, asset)?;
     write_new(&new, &bytes)?;
+    // A binary that was root's stays root's.
+    if !crate::own::is_root(exe) {
+        crate::own::give(&new);
+    }
     if let Err(e) = swap(exe, &new, &old) {
         std::fs::remove_file(&new).ok();
         return Err(e);
@@ -283,6 +287,9 @@ fn swap(exe: &Path, new: &Path, old: &Path) -> anyhow::Result<()> {
     std::fs::set_permissions(new, mode).with_context(|| format!("chmod {}", new.display()))?;
     if std::fs::hard_link(exe, old).is_err() {
         std::fs::copy(exe, old).with_context(|| format!("copiar {}", exe.display()))?;
+        if !crate::own::is_root(exe) {
+            crate::own::give(old);
+        }
     }
     if let Err(e) = std::fs::rename(new, exe) {
         std::fs::remove_file(old).ok();

@@ -186,10 +186,13 @@ fn run(checks: &mut Report, exe: Option<&std::path::Path>) -> anyhow::Result<boo
         }
     };
     let manifest = check_config_repo(checks, &machine);
-    if let Some(manifest) = &manifest {
-        check_items(checks, manifest, &machine.profiles, &dirs)?;
-    }
+    let items = match &manifest {
+        Some(manifest) => check_items(checks, manifest, &machine.profiles, &dirs),
+        None => Ok(()),
+    };
+    // Before the `?`: an unreadable secrets.env must not hide an exposed config.
     exposed_config::check(checks, &dirs, manifest.as_ref());
+    items?;
     Ok(true)
 }
 
@@ -307,8 +310,12 @@ fn check_agents(checks: &mut Report) {
 
 fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
     let file = secret::file_path(&dirs.config);
-    if !file.is_file() {
+    if !file.exists() {
         checks.info(&format!("{} não existe", file.display()));
+        return;
+    }
+    if !file.is_file() {
+        checks.problem(&format!("{} não é um arquivo comum", file.display()));
         return;
     }
     check_private(
@@ -326,12 +333,21 @@ fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
     }
 }
 
+/// What to tell instead of a fix that needs `chmod`, when the disk of `folder` refuses it.
+fn open_disk(folder: Option<&std::path::Path>) -> Option<&'static str> {
+    let folder = folder?;
+    (!crate::atomic::keeps_private(folder)).then_some(
+        "a permissão não pode ser restringida nesse disco (vfat ou CIFS: quem decide são as opções da montagem)",
+    )
+}
+
 fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
     match secret::file::is_private(file) {
         Ok(true) => checks.ok(&format!("{} acessível só pelo usuário", file.display())),
         Ok(false) => checks.problem(&format!(
-            "{} pode ser lido por outros usuários; {fix}",
-            file.display()
+            "{} pode ser lido por outros usuários; {}",
+            file.display(),
+            open_disk(file.parent()).unwrap_or(fix)
         )),
         Err(e) => checks.problem(&format!("permissão de {}: {e:#}", file.display())),
     }
@@ -345,8 +361,10 @@ fn check_backups(checks: &mut Report, dirs: &Dirs) {
     match secret::file::is_private(&dir) {
         Ok(true) => checks.ok(&format!("{} acessível só pelo usuário", dir.display())),
         Ok(false) => checks.problem(&format!(
-            "{} pode ser lida por outros usuários e guarda cópias de configs com segredos; o próximo `agsync apply` com mudanças restringe a pasta",
-            dir.display()
+            "{} pode ser lida por outros usuários e guarda cópias de configs com segredos; {}",
+            dir.display(),
+            open_disk(Some(&dir))
+                .unwrap_or("o próximo `agsync apply` com mudanças restringe a pasta")
         )),
         Err(e) => checks.problem(&format!("permissão de {}: {e:#}", dir.display())),
     }

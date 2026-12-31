@@ -19,26 +19,36 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let old = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let (old, roots_alone) = match crate::regular::read_owned(path) {
+        Ok(found) => found,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
-    write_private(path, with_value(&old, name, value).as_bytes())
+    // A link to a file only root reads: what it holds stays root's in the new file.
+    write_owned(
+        path,
+        with_value(&old, name, value).as_bytes(),
+        !roots_alone && !crate::own::is_root(path),
+    )
 }
 
 /// Holds `secrets.env.lock` until dropped, so that reading and rewriting the file is one step
 /// for every thread and process. The system also releases it if the process dies.
 fn lock(path: &Path) -> anyhow::Result<File> {
     let parent = path.parent().context("caminho sem pasta pai")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
+    crate::own::create_dir_all(parent)
+        .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
+    let of_root = crate::own::is_root(&lock);
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&lock)
         .with_context(|| format!("abrir {}", lock.display()))?;
+    if !of_root {
+        crate::own::give(&lock);
+    }
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
@@ -54,7 +64,7 @@ pub struct SecretEntry {
 
 /// Names in the file, sorted, and whether each has a value.
 pub fn list(path: &Path) -> anyhow::Result<Vec<SecretEntry>> {
-    let text = match std::fs::read_to_string(path) {
+    let text = match crate::regular::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
@@ -101,8 +111,14 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 /// Linux: mode 0600. Windows: a protected DACL with one entry for the current user,
 /// set through the Win32 API (see `acl.rs`).
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    write_owned(path, bytes, !crate::own::is_root(path))
+}
+
+/// [`write_private`]; `give` hands the file to the user who owns the folder.
+fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("criar pasta {}", parent.display()))?;
+    crate::own::create_dir_all(parent)
+        .with_context(|| format!("criar pasta {}", parent.display()))?;
     let name = path.file_name().context("caminho sem nome de arquivo")?;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tmp = parent.join(format!(
@@ -113,7 +129,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     ));
     // A run that died with the same process id may have left this name.
     let _ = std::fs::remove_file(&tmp);
-    let result = write_then_rename(&tmp, path, bytes);
+    let result = write_then_rename(&tmp, path, bytes, give);
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -121,8 +137,11 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     restrict(path)
 }
 
-fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
+    if give {
+        crate::own::give(tmp);
+    }
     file.write_all(bytes)
         .with_context(|| format!("gravar {}", tmp.display()))?;
     // Without this a power loss after the rename can leave the file empty.
@@ -137,7 +156,7 @@ fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<()
 /// Linux: mode 0700. Windows: a protected DACL with one inheritable entry for the
 /// current user, so files copied in later get it too.
 pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
+    crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

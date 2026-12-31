@@ -1,0 +1,237 @@
+//! Edges of who owns what after `sudo -E`: a run that dies mid build, a CLI that saves its
+//! config while agsync plans, and a link to a file of root. Only root can set this up, so for
+//! anyone else the tests do nothing; CI is not root.
+#![cfg(unix)]
+
+mod common;
+
+use std::os::unix::fs::{MetadataExt, PermissionsExt, lchown, symlink};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use common::{Env, fake_bin, git, path_with};
+
+const USER: u32 = 65534;
+
+fn owner(path: &Path) -> u32 {
+    std::fs::symlink_metadata(path).unwrap().uid()
+}
+
+fn give_away(path: &Path) {
+    lchown(path, Some(USER), Some(USER)).unwrap();
+    if std::fs::symlink_metadata(path).unwrap().is_dir() {
+        for entry in std::fs::read_dir(path).unwrap() {
+            give_away(&entry.unwrap().path());
+        }
+    }
+}
+
+/// An environment of user `USER` where agsync runs as root; `None` when the test is not root.
+fn sudo_env() -> Option<Env> {
+    let mut env = Env::new();
+    if owner(env.root.path()) != 0 {
+        return None;
+    }
+    let bin = fake_bin(&env, &["codex"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    let log = env.root.path().join("fake.log").display().to_string();
+    env.vars = vec![
+        ("FAKE_AGENT_LOG".into(), log),
+        ("SUDO_UID".into(), USER.to_string()),
+    ];
+    git(&env.remote, &["init", "-q", "-b", "main"]);
+    Some(env)
+}
+
+fn init(env: &Env, yaml: &str) {
+    env.push(yaml);
+    // As a normal run had left the folders: empty, and the user's. The repos stay root's.
+    for folder in [
+        env.root.path(),
+        &env.home,
+        &env.config,
+        &env.data,
+        &env.codex_dir,
+        &env.tmp,
+    ] {
+        lchown(folder, Some(USER), Some(USER)).unwrap();
+    }
+    let url = env.remote.to_string_lossy().to_string();
+    env.ok(&["init", &url, "--profile", "work"]);
+}
+
+/// `name` in every folder under `dir` that has it.
+fn find(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_name() == name {
+            found.push(path.clone());
+        }
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            found.extend(find(&path, name));
+        }
+    }
+    found
+}
+
+#[test]
+fn a_run_killed_mid_build_does_not_lock_the_user_out() {
+    let Some(env) = sudo_env() else { return };
+    // A source the user can read with their own git.
+    let source = env.root.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    git(&source, &["init", "-q", "-b", "main"]);
+    std::fs::write(source.join("server.js"), "x").unwrap();
+    git(&source, &["add", "-A"]);
+    git(&source, &["commit", "-q", "-m", "x"]);
+    // The first build waits to be killed; the next ones pass.
+    let mark = env.tmp.join("mark");
+    let build = format!(
+        "mkdir out && echo x > out/a && if [ ! -e {0} ]; then touch {0}; sleep 20; fi",
+        mark.display()
+    );
+    init(
+        &env,
+        &format!(
+            "version: 1\nmcps:\n  built:\n    command: node\n    args: [\"{{dir}}/server.js\"]\n    source: {{git: \"{}\", ref: main, build: [\"{build}\"]}}\n",
+            source.display()
+        ),
+    );
+    give_away(&source);
+    give_away(&env.remote);
+    let run = |user: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_agsync"));
+        cmd.args(["apply", "--yes"]);
+        env.isolate(&mut cmd);
+        if user {
+            cmd.env_remove("SUDO_UID").uid(USER).gid(USER);
+        }
+        cmd
+    };
+
+    let mut root = run(false).process_group(0).spawn().unwrap();
+    for _ in 0..600 {
+        if mark.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(mark.exists(), "o build não começou");
+    let group = format!("-{}", root.id());
+    let killed = Command::new("kill").args(["-9", "--", &group]).status();
+    assert!(killed.unwrap().success());
+    root.wait().unwrap();
+
+    let out = run(true).output().unwrap();
+    let text = common::text(&out);
+    assert!(out.status.success(), "{text}");
+    let built = find(&env.data, "server.js");
+    assert!(built.iter().any(|file| owner(file) == USER), "{text}");
+    // What was left stays where it is, without another word.
+    let out = run(true).output().unwrap();
+    let text = common::text(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(!text.contains("sobra"), "{text}");
+}
+
+#[test]
+fn a_config_the_cli_saves_while_planning_stays_the_users() {
+    let Some(mut env) = sudo_env() else { return };
+    let market = env.root.path().join("market");
+    let plugin = market.join("plugins/p1/.claude-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("plugin.json"),
+        r#"{"name":"p1","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(market.join(".claude-plugin")).unwrap();
+    std::fs::write(
+        market.join(".claude-plugin/marketplace.json"),
+        r#"{"name":"test-market","owner":{"name":"t"},"plugins":[{"name":"p1","source":"./plugins/p1","version":"1.0.0"}]}"#,
+    )
+    .unwrap();
+    git(&market, &["init", "-q", "-b", "main"]);
+    git(&market, &["add", "-A"]);
+    git(&market, &["commit", "-q", "-m", "x"]);
+    init(
+        &env,
+        &format!(
+            "version: 1\nmcps: {{}}\nplugins:\n  - name: p1\n    marketplace: {{git: '{}', ref: main}}\n",
+            market.display()
+        ),
+    );
+    env.ok(&["apply", "--yes"]);
+    let config = env.codex_dir.join("config.toml");
+    assert_eq!(owner(&config), USER);
+
+    env.vars.push(("FAKE_LIST_REWRITES".into(), "1".into()));
+    for command in [&["status"][..], &["check"], &["apply", "--yes"]] {
+        env.agsync(command);
+        assert_eq!(owner(&config), USER, "{command:?}");
+    }
+}
+
+#[test]
+fn what_a_link_to_a_file_of_root_holds_stays_roots() {
+    let Some(env) = sudo_env() else { return };
+    init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
+    // Files only root reads, behind links the user made.
+    let private = env.root.path().join("rootonly");
+    std::fs::create_dir(&private).unwrap();
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let links = [
+        (env.config.join("secrets.env"), "ROOT_ONLY=valor-7351\n"),
+        (env.codex_dir.join("config.toml"), "note = \"valor-7351\"\n"),
+    ];
+    for (link, text) in &links {
+        let target = private.join(link.file_name().unwrap());
+        std::fs::write(&target, text).unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let _ = std::fs::remove_file(link);
+        symlink(&target, link).unwrap();
+        lchown(link, Some(USER), Some(USER)).unwrap();
+    }
+
+    env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+    env.ok(&["apply", "--yes"]);
+
+    let mut copies = vec![env.config.join("secrets.env")];
+    let backups = std::fs::read_dir(env.data.join("backups")).unwrap();
+    copies.extend(backups.map(|entry| entry.unwrap().path()));
+    assert!(copies.len() > 1, "sem backup: {copies:?}");
+    for copy in &copies {
+        if std::fs::read_to_string(copy)
+            .unwrap()
+            .contains("valor-7351")
+        {
+            assert_eq!(owner(copy), 0, "{}", copy.display());
+        }
+    }
+}
+
+#[test]
+fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
+    let Some(env) = sudo_env() else { return };
+    init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
+    let folder = env.root.path().join("shared");
+    std::fs::create_dir(&folder).unwrap();
+    let target = folder.join("secrets.env");
+    std::fs::write(&target, "SHARED=v4lue\n").unwrap();
+    let link = env.config.join("secrets.env");
+    let mode = |path: &Path, bits| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap()
+    };
+    mode(&target, 0o644);
+    // Open folder: the user could read it. Folder only root enters: they could not.
+    for (bits, kept_by) in [(0o755, USER), (0o700, 0)] {
+        mode(&folder, bits);
+        let _ = std::fs::remove_file(&link);
+        symlink(&target, &link).unwrap();
+        lchown(&link, Some(USER), Some(USER)).unwrap();
+        env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+        assert_eq!(owner(&link), kept_by, "{bits:o}");
+    }
+}

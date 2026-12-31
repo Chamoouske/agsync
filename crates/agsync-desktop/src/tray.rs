@@ -159,7 +159,7 @@ type Situation = (Icon, String, Option<Action>, Option<String>, bool);
 
 /// The icon, the header and the first item, from `machine.toml` and `pending.json`.
 fn situation(dirs: &Dirs) -> Situation {
-    if !dirs.machine_file().is_file() {
+    if !dirs.machine_file().exists() {
         let title = "Máquina não configurada".to_string();
         return (Icon::Pending, title, Some(Action::Setup), None, false);
     }

@@ -90,7 +90,7 @@ pub fn load(dirs: &Dirs) -> anyhow::Result<HistoryView> {
     let backups = backups(&dirs.backups());
     let backups_total = backups.len();
     let mut view = HistoryView {
-        configured: dirs.machine_file().is_file(),
+        configured: dirs.machine_file().exists(),
         current: None,
         previous: None,
         items: 0,

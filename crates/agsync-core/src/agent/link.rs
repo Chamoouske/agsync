@@ -72,9 +72,10 @@ pub fn ensure_cache(
 pub fn install(cached: &Path, target: &Path, backups: &Path) -> anyhow::Result<LinkMode> {
     clear(target, backups)?;
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::own::create_dir_all(parent)?;
     }
     if symlink_dir(cached, target).is_ok() {
+        crate::own::give(target);
         return Ok(LinkMode::Symlink);
     }
     if cfg!(windows) && junction(cached, target).is_ok() {
@@ -103,7 +104,7 @@ pub fn clear(target: &Path, backups: &Path) -> anyhow::Result<()> {
 
 /// Recursive copy of a folder. Fails on a symbolic link inside it instead of following it.
 pub fn copy_dir(src: &Path, dest: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(dest).with_context(|| format!("criar {}", dest.display()))?;
+    crate::own::create_dir_all(dest).with_context(|| format!("criar {}", dest.display()))?;
     let entries = std::fs::read_dir(src).with_context(|| format!("ler {}", src.display()))?;
     for entry in entries {
         let entry = entry?;
@@ -118,7 +119,7 @@ pub fn copy_dir(src: &Path, dest: &Path) -> anyhow::Result<()> {
         if kind.is_dir() {
             copy_dir(&from, &to)?;
         } else {
-            std::fs::copy(&from, &to).with_context(|| format!("copiar {}", from.display()))?;
+            crate::atomic::copy(&from, &to)?;
         }
     }
     Ok(())
@@ -130,7 +131,7 @@ fn move_to_backup(dir: &Path, backups: &Path, label: &str) -> anyhow::Result<()>
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let dest = backups.join(format!("{label}-{millis}"));
-    std::fs::create_dir_all(backups)?;
+    crate::own::create_dir_all(backups)?;
     if std::fs::rename(dir, &dest).is_ok() {
         return Ok(());
     }

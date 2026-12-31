@@ -49,6 +49,22 @@ impl AgentPlan {
         adopt: bool,
         skipped: &mut Vec<String>,
     ) -> anyhow::Result<AgentPlan> {
+        // The agent's CLI may save its config while it is only asked what it has.
+        let configs = crate::own::configs_not_of_root(adapter.as_ref());
+        let planned = AgentPlan::read(agent, adapter, desired, tracked, key, adopt, skipped);
+        configs.iter().for_each(|path| crate::own::give(path));
+        planned
+    }
+
+    fn read(
+        agent: &'static str,
+        adapter: Box<dyn Adapter>,
+        desired: Desired,
+        tracked: &AgentState,
+        key: Option<&Key>,
+        adopt: bool,
+        skipped: &mut Vec<String>,
+    ) -> anyhow::Result<AgentPlan> {
         let current = adapter.mcps()?;
         let mut mcps = plan(&desired.mcp_wants(), &keys(&tracked.mcps), &current, adopt);
         let rotated = rotated(tracked, &desired, &current, key);

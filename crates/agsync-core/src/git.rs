@@ -217,6 +217,8 @@ fn clone_ref(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result
             "--depth",
             "1",
             "--single-branch",
+            // A local repo would share its objects, and `own::give_tree` would change their owner.
+            "--no-hardlinks",
             "--no-tags",
             "--config",
             "core.autocrlf=false",

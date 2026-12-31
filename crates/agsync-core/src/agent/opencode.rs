@@ -75,21 +75,7 @@ impl OpenCode {
     fn read_servers(&self) -> anyhow::Result<BTreeMap<String, Value>> {
         let mut found = BTreeMap::new();
         for file in self.files() {
-            let Some(root) = read(&file)? else {
-                continue;
-            };
-            let Some(mcp) = root.get("mcp").and_then(Value::as_object) else {
-                continue;
-            };
-            for (name, value) in mcp {
-                if name != "servers" && value.is_object() {
-                    found.insert(name.clone(), value.clone());
-                }
-            }
-            let v2 = mcp.get("servers").and_then(Value::as_object);
-            for (name, value) in v2.into_iter().flatten() {
-                found.insert(name.clone(), value.clone());
-            }
+            found.extend(entries(&file)?);
         }
         Ok(found)
     }
@@ -169,6 +155,11 @@ impl Adapter for OpenCode {
         FILES.iter().map(|file| self.dir.join(file)).collect()
     }
 
+    fn file_mcps(&self, file: &Path) -> anyhow::Result<BTreeMap<String, Option<McpSpec>>> {
+        let found = entries(file)?.into_iter();
+        Ok(found.map(|(name, value)| (name, to_spec(&value))).collect())
+    }
+
     fn backup(&self, dir: &Path) -> anyhow::Result<()> {
         for (file, label) in self.files().iter().zip(FILES) {
             backup::copy(file, dir, label)?;
@@ -179,7 +170,7 @@ impl Adapter for OpenCode {
     fn write_mcp(&self, name: &str, spec: &McpSpec) -> anyhow::Result<()> {
         // The plan read this before the prompt; the file may have changed since.
         self.servers.clear();
-        std::fs::create_dir_all(&self.dir)
+        crate::own::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let target = self.add_target();
         let mut cmd = crate::process::command(&self.exe);
@@ -239,7 +230,7 @@ impl Adapter for OpenCode {
         spec: &PluginSpec,
         _managed: &BTreeSet<String>,
     ) -> anyhow::Result<String> {
-        std::fs::create_dir_all(&self.dir)
+        crate::own::create_dir_all(&self.dir)
             .with_context(|| format!("criar {}", self.dir.display()))?;
         let package = spec.opencode_package();
         cli::run(
@@ -285,6 +276,27 @@ fn config_dir() -> anyhow::Result<PathBuf> {
         return Ok(PathBuf::from(dir).join("opencode"));
     }
     Ok(crate::paths::home()?.join(".config").join("opencode"))
+}
+
+/// MCP entries of one file, v1 and v2; none when it is missing.
+fn entries(file: &Path) -> anyhow::Result<BTreeMap<String, Value>> {
+    let mut found = BTreeMap::new();
+    let Some(root) = read(file)? else {
+        return Ok(found);
+    };
+    let Some(mcp) = root.get("mcp").and_then(Value::as_object) else {
+        return Ok(found);
+    };
+    for (name, value) in mcp {
+        if name != "servers" && value.is_object() {
+            found.insert(name.clone(), value.clone());
+        }
+    }
+    let v2 = mcp.get("servers").and_then(Value::as_object);
+    for (name, value) in v2.into_iter().flatten() {
+        found.insert(name.clone(), value.clone());
+    }
+    Ok(found)
 }
 
 /// JSONC file as a JSON value; `None` when the file or its value is missing.

@@ -235,7 +235,7 @@ pub fn probe(dirs: &Dirs, machine: &Machine) -> Probe {
 /// `init` again over an old one; the app only sets up a new machine, so it does not overwrite a
 /// configuration it did not read. The url and at least one profile are required.
 pub fn save_new(dirs: &Dirs, options: &Options) -> anyhow::Result<Saved> {
-    if dirs.machine_file().is_file() {
+    if dirs.machine_file().exists() {
         anyhow::bail!(
             "a máquina já tem machine.toml; para configurar de novo, rode `agsync init` no terminal"
         );
