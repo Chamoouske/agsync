@@ -12,10 +12,11 @@ pub fn read_to_string(path: &Path) -> io::Result<String> {
     std::fs::read_to_string(path)
 }
 
-/// [`read_to_string`], and whether the file is root's alone: of root, and closed to others by its
-/// own mode or by a folder of root. Both are asked of the file that was read.
+/// [`read_to_string`], whether the file is root's alone (of root, and closed to others by its own
+/// mode or by a folder of root) and its owner (root where there is none). All are asked of the
+/// file that was read.
 #[cfg(unix)]
-pub fn read_owned(path: &Path) -> io::Result<(String, bool)> {
+pub fn read_owned(path: &Path) -> io::Result<(String, bool, u32)> {
     use std::io::Read;
     use std::os::unix::fs::MetadataExt;
 
@@ -33,10 +34,10 @@ pub fn read_owned(path: &Path) -> io::Result<(String, bool)> {
         found.uid() == 0 && (found.mode() & 0o004 == 0 || real.ancestors().skip(1).any(shut));
     let mut text = String::new();
     file.read_to_string(&mut text)?;
-    Ok((text, alone))
+    Ok((text, alone, found.uid()))
 }
 
 #[cfg(not(unix))]
-pub fn read_owned(path: &Path) -> io::Result<(String, bool)> {
-    Ok((read_to_string(path)?, false))
+pub fn read_owned(path: &Path) -> io::Result<(String, bool, u32)> {
+    Ok((read_to_string(path)?, false, 0))
 }

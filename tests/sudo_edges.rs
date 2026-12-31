@@ -1,5 +1,5 @@
 //! Edges of who owns what after `sudo -E`: a run that dies mid build, a CLI that saves its
-//! config while agsync plans, and a link to a file of root. Only root can set this up, so for
+//! config while agsync plans, and a link to a file of root or of a third user. Only root can set this up, so for
 //! anyone else the tests do nothing; CI is not root.
 #![cfg(unix)]
 
@@ -13,6 +13,8 @@ use std::process::Command;
 use common::{Env, fake_bin, git, path_with};
 
 const USER: u32 = 65534;
+/// Neither root nor the user.
+const THIRD: u32 = 65533;
 
 fn owner(path: &Path) -> u32 {
     std::fs::symlink_metadata(path).unwrap().uid()
@@ -233,5 +235,58 @@ fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
         lchown(&link, Some(USER), Some(USER)).unwrap();
         env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
         assert_eq!(owner(&link), kept_by, "{bits:o}");
+    }
+}
+
+#[test]
+fn what_a_link_to_a_file_of_another_user_holds_is_not_handed_over() {
+    let Some(env) = sudo_env() else { return };
+    init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
+    let private = env.root.path().join("theirs");
+    std::fs::create_dir(&private).unwrap();
+    let link_to = |link: &Path, text: &str| {
+        let target = private.join(link.file_name().unwrap());
+        std::fs::write(&target, text).unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        lchown(&target, Some(THIRD), Some(THIRD)).unwrap();
+        let _ = std::fs::remove_file(link);
+        symlink(&target, link).unwrap();
+        lchown(link, Some(USER), Some(USER)).unwrap();
+        target
+    };
+    let local = env.config.join("secrets.env");
+    let target = link_to(&local, "THEIRS=valor-7351\n");
+
+    let (ok, out) = env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+    assert!(!ok && out.contains(&local.display().to_string()), "{out}");
+    assert!(out.contains("outro usuário"), "{out}");
+    assert_eq!(std::fs::read_link(&local).unwrap(), target);
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "THEIRS=valor-7351\n"
+    );
+    // Nothing left behind with the value in it.
+    for entry in std::fs::read_dir(&env.config).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(!name.contains(".tmp-"), "{name}");
+    }
+
+    // The backup of a config behind such a link does not become the user's either.
+    std::fs::remove_file(&local).unwrap();
+    link_to(
+        &env.codex_dir.join("config.toml"),
+        "note = \"valor-7351\"\n",
+    );
+    env.ok(&["apply", "--yes"]);
+    let backups: Vec<_> = find(&env.data.join("backups"), "config.toml");
+    let all = std::fs::read_dir(env.data.join("backups")).unwrap();
+    let held: Vec<_> = all
+        .map(|entry| entry.unwrap().path())
+        .chain(backups)
+        .filter(|copy| std::fs::read_to_string(copy).is_ok_and(|text| text.contains("valor-7351")))
+        .collect();
+    assert!(!held.is_empty(), "sem backup");
+    for copy in held {
+        assert_eq!(owner(&copy), 0, "{}", copy.display());
     }
 }

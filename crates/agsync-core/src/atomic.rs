@@ -200,16 +200,17 @@ fn replace(path: &Path, bytes: &[u8], access: Access) -> anyhow::Result<()> {
     result
 }
 
-/// A copy of what only root may hand out, like a file behind a link the user made: it stays
-/// root's.
+/// A copy of what is not the user's to have, like a file of root or of a third person behind a
+/// link the user made: `tmp` stays root's.
 #[cfg(unix)]
-fn copies_root(access: &Access) -> bool {
+fn stays_root(access: &Access, tmp: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    matches!(access, Access::CopyOf(source) if source.uid() == 0)
+    matches!(access, Access::CopyOf(source)
+        if source.uid() == 0 || crate::own::is_anothers(tmp, source.uid()))
 }
 
 #[cfg(not(unix))]
-fn copies_root(_: &Access) -> bool {
+fn stays_root(_: &Access, _: &Path) -> bool {
     false
 }
 
@@ -238,7 +239,7 @@ fn create_tmp(parent: &Path, path: &Path, access: &Access) -> anyhow::Result<(Pa
             Ok(file) => {
                 // A replaced user file keeps its own owner instead: see `set_access`.
                 if !matches!(access, Access::Keep(_))
-                    && !copies_root(access)
+                    && !stays_root(access, &tmp)
                     && !crate::own::is_root(path)
                 {
                     crate::own::give(&tmp);

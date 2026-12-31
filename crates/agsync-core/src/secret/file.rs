@@ -19,9 +19,9 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let (old, roots_alone) = match crate::regular::read_owned(path) {
+    let (old, roots_alone, owner) = match crate::regular::read_owned(path) {
         Ok(found) => found,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false, 0),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
     // A link to a file only root reads: what it holds stays root's in the new file.
@@ -29,6 +29,7 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         path,
         with_value(&old, name, value).as_bytes(),
         !roots_alone && !crate::own::is_root(path),
+        owner,
     )
 }
 
@@ -111,11 +112,12 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 /// Linux: mode 0600. Windows: a protected DACL with one entry for the current user,
 /// set through the Win32 API (see `acl.rs`).
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    write_owned(path, bytes, !crate::own::is_root(path))
+    write_owned(path, bytes, !crate::own::is_root(path), 0)
 }
 
-/// [`write_private`]; `give` hands the file to the user who owns the folder.
-fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
+/// [`write_private`]; `give` hands the file to the user who owns the folder, unless what it
+/// holds came from a file of `owner`, a third person: then nothing is written.
+fn write_owned(path: &Path, bytes: &[u8], give: bool, owner: u32) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
@@ -129,7 +131,7 @@ fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     ));
     // A run that died with the same process id may have left this name.
     let _ = std::fs::remove_file(&tmp);
-    let result = write_then_rename(&tmp, path, bytes, give);
+    let result = write_then_rename(&tmp, path, bytes, give, owner);
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -137,9 +139,21 @@ fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     restrict(path)
 }
 
-fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
+fn write_then_rename(
+    tmp: &Path,
+    path: &Path,
+    bytes: &[u8],
+    give: bool,
+    owner: u32,
+) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
     if give {
+        anyhow::ensure!(
+            !crate::own::is_anothers(tmp, owner),
+            "{} leva a um arquivo de outro usuário, e o sudo entregaria a você o que ele guarda. \
+             Nada foi gravado: troque por um arquivo seu ou peça ao dono para rodar o comando",
+            path.display()
+        );
         crate::own::give(tmp);
     }
     file.write_all(bytes)
