@@ -23,8 +23,13 @@ pub fn validate(path: &Path) -> anyhow::Result<()> {
 }
 
 fn check(file: &Path) -> anyhow::Result<()> {
-    let text = std::fs::read_to_string(file)
-        .map_err(|e| anyhow::anyhow!("ler {}: {e}", file.display()))?;
+    // The repo's own file may be a link to a device; a path the user names is read as given.
+    let read = if file.file_name() == Some(OsStr::new("agsync.yaml")) {
+        crate::regular::read_to_string(file)
+    } else {
+        std::fs::read_to_string(file)
+    };
+    let text = read.map_err(|e| anyhow::anyhow!("ler {}: {e}", file.display()))?;
     let manifest = Manifest::load(&text, dir_of(file))?;
     for (name, mcp) in &manifest.mcps {
         if let Some((field, bad)) = bad_ref(&mcp.value) {

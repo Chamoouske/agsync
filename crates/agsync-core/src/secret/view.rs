@@ -96,7 +96,7 @@ fn references(dirs: &Dirs) -> Option<BTreeMap<String, Vec<String>>> {
     let machine = Machine::load(&dirs.machine_file()).ok()?;
     let commit = State::load(&dirs.state_file()).ok()?.commit?;
     let tree = crate::snapshot_cache::find(&dirs.snapshot_cache(), &machine.repo, &commit)?;
-    let text = std::fs::read_to_string(tree.join("agsync.yaml")).ok()?;
+    let text = crate::manifest::read_text(&tree).ok()?;
     let manifest = Manifest::parse(&text).ok()?;
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, mcp) in &manifest.mcps {

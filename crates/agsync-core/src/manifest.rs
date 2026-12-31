@@ -6,6 +6,15 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
+/// The `agsync.yaml` of the checked out repo at `tree`. What a repo holds may not be a file: a
+/// folder, or a link to a device that never ends. That is an error, never read.
+pub(crate) fn read_text(tree: &std::path::Path) -> anyhow::Result<String> {
+    crate::regular::read_to_string(&tree.join("agsync.yaml")).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => anyhow::anyhow!("agsync.yaml não encontrado no repo: {e}"),
+        _ => anyhow::anyhow!("ler agsync.yaml: {e}"),
+    })
+}
+
 /// Root of `agsync.yaml`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -493,6 +502,21 @@ fn check_relative(path: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_as_the_repo_manifest_is_refused_without_waiting_for_a_writer() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let made = crate::process::command("mkfifo")
+            .arg(tmp.path().join("agsync.yaml"))
+            .status();
+        assert!(made.unwrap().success());
+        let e = read_text(tmp.path()).unwrap_err().to_string();
+        assert!(
+            e.contains("agsync.yaml") && e.contains("não é um arquivo comum"),
+            "{e}"
+        );
+    }
 
     const FULL: &str = r#"
 version: 1
