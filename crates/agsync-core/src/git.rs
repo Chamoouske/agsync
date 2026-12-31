@@ -170,6 +170,16 @@ pub fn ls_remote(url: &str, git_ref: &str) -> anyhow::Result<String> {
 pub fn checkout(url: &str, git_ref: &str, sha: &str, dest: &Path) -> anyhow::Result<()> {
     refuse_option(url, git_ref)?;
     std::fs::create_dir_all(dest).with_context(|| format!("criar {}", dest.display()))?;
+    // Asked before `git`, whose own message depends on the language and names no way out.
+    if crate::atomic::refuses_chmod(dest) {
+        let _ = std::fs::remove_dir(dest);
+        anyhow::bail!(
+            "o git não consegue criar um repositório em {}: o disco recusa mudar permissão \
+             (vfat ou CIFS montado em nome de outro usuário). Monte o disco com o `uid` do seu \
+             usuário ou ponha os dados do agsync em outro disco (variável AGSYNC_DATA_DIR)",
+            dest.display()
+        );
+    }
     let fetched = fetch_sha(url, sha, dest);
     if fetched.is_ok() {
         return Ok(());
@@ -617,6 +627,25 @@ mod tests {
         let head = run(r, &["rev-parse", "HEAD"]).trim().to_string();
         let url = r.to_string_lossy().to_string();
         (remote, url, first, head)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkout_on_a_disk_that_refuses_chmod_says_why_and_leaves_nothing() {
+        const EPERM: i32 = 1;
+        let (_remote, url, _, head) = remote_with_two_commits();
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dest = tmp.path().join("co");
+        crate::atomic::tests::REFUSAL.set(Some(EPERM));
+        let e = checkout(&url, "main", &head, &dest)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("recusa mudar permissão") && e.contains("AGSYNC_DATA_DIR"),
+            "{e}"
+        );
+        assert!(!dest.exists());
+        checkout(&url, "main", &head, &dest).unwrap();
     }
 
     #[test]

@@ -159,8 +159,7 @@ pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
     crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        crate::atomic::close(dir, 0o700, dir)
             .with_context(|| format!("chmod 700 {}", dir.display()))
     }
     #[cfg(windows)]
@@ -203,8 +202,8 @@ fn create_private(path: &Path) -> anyhow::Result<File> {
 
 #[cfg(unix)]
 fn restrict(path: &Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+    let parent = path.parent().context("caminho sem pasta pai")?;
+    crate::atomic::close(path, 0o600, parent)
         .with_context(|| format!("chmod 600 {}", path.display()))
 }
 
@@ -217,6 +216,24 @@ fn restrict(path: &Path) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::tmp::TempDir;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_chmod_stops_only_on_a_disk_that_keeps_files_private() {
+        use crate::atomic::tests::{OPEN_DISK, REFUSAL};
+        const EPERM: i32 = 1;
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("secrets.env");
+        for open_disk in [true, false] {
+            OPEN_DISK.set(open_disk);
+            REFUSAL.set(Some(EPERM));
+            assert_eq!(set(&file, "A", "1").is_ok(), open_disk);
+            REFUSAL.set(Some(EPERM));
+            assert_eq!(private_dir(&tmp.path().join("backups")).is_ok(), open_disk);
+        }
+        OPEN_DISK.set(false);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "A=1\n");
+    }
 
     #[test]
     fn set_keeps_other_lines() {
