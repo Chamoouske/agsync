@@ -4,6 +4,19 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.6] - 2026-12-31
+
+### Corrigido
+
+- Doctor avisa checagem parcial, ignora caminho como segredo e não trava em FIFO (#335)
+- Com sudo -E, o que o agsync cria fica com o usuário (#336)
+- Em disco que recusa chmod, o backup sai completo e o doctor não sugere chmod (#337)
+- FIFO em secrets.env ou machine.toml não trava o agsync (#338)
+- Doctor avisa config especial ou malformada sem rebaixar problema (#339)
+- Casos de borda do dono dos arquivos com sudo -E (#340)
+
+[0.26.6]: https://github.com/Chamoouske/agsync/compare/v0.26.5...v0.26.6
+
 ## [0.26.5] - 2026-12-30
 
 ### Corrigido
