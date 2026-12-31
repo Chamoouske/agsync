@@ -62,6 +62,23 @@ pub fn is_anothers(_: &Path, _: u32) -> bool {
 #[cfg(not(unix))]
 pub fn give(_: &Path) {}
 
+/// Whether what a file of `owner` holds must stay out of the user's configs: agsync is root, in
+/// a `HOME` that is not root's, and the file is neither that user's nor root's.
+#[cfg(unix)]
+pub fn is_hidden_from_user(owner: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let uid = |path: &Path| std::fs::metadata(path).ok().map(|found| found.uid());
+    let user = || crate::paths::home().ok().and_then(|home| uid(&home));
+    owner != 0
+        && uid(Path::new("/proc/self")) == Some(0)
+        && user().is_some_and(|user| user != 0 && user != owner)
+}
+
+#[cfg(not(unix))]
+pub fn is_hidden_from_user(_: u32) -> bool {
+    false
+}
+
 #[cfg(unix)]
 fn is_user(folder: u32, home: Option<u32>, sudo: Option<u32>) -> bool {
     folder != 0 && (home == Some(folder) || sudo == Some(folder))

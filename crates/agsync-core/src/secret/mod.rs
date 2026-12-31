@@ -188,10 +188,20 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    /// Reads `secrets.env`; a missing file means no file secrets.
+    /// Reads `secrets.env`; a missing file means no file secrets. Under `sudo`, a file of a
+    /// third user is refused: its values would end up in configs of the user.
     pub fn load(path: &Path) -> anyhow::Result<Secrets> {
-        let file_values = match crate::regular::read_to_string(path) {
-            Ok(text) => parse(&text),
+        let file_values = match crate::regular::read_owned(path) {
+            Ok((text, _, owner)) => {
+                anyhow::ensure!(
+                    !crate::own::is_hidden_from_user(owner),
+                    "{} é de outro usuário (ou leva a um arquivo dele), e o sudo levaria o que \
+                     ele guarda para as suas configs. Nada foi gravado: troque por um arquivo seu \
+                     ou peça ao dono para rodar o comando",
+                    path.display()
+                );
+                parse(&text)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(e) => return Err(anyhow::anyhow!("ler {}: {e}", path.display())),
         };
