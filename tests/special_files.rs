@@ -1,4 +1,4 @@
-//! A FIFO in place of `machine.toml` or `secrets.env`: reading it would block for ever.
+//! A file that is not one (FIFO, device, folder) where agsync reads: it would block or never end.
 #![cfg(unix)]
 
 mod common;
@@ -126,4 +126,32 @@ fn a_fifo_as_secrets_env_is_named_and_never_read() {
         ends(&env, args);
     }
     assert!(agsync_core::secret::file_values(&env.config).is_empty());
+}
+
+#[test]
+fn an_agsync_yaml_that_is_no_file_is_named_and_never_read() {
+    let env = applied_env();
+    let yaml = env.remote.join("agsync.yaml");
+    let repo = env.remote.to_string_lossy().to_string();
+    let commit = |what: &str| {
+        git(&env.remote, &["add", "-A"]);
+        git(&env.remote, &["commit", "-q", "-m", "special"]);
+        // `validate` reads the working copy, the others a commit of it.
+        for args in [&["doctor"][..], &["apply", "--yes"], &["validate", &repo]] {
+            let out = ends(&env, args);
+            assert!(
+                out.contains("agsync.yaml") && out.contains(REASON),
+                "{what}, {args:?}:\n{out}"
+            );
+        }
+    };
+
+    std::fs::remove_file(&yaml).unwrap();
+    std::os::unix::fs::symlink("/dev/zero", &yaml).unwrap();
+    commit("device");
+
+    std::fs::remove_file(&yaml).unwrap();
+    std::fs::create_dir(&yaml).unwrap();
+    std::fs::write(yaml.join("inside"), "x").unwrap();
+    commit("folder");
 }

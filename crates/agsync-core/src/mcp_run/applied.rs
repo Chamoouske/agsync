@@ -35,7 +35,8 @@ fn manifest(dirs: &Dirs, machine: &Machine, commit: Option<&str>) -> anyhow::Res
         anyhow::bail!("commit aplicado {commit} fora do cache local; rode `agsync apply`");
     };
     let file = tree.join("agsync.yaml");
-    let text = std::fs::read_to_string(&file).with_context(|| format!("ler {}", file.display()))?;
+    let text =
+        crate::regular::read_to_string(&file).with_context(|| format!("ler {}", file.display()))?;
     Manifest::parse(&text).with_context(|| format!("{} inválido", file.display()))
 }
 

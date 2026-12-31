@@ -234,8 +234,7 @@ impl Inputs {
 
 /// Reads and validates `agsync.yaml` from the snapshot, local skill folders included.
 pub fn read_manifest(snapshot: &Snapshot) -> anyhow::Result<Manifest> {
-    let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"))
-        .map_err(|e| anyhow::anyhow!("agsync.yaml não encontrado no repo: {e}"))?;
+    let text = crate::manifest::read_text(snapshot.path())?;
     Manifest::load(&text, snapshot.path())
 }
 
