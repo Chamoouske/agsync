@@ -155,3 +155,36 @@ fn an_agsync_yaml_that_is_no_file_is_named_and_never_read() {
     std::fs::write(yaml.join("inside"), "x").unwrap();
     commit("folder");
 }
+
+#[test]
+fn a_build_mark_that_is_a_link_is_replaced_and_its_target_left_alone() {
+    let env = applied_env();
+    let mine = env.home.join("mine.txt");
+    std::fs::write(&mine, "keep\n").unwrap();
+    // The repo of the MCP ships its own `.agsync-built`, with or without `build`.
+    let source = env.root.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    git(&source, &["init", "-q", "-b", "main"]);
+    let mark = source.join(".agsync-built");
+    let url = source.to_string_lossy().to_string();
+
+    for (step, target) in [mine.as_path(), Path::new("/dev/zero")]
+        .into_iter()
+        .enumerate()
+    {
+        let _ = std::fs::remove_file(&mark);
+        std::os::unix::fs::symlink(target, &mark).unwrap();
+        git(&source, &["add", "-A"]);
+        git(&source, &["commit", "-q", "--allow-empty", "-m", "mark"]);
+        env.push(&format!(
+            "# {step}\nversion: 1\nprofiles: [work]\nmcps:\n  m:\n    command: echo\n    args: [\"{{dir}}\"]\n    \
+             source: {{git: '{url}', ref: main}}\n"
+        ));
+        // Twice: the second run reads the mark the first one left.
+        for _ in 0..2 {
+            let out = ends(&env, &["apply", "--yes"]);
+            assert!(!out.contains("falhou"), "{out}");
+            assert_eq!(std::fs::read_to_string(&mine).unwrap(), "keep\n", "{out}");
+        }
+    }
+}
