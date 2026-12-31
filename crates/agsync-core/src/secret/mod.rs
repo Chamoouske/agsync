@@ -193,13 +193,7 @@ impl Secrets {
     pub fn load(path: &Path) -> anyhow::Result<Secrets> {
         let file_values = match crate::regular::read_owned(path) {
             Ok((text, _, owner)) => {
-                anyhow::ensure!(
-                    !crate::own::is_hidden_from_user(owner),
-                    "{} é de outro usuário (ou leva a um arquivo dele), e o sudo levaria o que \
-                     ele guarda para as suas configs. Nada foi gravado: troque por um arquivo seu \
-                     ou peça ao dono para rodar o comando",
-                    path.display()
-                );
+                refuse_anothers(path, owner)?;
                 parse(&text)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
@@ -233,6 +227,18 @@ impl Secrets {
         let value = self.file_values.get(name)?;
         Some((Origin::File, value.clone()))
     }
+}
+
+/// Under `sudo`, an error for a `secrets.env` of a third user, before anything is taken from it.
+fn refuse_anothers(path: &Path, owner: u32) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !crate::own::is_hidden_from_user(owner),
+        "{} é de outro usuário (ou leva a um arquivo dele), e o sudo levaria o que ele guarda \
+         para você. O arquivo não foi usado: troque por um arquivo seu ou peça ao dono para rodar \
+         o comando",
+        path.display()
+    );
+    Ok(())
 }
 
 /// `secrets.env` inside the local config dir.

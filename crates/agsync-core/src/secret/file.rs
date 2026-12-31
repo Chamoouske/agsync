@@ -24,6 +24,8 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false, 0),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
+    // Here too: in a folder of theirs the new file would be root's, and the owner would lose it.
+    super::refuse_anothers(path, owner)?;
     // A link to a file only root reads: what it holds stays root's in the new file.
     write_owned(
         path,

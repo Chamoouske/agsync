@@ -323,6 +323,30 @@ fn what_a_file_of_another_user_holds_does_not_reach_the_users_config() {
         assert!(!config.is_ok_and(|text| text.contains("valor-7351")));
     }
 
+    // Plain `sudo` over folders of the user: `HOME` is root's, `SUDO_UID` says whose they are.
+    lchown(&env.home, Some(0), Some(0)).unwrap();
+    let (ok, out) = env.agsync(&["apply", "--yes"]);
+    assert!(!ok && out.contains("outro usuário"), "{out}");
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml"));
+    assert!(!config.is_ok_and(|text| text.contains("valor-7351")));
+    lchown(&env.home, Some(USER), Some(USER)).unwrap();
+
+    // The config folder is a link to theirs: `secret set` does not take their file from them.
+    let kept = env.root.path().join("kept");
+    std::fs::rename(&env.config, &kept).unwrap();
+    symlink(&private, &env.config).unwrap();
+    for file in ["machine.toml", "secrets.env"] {
+        let _ = std::fs::remove_file(private.join(file));
+        std::fs::copy(kept.join(file), private.join(file)).unwrap();
+        lchown(private.join(file), Some(THIRD), Some(THIRD)).unwrap();
+    }
+    lchown(&private, Some(THIRD), Some(THIRD)).unwrap();
+    let (ok, out) = env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+    assert!(!ok && out.contains("outro usuário"), "{out}");
+    assert_eq!(owner(&private.join("secrets.env")), THIRD);
+    std::fs::remove_file(&env.config).unwrap();
+    std::fs::rename(&kept, &env.config).unwrap();
+
     // Their own file still goes in.
     lchown(&local, Some(USER), Some(USER)).unwrap();
     env.ok(&["apply", "--yes"]);
