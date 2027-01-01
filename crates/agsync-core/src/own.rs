@@ -41,8 +41,7 @@ fn receiving_folder(path: &Path) -> Option<std::fs::Metadata> {
     let home = crate::paths::home()
         .ok()
         .and_then(|home| std::fs::metadata(home).ok());
-    let sudo = std::env::var("SUDO_UID").ok().and_then(|v| v.parse().ok());
-    is_user(folder.uid(), home.map(|home| home.uid()), sudo).then_some(folder)
+    is_user(folder.uid(), home.map(|home| home.uid()), sudo_uid()).then_some(folder)
 }
 
 /// Whether [`give`] would hand the user, in `path`, what belongs to `owner`: neither them nor
@@ -61,6 +60,37 @@ pub fn is_anothers(_: &Path, _: u32) -> bool {
 
 #[cfg(not(unix))]
 pub fn give(_: &Path) {}
+
+/// Whether what a file of `owner` holds must stay away from the user: agsync is root for one (the
+/// owner of `HOME`, or `SUDO_UID` when `HOME` is root's) and the file is neither theirs nor
+/// root's.
+#[cfg(unix)]
+pub fn is_hidden_from_user(owner: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let uid = |path: &Path| std::fs::metadata(path).ok().map(|found| found.uid());
+    if owner == 0 || uid(Path::new("/proc/self")) != Some(0) {
+        return false;
+    }
+    let home = crate::paths::home().ok().and_then(|home| uid(&home));
+    user_of_root(home, sudo_uid()).is_some_and(|user| user != owner)
+}
+
+/// The one user root runs for; never both, or one would get what is the other's.
+#[cfg(unix)]
+fn user_of_root(home: Option<u32>, sudo: Option<u32>) -> Option<u32> {
+    home.filter(|&uid| uid != 0)
+        .or(sudo.filter(|&uid| uid != 0))
+}
+
+#[cfg(unix)]
+fn sudo_uid() -> Option<u32> {
+    std::env::var("SUDO_UID").ok()?.parse().ok()
+}
+
+#[cfg(not(unix))]
+pub fn is_hidden_from_user(_: u32) -> bool {
+    false
+}
 
 #[cfg(unix)]
 fn is_user(folder: u32, home: Option<u32>, sudo: Option<u32>) -> bool {

@@ -290,3 +290,66 @@ fn what_a_link_to_a_file_of_another_user_holds_is_not_handed_over() {
         assert_eq!(owner(&copy), 0, "{}", copy.display());
     }
 }
+
+#[test]
+fn what_a_file_of_another_user_holds_does_not_reach_the_users_config() {
+    let Some(env) = sudo_env() else { return };
+    let yaml = "version: 1\nmcps:\n  x:\n    url: https://example.com/mcp\n    headers: {X-Key: \"${THEIRS}\"}\n";
+    init(&env, yaml);
+    let private = env.root.path().join("theirs");
+    std::fs::create_dir(&private).unwrap();
+    let target = private.join("secrets.env");
+    std::fs::write(&target, "THEIRS=valor-7351\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+    lchown(&target, Some(THIRD), Some(THIRD)).unwrap();
+    let local = env.config.join("secrets.env");
+
+    // A link to it, and the file itself in the user's folder.
+    for linked in [true, false] {
+        let _ = std::fs::remove_file(&local);
+        if linked {
+            symlink(&target, &local).unwrap();
+        } else {
+            std::fs::copy(&target, &local).unwrap();
+        }
+        lchown(&local, Some(if linked { USER } else { THIRD }), None).unwrap();
+        for command in [&["apply", "--yes"][..], &["status"], &["doctor"]] {
+            let (ok, out) = env.agsync(command);
+            assert!(!ok && out.contains(&local.display().to_string()), "{out}");
+            assert!(out.contains("outro usuário"), "{out}");
+            assert!(!out.contains("valor-7351"), "{out}");
+        }
+        let config = std::fs::read_to_string(env.codex_dir.join("config.toml"));
+        assert!(!config.is_ok_and(|text| text.contains("valor-7351")));
+    }
+
+    // Plain `sudo` over folders of the user: `HOME` is root's, `SUDO_UID` says whose they are.
+    lchown(&env.home, Some(0), Some(0)).unwrap();
+    let (ok, out) = env.agsync(&["apply", "--yes"]);
+    assert!(!ok && out.contains("outro usuário"), "{out}");
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml"));
+    assert!(!config.is_ok_and(|text| text.contains("valor-7351")));
+    lchown(&env.home, Some(USER), Some(USER)).unwrap();
+
+    // The config folder is a link to theirs: `secret set` does not take their file from them.
+    let kept = env.root.path().join("kept");
+    std::fs::rename(&env.config, &kept).unwrap();
+    symlink(&private, &env.config).unwrap();
+    for file in ["machine.toml", "secrets.env"] {
+        let _ = std::fs::remove_file(private.join(file));
+        std::fs::copy(kept.join(file), private.join(file)).unwrap();
+        lchown(private.join(file), Some(THIRD), Some(THIRD)).unwrap();
+    }
+    lchown(&private, Some(THIRD), Some(THIRD)).unwrap();
+    let (ok, out) = env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+    assert!(!ok && out.contains("outro usuário"), "{out}");
+    assert_eq!(owner(&private.join("secrets.env")), THIRD);
+    std::fs::remove_file(&env.config).unwrap();
+    std::fs::rename(&kept, &env.config).unwrap();
+
+    // Their own file still goes in.
+    lchown(&local, Some(USER), Some(USER)).unwrap();
+    env.ok(&["apply", "--yes"]);
+    let config = std::fs::read_to_string(env.codex_dir.join("config.toml")).unwrap();
+    assert!(config.contains("valor-7351"), "{config}");
+}
