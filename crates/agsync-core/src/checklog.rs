@@ -16,7 +16,7 @@ pub fn path(dirs: &Dirs) -> PathBuf {
 /// Appends `<UTC time> <text>`. The lines after the first of `text` are indented, so only the
 /// line that opens an event starts with a time. A log that cannot be written never fails the check.
 pub fn write(dirs: &Dirs, text: &str) {
-    let text = crate::secret::redact_with(text, &crate::secret::file_values(&dirs.config));
+    let text = crate::secret::redact_for_log(text, &dirs.config);
     let text = text.replace('\n', "\n  ");
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {

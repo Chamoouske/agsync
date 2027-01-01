@@ -127,8 +127,11 @@ impl Redactor {
 
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
 /// defines, because the environment wins over the file when agsync resolves one.
-pub fn file_values(config_dir: &Path) -> Vec<String> {
-    let text = crate::regular::read_to_string(&file_path(config_dir)).unwrap_or_default();
+/// A `secrets.env` that is no file is an error: without its values, nothing can be masked.
+pub fn file_values(config_dir: &Path) -> anyhow::Result<Vec<String>> {
+    let path = file_path(config_dir);
+    crate::regular::check(&path)?;
+    let text = crate::regular::read_to_string(&path).unwrap_or_default();
     let mut values = Vec::new();
     for (name, value) in parse(&text) {
         values.push(value);
@@ -136,7 +139,16 @@ pub fn file_values(config_dir: &Path) -> Vec<String> {
             values.push(env.to_string_lossy().to_string());
         }
     }
-    values
+    Ok(values)
+}
+
+/// [`redact_with`] the values of `secrets.env`, for a log. When they cannot be read, the text is
+/// left out and only the reason goes in.
+pub fn redact_for_log(text: &str, config_dir: &Path) -> String {
+    match file_values(config_dir) {
+        Ok(values) => redact_with(text, &values),
+        Err(e) => format!("erro: {e:#}; mensagem omitida, sem como mascarar os secrets"),
+    }
 }
 
 /// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
@@ -583,12 +595,16 @@ mod tests {
         )
         .unwrap();
         unsafe { std::env::set_var("AGSYNC_TEST_REDACT_6", "no-ambiente-r6") };
-        let values = file_values(tmp.path());
+        let values = file_values(tmp.path()).unwrap();
         unsafe { std::env::remove_var("AGSYNC_TEST_REDACT_6") };
         for v in ["no-arquivo-r6", "no-ambiente-r6", "outro-r6"] {
             assert!(values.contains(&v.to_string()), "{values:?}");
         }
-        assert!(file_values(&tmp.path().join("nao-existe")).is_empty());
+        assert!(
+            file_values(&tmp.path().join("nao-existe"))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

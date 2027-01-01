@@ -35,7 +35,7 @@ fn applied_env() -> Env {
 }
 
 fn put_fifo(file: &Path) {
-    std::fs::remove_file(file).unwrap();
+    let _ = std::fs::remove_file(file);
     let made = Command::new("mkfifo").arg(file).status();
     assert!(made.unwrap().success());
 }
@@ -125,7 +125,54 @@ fn a_fifo_as_secrets_env_is_named_and_never_read() {
     for args in [&["status"][..], &["diff"], &["check"]] {
         ends(&env, args);
     }
-    assert!(agsync_core::secret::file_values(&env.config).is_empty());
+    // Without the values nothing can be masked: no log line is shown or written as it is.
+    assert!(agsync_core::secret::file_values(&env.config).is_err());
+    let dirs = Dirs {
+        config: env.config.clone(),
+        data: env.data.clone(),
+    };
+    let error = format!("{:#}", agsync_core::history::load(&dirs).unwrap_err());
+    assert!(error.contains(REASON), "{error}");
+    agsync_core::checklog::write(&dirs, "falha com valor-7351");
+    let log = env.check_log();
+    assert!(log.contains(REASON) && !log.contains("valor-7351"), "{log}");
+}
+
+#[test]
+fn a_fifo_as_secrets_key_or_imported_mcps_is_named_and_never_read() {
+    for file in [
+        |env: &Env| env.config.join("secrets.key"),
+        |env: &Env| env.data.join("imported-mcps.json"),
+    ] {
+        let env = applied_env();
+        let file = file(&env);
+        put_fifo(&file);
+        assert_cites(
+            &env,
+            &file,
+            &[&["status"], &["diff"], &["apply", "--yes"], &["check"]],
+        );
+        ends(&env, &["doctor"]);
+        ends(&env, &["mcp-run", "m", "--", "true"]);
+        ends(&env, &["secret", "set", "A"]);
+    }
+}
+
+#[test]
+fn a_fifo_as_a_lock_is_named_and_never_opened() {
+    let env = applied_env();
+    let file = env.data.join("agsync.lock");
+    put_fifo(&file);
+    assert_cites(
+        &env,
+        &file,
+        &[&["apply", "--yes"], &["check"], &["rollback", "--yes"]],
+    );
+
+    let env = applied_env();
+    let file = env.config.join("secrets.env.lock");
+    put_fifo(&file);
+    assert_cites(&env, &file, &[&["secret", "set", "A"]]);
 }
 
 #[test]

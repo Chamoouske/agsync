@@ -39,6 +39,7 @@ fn open(dirs: &Dirs) -> anyhow::Result<File> {
     let path = dirs.lock_file();
     crate::own::create_dir_all(&dirs.data)
         .with_context(|| format!("criar {}", dirs.data.display()))?;
+    crate::regular::check(&path)?;
     let of_root = crate::own::is_root(&path);
     let file = OpenOptions::new()
         .create(true)

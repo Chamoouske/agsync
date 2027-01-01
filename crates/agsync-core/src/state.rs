@@ -84,7 +84,7 @@ pub struct ImportedMcps(pub BTreeMap<String, ImportedMcp>);
 impl ImportedMcps {
     /// Missing file means no imported MCP.
     pub fn load(path: &Path) -> anyhow::Result<ImportedMcps> {
-        let text = match std::fs::read_to_string(path) {
+        let text = match crate::regular::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(ImportedMcps::default());
