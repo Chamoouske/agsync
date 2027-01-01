@@ -54,7 +54,7 @@ impl Hermes {
 
     fn read_servers(&self) -> anyhow::Result<serde_json::Map<String, Value>> {
         let file = self.config_file();
-        let text = match std::fs::read_to_string(&file) {
+        let text = match crate::regular::read_to_string(&file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
             Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),

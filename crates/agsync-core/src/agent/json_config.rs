@@ -78,7 +78,7 @@ impl JsonConfig {
 
     /// The syntax tree; `None` when the file is missing or blank.
     fn parse(&self) -> anyhow::Result<Option<CstRootNode>> {
-        let text = match std::fs::read_to_string(&self.file) {
+        let text = match crate::regular::read_to_string(&self.file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e).with_context(|| format!("ler {}", self.file.display())),
@@ -94,7 +94,7 @@ impl JsonConfig {
 
 /// JSON file as a value; `None` when it is missing.
 pub fn read(file: &Path) -> anyhow::Result<Option<Value>> {
-    let text = match std::fs::read_to_string(file) {
+    let text = match crate::regular::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
