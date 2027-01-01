@@ -36,7 +36,10 @@ pub fn skills_checkout_dir(sources_root: &Path, url: &str, sha: &str) -> PathBuf
 
 /// True if `commands` already ran in `dir` with success.
 pub fn is_built(dir: &Path, commands: &[String]) -> bool {
-    std::fs::read_to_string(dir.join(BUILT_MARK)).is_ok_and(|text| text == build_id(commands))
+    let mark = dir.join(BUILT_MARK);
+    // The repo may ship the name: a link is no mark of ours, and reading it may never end.
+    mark.symlink_metadata().is_ok_and(|found| found.is_file())
+        && std::fs::read_to_string(&mark).is_ok_and(|text| text == build_id(commands))
 }
 
 fn build_id(commands: &[String]) -> String {
@@ -146,7 +149,8 @@ fn build_within(
             .with_context(|| format!("gravar log {}", log.display()))?;
         result?;
     }
-    std::fs::write(dir.join(BUILT_MARK), build_id(commands))
+    // Renamed into place: a link the repo ships is replaced, its target never written.
+    crate::atomic::write_atomic(&dir.join(BUILT_MARK), build_id(commands).as_bytes())
         .with_context(|| format!("marcar build em {}", dir.display()))
 }
 

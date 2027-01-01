@@ -66,9 +66,13 @@ pub fn clean_sources(root: &Path, state: &State) -> anyhow::Result<Vec<PathBuf>>
     })?;
     let shas = used_skill_shas(state);
     let skills = root.join(SKILLS_DIR);
-    removed.extend(clean_with(&skills, None, |(_, sha)| shas.contains(sha))?);
-    if std::fs::read_dir(&skills).is_ok_and(|mut d| d.next().is_none()) {
-        std::fs::remove_dir(&skills).with_context(|| format!("remover {}", skills.display()))?;
+    // A link there leads to a folder that is not agsync's to clean.
+    if std::fs::symlink_metadata(&skills).is_ok_and(|m| m.is_dir()) {
+        removed.extend(clean_with(&skills, None, |(_, sha)| shas.contains(sha))?);
+        if std::fs::read_dir(&skills).is_ok_and(|mut d| d.next().is_none()) {
+            std::fs::remove_dir(&skills)
+                .with_context(|| format!("remover {}", skills.display()))?;
+        }
     }
     Ok(removed)
 }
@@ -106,7 +110,8 @@ fn list(root: &Path) -> anyhow::Result<Vec<(String, String)>> {
     };
     for name in names {
         let name = name?;
-        if set_aside(&name.file_name()) || !name.path().is_dir() {
+        // `file_type` does not follow a link: what is behind one is not agsync's to delete.
+        if set_aside(&name.file_name()) || !name.file_type()?.is_dir() {
             continue;
         }
         let ids = std::fs::read_dir(name.path())
@@ -132,7 +137,8 @@ fn remove(path: &Path) -> anyhow::Result<()> {
     let result = if meta.is_dir() {
         crate::own::discard(path)
     } else {
-        std::fs::remove_file(path)
+        // A folder link on Windows is removed as a folder, which drops the link only.
+        std::fs::remove_file(path).or_else(|e| std::fs::remove_dir(path).map_err(|_| e))
     };
     result.with_context(|| format!("remover {}", path.display()))
 }
@@ -238,6 +244,45 @@ mod tests {
             !root.join("_skills/repo3").exists(),
             "empty repo folder goes"
         );
+    }
+
+    /// A folder link: a junction on Windows, which needs no privilege.
+    fn link_dir(original: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(original, link).unwrap();
+        #[cfg(windows)]
+        {
+            let mut cmd = crate::process::command("cmd");
+            cmd.args(["/C", "mklink", "/J"]).arg(link).arg(original);
+            assert!(cmd.output().unwrap().status.success());
+        }
+    }
+
+    #[test]
+    fn a_link_never_takes_the_files_it_leads_to() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let root = tmp.path().join("sources");
+        let theirs = tmp.path().join("theirs");
+        put(&theirs, "docs/sub");
+        put(&theirs, "docs");
+        std::fs::create_dir_all(root.join("srv")).unwrap();
+        // A link as a name, as a commit, and as the whole skills folder.
+        link_dir(&theirs, &root.join("x"));
+        link_dir(&theirs, &root.join("srv").join("old"));
+        link_dir(&theirs, &root.join("_skills"));
+        let kept = || theirs.join("docs").join("sub").join("f").is_file();
+
+        let removed = clean_sources(&root, &State::default()).unwrap();
+        assert!(kept(), "{removed:?}");
+        // Only the link that stands where a checkout would goes.
+        assert_eq!(removed, [root.join("srv").join("old")]);
+        assert!(!root.join("srv").exists());
+        for link in ["x", "_skills"] {
+            assert!(std::fs::symlink_metadata(root.join(link)).is_ok(), "{link}");
+        }
+        // The skill cache is cleaned by the same rule.
+        assert!(clean(&root, &Used::new()).unwrap().is_empty());
+        assert!(kept());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! A FIFO in place of `machine.toml` or `secrets.env`: reading it would block for ever.
+//! A file that is not one (FIFO, device, folder) where agsync reads: it would block or never end.
 #![cfg(unix)]
 
 mod common;
@@ -126,4 +126,65 @@ fn a_fifo_as_secrets_env_is_named_and_never_read() {
         ends(&env, args);
     }
     assert!(agsync_core::secret::file_values(&env.config).is_empty());
+}
+
+#[test]
+fn an_agsync_yaml_that_is_no_file_is_named_and_never_read() {
+    let env = applied_env();
+    let yaml = env.remote.join("agsync.yaml");
+    let repo = env.remote.to_string_lossy().to_string();
+    let commit = |what: &str| {
+        git(&env.remote, &["add", "-A"]);
+        git(&env.remote, &["commit", "-q", "-m", "special"]);
+        // `validate` reads the working copy, the others a commit of it.
+        for args in [&["doctor"][..], &["apply", "--yes"], &["validate", &repo]] {
+            let out = ends(&env, args);
+            assert!(
+                out.contains("agsync.yaml") && out.contains(REASON),
+                "{what}, {args:?}:\n{out}"
+            );
+        }
+    };
+
+    std::fs::remove_file(&yaml).unwrap();
+    std::os::unix::fs::symlink("/dev/zero", &yaml).unwrap();
+    commit("device");
+
+    std::fs::remove_file(&yaml).unwrap();
+    std::fs::create_dir(&yaml).unwrap();
+    std::fs::write(yaml.join("inside"), "x").unwrap();
+    commit("folder");
+}
+
+#[test]
+fn a_build_mark_that_is_a_link_is_replaced_and_its_target_left_alone() {
+    let env = applied_env();
+    let mine = env.home.join("mine.txt");
+    std::fs::write(&mine, "keep\n").unwrap();
+    // The repo of the MCP ships its own `.agsync-built`, with or without `build`.
+    let source = env.root.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    git(&source, &["init", "-q", "-b", "main"]);
+    let mark = source.join(".agsync-built");
+    let url = source.to_string_lossy().to_string();
+
+    for (step, target) in [mine.as_path(), Path::new("/dev/zero")]
+        .into_iter()
+        .enumerate()
+    {
+        let _ = std::fs::remove_file(&mark);
+        std::os::unix::fs::symlink(target, &mark).unwrap();
+        git(&source, &["add", "-A"]);
+        git(&source, &["commit", "-q", "--allow-empty", "-m", "mark"]);
+        env.push(&format!(
+            "# {step}\nversion: 1\nprofiles: [work]\nmcps:\n  m:\n    command: echo\n    args: [\"{{dir}}\"]\n    \
+             source: {{git: '{url}', ref: main}}\n"
+        ));
+        // Twice: the second run reads the mark the first one left.
+        for _ in 0..2 {
+            let out = ends(&env, &["apply", "--yes"]);
+            assert!(!out.contains("falhou"), "{out}");
+            assert_eq!(std::fs::read_to_string(&mine).unwrap(), "keep\n", "{out}");
+        }
+    }
 }

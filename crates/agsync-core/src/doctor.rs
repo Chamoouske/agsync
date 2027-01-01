@@ -416,10 +416,8 @@ fn check_config_repo(checks: &mut Report, machine: &Machine) -> Option<Manifest>
             return None;
         }
     };
-    let text = std::fs::read_to_string(snapshot.path().join("agsync.yaml"));
-    let parsed = text
-        .map_err(|e| anyhow::anyhow!("agsync.yaml não encontrado no repo: {e}"))
-        .and_then(|text| Manifest::parse(&text));
+    let parsed =
+        crate::manifest::read_text(snapshot.path()).and_then(|text| Manifest::parse(&text));
     let _ = snapshot.close();
     match parsed {
         Ok(manifest) => {

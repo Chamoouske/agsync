@@ -19,16 +19,19 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let (old, roots_alone) = match crate::regular::read_owned(path) {
+    let (old, roots_alone, owner) = match crate::regular::read_owned(path) {
         Ok(found) => found,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false, 0),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
+    // Here too: in a folder of theirs the new file would be root's, and the owner would lose it.
+    super::refuse_anothers(path, owner)?;
     // A link to a file only root reads: what it holds stays root's in the new file.
     write_owned(
         path,
         with_value(&old, name, value).as_bytes(),
         !roots_alone && !crate::own::is_root(path),
+        owner,
     )
 }
 
@@ -111,11 +114,12 @@ fn with_value(text: &str, name: &str, value: &str) -> String {
 /// Linux: mode 0600. Windows: a protected DACL with one entry for the current user,
 /// set through the Win32 API (see `acl.rs`).
 pub fn write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    write_owned(path, bytes, !crate::own::is_root(path))
+    write_owned(path, bytes, !crate::own::is_root(path), 0)
 }
 
-/// [`write_private`]; `give` hands the file to the user who owns the folder.
-fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
+/// [`write_private`]; `give` hands the file to the user who owns the folder, unless what it
+/// holds came from a file of `owner`, a third person: then nothing is written.
+fn write_owned(path: &Path, bytes: &[u8], give: bool, owner: u32) -> anyhow::Result<()> {
     let parent = path.parent().context("caminho sem pasta pai")?;
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
@@ -129,7 +133,7 @@ fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     ));
     // A run that died with the same process id may have left this name.
     let _ = std::fs::remove_file(&tmp);
-    let result = write_then_rename(&tmp, path, bytes, give);
+    let result = write_then_rename(&tmp, path, bytes, give, owner);
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -137,9 +141,21 @@ fn write_owned(path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
     restrict(path)
 }
 
-fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8], give: bool) -> anyhow::Result<()> {
+fn write_then_rename(
+    tmp: &Path,
+    path: &Path,
+    bytes: &[u8],
+    give: bool,
+    owner: u32,
+) -> anyhow::Result<()> {
     let mut file = create_private(tmp)?;
     if give {
+        anyhow::ensure!(
+            !crate::own::is_anothers(tmp, owner),
+            "{} leva a um arquivo de outro usuário, e o sudo entregaria a você o que ele guarda. \
+             Nada foi gravado: troque por um arquivo seu ou peça ao dono para rodar o comando",
+            path.display()
+        );
         crate::own::give(tmp);
     }
     file.write_all(bytes)
@@ -159,8 +175,7 @@ pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
     crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        crate::atomic::close(dir, 0o700, dir)
             .with_context(|| format!("chmod 700 {}", dir.display()))
     }
     #[cfg(windows)]
@@ -203,8 +218,8 @@ fn create_private(path: &Path) -> anyhow::Result<File> {
 
 #[cfg(unix)]
 fn restrict(path: &Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+    let parent = path.parent().context("caminho sem pasta pai")?;
+    crate::atomic::close(path, 0o600, parent)
         .with_context(|| format!("chmod 600 {}", path.display()))
 }
 
@@ -217,6 +232,24 @@ fn restrict(path: &Path) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::tmp::TempDir;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_chmod_stops_only_on_a_disk_that_keeps_files_private() {
+        use crate::atomic::tests::{OPEN_DISK, REFUSAL};
+        const EPERM: i32 = 1;
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let file = tmp.path().join("secrets.env");
+        for open_disk in [true, false] {
+            OPEN_DISK.set(open_disk);
+            REFUSAL.set(Some(EPERM));
+            assert_eq!(set(&file, "A", "1").is_ok(), open_disk);
+            REFUSAL.set(Some(EPERM));
+            assert_eq!(private_dir(&tmp.path().join("backups")).is_ok(), open_disk);
+        }
+        OPEN_DISK.set(false);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "A=1\n");
+    }
 
     #[test]
     fn set_keeps_other_lines() {

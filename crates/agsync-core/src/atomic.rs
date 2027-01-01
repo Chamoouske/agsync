@@ -95,34 +95,85 @@ pub fn copy(source: &Path, path: &Path) -> anyhow::Result<()> {
 /// `chmod` cannot close it. Tried with an empty file in `folder`, removed at once.
 #[cfg(unix)]
 pub(crate) fn keeps_private(folder: &Path) -> bool {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     #[cfg(test)]
     if tests::OPEN_DISK.get() {
         return false;
     }
-    let probe = folder.join(format!(
-        ".agsync-probe-{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut options = OpenOptions::new();
-    let Ok(file) = options
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&probe)
-    else {
-        // A folder that takes no file says nothing about its disk.
-        return true;
-    };
-    let mode = file.metadata().map(|made| made.permissions().mode());
-    let _ = std::fs::remove_file(&probe);
-    mode.map_or(true, |mode| mode & 0o077 == 0)
+    // A folder that takes no file says nothing about its disk.
+    probe(folder, |file| {
+        let mode = file.metadata().map(|made| made.permissions().mode());
+        mode.map_or(true, |mode| mode & 0o077 == 0)
+    })
+    .unwrap_or(true)
 }
 
 #[cfg(not(unix))]
 pub(crate) fn keeps_private(_: &Path) -> bool {
     true
+}
+
+/// Asks the disk of `folder` through a new empty `0600` file, removed at once. `None` if the
+/// folder takes no file.
+#[cfg(unix)]
+fn probe<T>(folder: &Path, ask: impl FnOnce(&File) -> T) -> Option<T> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = folder.join(format!(
+        ".agsync-probe-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    let file = options.open(&path).ok()?;
+    let answer = ask(&file);
+    let _ = std::fs::remove_file(&path);
+    Some(answer)
+}
+
+/// True on a disk that refuses any `chmod` in `folder`, even one that changes nothing: vfat or
+/// CIFS mounted for another user. `git` cannot make a repository there.
+#[cfg(unix)]
+pub(crate) fn refuses_chmod(folder: &Path) -> bool {
+    probe(folder, |file| {
+        let done = || file.set_permissions(file.metadata()?.permissions());
+        #[cfg(test)]
+        let done = || match tests::REFUSAL.take() {
+            Some(errno) => Err(std::io::Error::from_raw_os_error(errno)),
+            None => done(),
+        };
+        done().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied)
+    })
+    .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn refuses_chmod(_: &Path) -> bool {
+    false
+}
+
+/// `chmod` of a private file or folder. A refusal stops the caller only if the disk of `folder`
+/// keeps files private: on vfat or CIFS the mount decides, and no `chmod` would change that.
+#[cfg(unix)]
+pub(crate) fn close(path: &Path, mode: u32, folder: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let done = || std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    #[cfg(test)]
+    let done = || match tests::REFUSAL.take() {
+        Some(errno) => Err(std::io::Error::from_raw_os_error(errno)),
+        None => done(),
+    };
+    match done() {
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::Unsupported
+            ) && !keeps_private(folder) =>
+        {
+            Ok(())
+        }
+        other => other,
+    }
 }
 
 /// The mode of a copy of a file of mode `source`. In another group, the group gets no more than
@@ -149,16 +200,17 @@ fn replace(path: &Path, bytes: &[u8], access: Access) -> anyhow::Result<()> {
     result
 }
 
-/// A copy of what only root may hand out, like a file behind a link the user made: it stays
-/// root's.
+/// A copy of what is not the user's to have, like a file of root or of a third person behind a
+/// link the user made: `tmp` stays root's.
 #[cfg(unix)]
-fn copies_root(access: &Access) -> bool {
+fn stays_root(access: &Access, tmp: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    matches!(access, Access::CopyOf(source) if source.uid() == 0)
+    matches!(access, Access::CopyOf(source)
+        if source.uid() == 0 || crate::own::is_anothers(tmp, source.uid()))
 }
 
 #[cfg(not(unix))]
-fn copies_root(_: &Access) -> bool {
+fn stays_root(_: &Access, _: &Path) -> bool {
     false
 }
 
@@ -187,7 +239,7 @@ fn create_tmp(parent: &Path, path: &Path, access: &Access) -> anyhow::Result<(Pa
             Ok(file) => {
                 // A replaced user file keeps its own owner instead: see `set_access`.
                 if !matches!(access, Access::Keep(_))
-                    && !copies_root(access)
+                    && !stays_root(access, &tmp)
                     && !crate::own::is_root(path)
                 {
                     crate::own::give(&tmp);
@@ -500,7 +552,7 @@ pub(crate) mod tests {
 
     #[cfg(unix)]
     thread_local! {
-        pub(super) static REFUSAL: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+        pub(crate) static REFUSAL: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
         /// Waits for the disk made by this thread.
         pub(super) static SYNCS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
         /// Makes [`keeps_private`] answer as on vfat.

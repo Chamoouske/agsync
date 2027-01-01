@@ -30,6 +30,13 @@ pub fn secret_set(name: &str, yes: bool) -> anyhow::Result<()> {
     }
     let file = secret::file_path(&dirs.config);
     secret::file::set(&file, name, &value)?;
+    if matches!(secret::file::is_private(&file), Ok(false)) {
+        eprintln!(
+            "aviso: {} pode ser lido por outros usuários: o disco não deixa restringir a permissão \
+             (vfat ou CIFS); mude as opções da montagem ou o arquivo de disco",
+            file.display()
+        );
+    }
     println!("{name} gravado em {}", file.display());
     match reapply::plan(name) {
         Ok(planned) => reapply_users(name, planned, yes),
