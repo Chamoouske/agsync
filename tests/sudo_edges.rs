@@ -368,6 +368,21 @@ fn what_a_file_of_another_user_holds_does_not_reach_the_users_config() {
     assert_eq!(owner(&theirs), THIRD);
     std::fs::remove_file(&lock).unwrap();
 
+    // A log that is a link: `check` writes neither what is behind it nor what is not there.
+    let log = env.data.join("logs").join("check.log");
+    std::fs::write(&theirs, "deles\n").unwrap();
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    for target in [&missing, &theirs] {
+        let _ = std::fs::remove_file(&log);
+        symlink(target, &log).unwrap();
+        let (_, out) = env.agsync(&["check"]);
+        assert!(out.contains("check.log é um link"), "{out}");
+    }
+    assert!(!missing.exists());
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "deles\n");
+    assert_eq!(owner(&theirs), THIRD);
+    std::fs::remove_file(&log).unwrap();
+
     // Their own file still goes in.
     lchown(&local, Some(USER), Some(USER)).unwrap();
     env.ok(&["apply", "--yes"]);

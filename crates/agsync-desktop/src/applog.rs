@@ -56,7 +56,7 @@ pub fn write(dirs: &Dirs, level: Level, text: &str) {
     let text = clean(&secret::redact_for_log(text, &dirs.config), &[]);
     let line = format!("{} {} {text}\n", checklog::utc_now(), level.label());
     if let Err(e) = checklog::append(&path(dirs), &line, MAX_BYTES) {
-        eprintln!("aviso: gravar app.log falhou: {e}");
+        eprintln!("aviso: gravar app.log falhou: {e:#}");
     }
 }
 

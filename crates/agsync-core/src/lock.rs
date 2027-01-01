@@ -1,8 +1,6 @@
 //! `<data>/agsync.lock`: one run at a time may write `state.json` and `pending.json`.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::ErrorKind;
-use std::path::Path;
 
 use anyhow::Context;
 
@@ -40,28 +38,7 @@ impl Lock {
 fn open(dirs: &Dirs) -> anyhow::Result<File> {
     crate::own::create_dir_all(&dirs.data)
         .with_context(|| format!("criar {}", dirs.data.display()))?;
-    open_file(&dirs.lock_file())
-}
-
-/// Opens a lock file, making it when missing. A link is refused: through one that leads nowhere,
-/// a `sudo` run would create its target as root.
-pub(crate) fn open_file(path: &Path) -> anyhow::Result<File> {
-    crate::regular::check(path)?;
-    anyhow::ensure!(
-        !path.is_symlink(),
-        "{} é um link; apague-o e rode de novo",
-        path.display()
-    );
-    // `create_new` never follows a link, not even one made after the check above.
-    let opened = match OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(file) => {
-            crate::own::give(path);
-            Ok(file)
-        }
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => OpenOptions::new().write(true).open(path),
-        Err(e) => Err(e),
-    };
-    opened.with_context(|| format!("abrir {}", path.display()))
+    crate::regular::open_own(&dirs.lock_file(), OpenOptions::new().write(true))
 }
 
 #[cfg(test)]

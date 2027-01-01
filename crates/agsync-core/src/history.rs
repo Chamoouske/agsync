@@ -233,7 +233,7 @@ fn checks(dirs: &Dirs) -> anyhow::Result<Vec<CheckLine>> {
     let rotated = current.with_extension("log.1");
     let mut lines = Vec::new();
     for file in [current, rotated] {
-        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let text = crate::regular::read_to_string(&file).unwrap_or_default();
         for line in text.lines().rev().filter(|l| !l.trim().is_empty()) {
             if lines.len() == MAX_CHECKS {
                 return Ok(lines);
