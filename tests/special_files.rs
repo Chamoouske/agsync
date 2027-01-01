@@ -199,6 +199,39 @@ fn a_fifo_as_a_lock_is_named_and_never_opened() {
 }
 
 #[test]
+fn a_link_or_a_folder_as_a_lock_is_named_and_creates_nothing() {
+    let env = applied_env();
+    let target = env.root.path().join("target");
+    let locks: [(_, &[&[&str]]); 2] = [
+        (
+            env.data.join("agsync.lock"),
+            &[&["apply", "--yes"], &["check"], &["rollback", "--yes"]],
+        ),
+        (
+            env.config.join("secrets.env.lock"),
+            &[&["secret", "set", "A"]],
+        ),
+    ];
+    for (file, commands) in locks {
+        let cited = file.display().to_string();
+        let _ = std::fs::remove_file(&file);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        for args in commands {
+            let out = ends(&env, args);
+            assert!(
+                out.contains(&cited) && out.contains("é um link"),
+                "{args:?}:\n{out}"
+            );
+            assert!(!target.exists(), "{args:?} created the target:\n{out}");
+        }
+        let _ = std::fs::remove_file(&file);
+        std::fs::create_dir(&file).unwrap();
+        assert_cites(&env, &file, commands);
+        std::fs::remove_dir(&file).unwrap();
+    }
+}
+
+#[test]
 fn an_agsync_yaml_that_is_no_file_is_named_and_never_read() {
     let env = applied_env();
     let yaml = env.remote.join("agsync.yaml");

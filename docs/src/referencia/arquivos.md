@@ -14,7 +14,7 @@
 |---|---|
 | `machine.toml` | repo, ref, perfis e intervalo do `check`; veja [machine.toml](machine-toml.md) |
 | `secrets.env` | valores de `${VAR}`, uma linha `NOME=valor` por segredo; acessível só pelo usuário |
-| `secrets.env.lock` | arquivo vazio; só uma gravação por vez altera o `secrets.env` |
+| `secrets.env.lock` | arquivo vazio; só uma gravação por vez altera o `secrets.env`. Se for um link, o comando falha e nada é criado: apague-o |
 | `secrets.key` | chave aleatória desta máquina para as impressões HMAC dos segredos no `state.json`; criada no primeiro `apply` que grava um valor do `secrets.env`; acessível só pelo usuário |
 
 Um `secrets.env` que é um link continua link: o `secret set` grava no arquivo de destino. No
@@ -39,7 +39,7 @@ ignorado.
 | `watch.json` | o último commit planejado e as fontes móveis que ele usou; deixa o `check` parar depois do `ls-remote` quando nada mudou |
 | `last-check` | o mtime marca o último `check` que alcançou o remoto |
 | `hook-started-check` | o mtime marca o último `check` disparado pelo `hook` |
-| `agsync.lock` | só uma execução por vez escreve state e pendências |
+| `agsync.lock` | só uma execução por vez escreve state e pendências. Se for um link, o comando falha e nada é criado: apague-o |
 | `logs/check.log` | uma linha por evento do `check`, sem segredos; renomeado para `check.log.1` acima de 1 MB |
 | `logs/app.log` | log do app desktop: uma linha por evento (início, falhas, apply); renomeado para `app.log.1` acima de 1 MB; sem segredos. Detalhes em [`crates/agsync-desktop/README.md`](https://github.com/Chamoouske/agsync/blob/stage/crates/agsync-desktop/README.md) |
 | `logs/build-<nome>-<sha>-<ms>.log` | saída de cada build de MCP com `source`, sem segredos (valores resolvidos e usuário:token de URL viram `***`) |
