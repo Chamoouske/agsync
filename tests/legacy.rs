@@ -207,3 +207,34 @@ fn migrate_legacy_backs_up_and_removes_the_old_setup() {
     );
     real.assert_same();
 }
+
+#[test]
+fn invalid_toml_is_cited_by_position_without_the_line() {
+    let mut env = Env::new();
+    let bin = fake_bin(&env, &["codex"]);
+    env.path = Some(path_with(&["git", "sh"], &[bin]));
+    let config = env.codex_dir.join("config.toml");
+    skill(&env.home.join(".claude").join("skills"), "tdd");
+    std::fs::create_dir_all(&env.config).unwrap();
+    // A syntax error in each file, then a wrong type, whose reason would quote the value.
+    for (machine, at) in [
+        ("repo = \"valor-7351\n", "linha 1, coluna "),
+        (
+            "repo = \"r\"\ncheck_interval_minutes = \"valor-7351\"\n",
+            "linha 2, coluna ",
+        ),
+    ] {
+        std::fs::write(&config, "[mcp_servers.1mcp]\ntoken = \"valor-7351\n").unwrap();
+        std::fs::write(env.config.join("machine.toml"), machine).unwrap();
+        let (_, out) = env.agsync(&["migrate-legacy"]);
+        assert!(
+            out.contains("config.toml inválido: linha 2, coluna "),
+            "{out}"
+        );
+        assert!(
+            out.contains(&format!("machine.toml inválido: {at}")),
+            "{out}"
+        );
+        assert!(!out.contains("valor-7351"), "{out}");
+    }
+}

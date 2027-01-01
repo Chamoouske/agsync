@@ -77,8 +77,10 @@ impl Codex {
     }
 
     fn table(&self) -> anyhow::Result<toml::Table> {
-        toml::from_str(&self.read_text()?)
-            .with_context(|| format!("{} inválido", self.config_file().display()))
+        let text = self.read_text()?;
+        toml::from_str(&text).map_err(|e| {
+            crate::toml_error::invalid(&self.config_file(), &text, e.span(), e.message())
+        })
     }
 
     fn servers(&self) -> anyhow::Result<std::rc::Rc<toml::Table>> {
@@ -111,10 +113,10 @@ impl Codex {
     /// Sets `[mcp_servers.<name>]` to `entry`, keeping the rest of the file.
     fn set_entry(&self, name: &str, entry: Table) -> anyhow::Result<()> {
         let file = self.config_file();
-        let mut doc: DocumentMut = self
-            .read_text()?
-            .parse()
-            .with_context(|| format!("{} inválido", file.display()))?;
+        let text = self.read_text()?;
+        let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| {
+            crate::toml_error::invalid(&file, &text, e.span(), e.message())
+        })?;
         if !doc.contains_key("mcp_servers") {
             let mut servers = Table::new();
             servers.set_implicit(true);
