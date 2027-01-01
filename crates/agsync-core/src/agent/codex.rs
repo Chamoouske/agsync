@@ -79,7 +79,7 @@ impl Codex {
     fn table(&self) -> anyhow::Result<toml::Table> {
         let text = self.read_text()?;
         toml::from_str(&text).map_err(|e| {
-            crate::toml_error::invalid(&self.config_file(), &text, e.span(), e.message())
+            crate::toml_error::invalid(&self.config_file(), &text, e.span(), "valor inválido")
         })
     }
 

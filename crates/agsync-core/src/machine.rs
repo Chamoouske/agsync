@@ -36,12 +36,11 @@ impl Machine {
             )
         })?;
         toml::from_str(&text).map_err(|e| {
-            let syntax_ok = toml::from_str::<toml::Table>(&text).is_ok();
             // The reason of a wrong value or an unknown field quotes it.
-            let reason = if syntax_ok && !e.message().starts_with("missing field") {
-                "campo desconhecido ou valor de tipo errado"
-            } else {
+            let reason = if e.message().starts_with("missing field") {
                 e.message()
+            } else {
+                "campo desconhecido ou valor de tipo errado"
             };
             crate::toml_error::invalid(path, &text, e.span(), reason)
         })
