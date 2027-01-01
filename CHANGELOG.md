@@ -4,6 +4,20 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.7] - 2027-01-01
+
+### Corrigido
+
+- Apply não segue link em sources/ nem apaga o conteúdo da pasta ligada (#341)
+- Vfat montado para outro usuário não trava o secret set e o apply diz o que fazer (#346)
+- Agsync.yaml que não é arquivo comum falha citando o arquivo, sem travar (#347)
+- Sudo não entrega ao usuário o conteúdo de arquivo de um terceiro (#349)
+- .agsync-built como link no repo do MCP é trocado, sem escrever no destino (#350)
+- Sudo não leva para a config o ${VAR} de um secrets.env de terceiro (#351)
+- Atualizar zbus para 5.19.3 (RUSTSEC-2026-0752) (#353)
+
+[0.26.7]: https://github.com/Chamoouske/agsync/compare/v0.26.6...v0.26.7
+
 ## [0.26.6] - 2026-12-31
 
 ### Corrigido
