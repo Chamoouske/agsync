@@ -139,6 +139,29 @@ fn a_fifo_as_secrets_env_is_named_and_never_read() {
 }
 
 #[test]
+fn secret_set_through_a_link_to_no_regular_file_names_the_link_and_keeps_it() {
+    let env = applied_env();
+    let link = env.config.join("secrets.env");
+    let fifo = env.root.path().join("fifo");
+    put_fifo(&fifo);
+    for (target, why) in [
+        (fifo.as_path(), REASON),
+        (env.root.path(), REASON),
+        (Path::new("/dev/zero"), REASON),
+        (&env.root.path().join("gone"), "não leva a um arquivo"),
+    ] {
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let out = ends(&env, &["secret", "set", "A"]);
+        assert!(
+            out.contains(&link.display().to_string()) && out.contains(why),
+            "{target:?}:\n{out}"
+        );
+        assert_eq!(std::fs::read_link(&link).unwrap(), target);
+    }
+}
+
+#[test]
 fn a_fifo_as_secrets_key_or_imported_mcps_is_named_and_never_read() {
     for file in [
         |env: &Env| env.config.join("secrets.key"),

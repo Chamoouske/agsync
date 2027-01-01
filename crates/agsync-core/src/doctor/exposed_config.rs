@@ -99,7 +99,7 @@ fn check_file(checks: &mut Report, agent: &str, file: &Path, values: &[String]) 
 
 /// `path` as a word to paste in a shell. When the output masks a part of it (a `${HOME}` that
 /// was resolved), it starts at `"$HOME"`, so the command still runs.
-fn shell_word(path: &str, home: &str) -> String {
+pub(crate) fn shell_word(path: &str, home: &str) -> String {
     let quote = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
     let inside = path.strip_prefix(home).and_then(|p| p.strip_prefix('/'));
     match inside {

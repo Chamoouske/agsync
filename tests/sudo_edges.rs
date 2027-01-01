@@ -200,7 +200,8 @@ fn what_a_link_to_a_file_of_root_holds_stays_roots() {
     env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
     env.ok(&["apply", "--yes"]);
 
-    let mut copies = vec![env.config.join("secrets.env")];
+    // The link stays, and the file behind it stays root's.
+    let mut copies = vec![private.join("secrets.env")];
     let backups = std::fs::read_dir(env.data.join("backups")).unwrap();
     copies.extend(backups.map(|entry| entry.unwrap().path()));
     assert!(copies.len() > 1, "sem backup: {copies:?}");
@@ -215,7 +216,7 @@ fn what_a_link_to_a_file_of_root_holds_stays_roots() {
 }
 
 #[test]
-fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
+fn secret_set_through_a_link_keeps_owner_and_mode_of_the_file() {
     let Some(env) = sudo_env() else { return };
     init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
     let folder = env.root.path().join("shared");
@@ -227,14 +228,19 @@ fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap()
     };
     mode(&target, 0o644);
-    // Open folder: the user could read it. Folder only root enters: they could not.
-    for (bits, kept_by) in [(0o755, USER), (0o700, 0)] {
-        mode(&folder, bits);
-        let _ = std::fs::remove_file(&link);
-        symlink(&target, &link).unwrap();
-        lchown(&link, Some(USER), Some(USER)).unwrap();
+    mode(&folder, 0o755);
+    let _ = std::fs::remove_file(&link);
+    symlink(&target, &link).unwrap();
+    lchown(&link, Some(USER), Some(USER)).unwrap();
+    // A file of root, then of the user: the link stays and the file keeps owner and mode.
+    for kept_by in [0, USER] {
+        lchown(&target, Some(kept_by), Some(kept_by)).unwrap();
         env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
-        assert_eq!(owner(&link), kept_by, "{bits:o}");
+        assert_eq!(std::fs::read_link(&link).unwrap(), target);
+        let found = std::fs::metadata(&target).unwrap();
+        assert_eq!((found.uid(), found.mode() & 0o777), (kept_by, 0o644));
+        let text = std::fs::read_to_string(&target).unwrap();
+        assert!(text.contains("OTHER=v4lue"), "{text}");
     }
 }
 
