@@ -108,8 +108,18 @@ fn a_folder_that_is_a_link_to_anothers_is_left_alone() {
             lchown(&target, Some(other), Some(other)).unwrap();
             symlink(&target, &dir).unwrap();
             next();
+            // Even a file made and removed at once would change the time of the folder.
+            let unused = std::time::SystemTime::UNIX_EPOCH;
+            let folder = std::fs::File::open(&target).unwrap();
+            folder.set_modified(unused).unwrap();
             let (_, check) = env.agsync(&["check"]);
             let (_, apply) = env.agsync(&["apply", "--yes"]);
+            let (_, doctor) = env.agsync(&["doctor"]);
+            assert_eq!(folder.metadata().unwrap().modified().unwrap(), unused);
+            if name == "backups" {
+                let cited = format!("{} é um link", dir.display());
+                assert!(doctor.contains(&cited), "{doctor}");
+            }
 
             let out = check + &apply;
             assert!(out.contains(&dir.display().to_string()), "{name}: {out}");
