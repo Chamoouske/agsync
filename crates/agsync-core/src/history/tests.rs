@@ -132,6 +132,26 @@ fn backups_past_the_limit_are_counted_but_not_listed() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_fifo_as_the_check_log_is_not_read() {
+    let tmp = TempDir::new("agsync-history").unwrap();
+    let dirs = dirs(&tmp);
+    let log = checklog::path(&dirs);
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    for file in [log.clone(), log.with_extension("log.1")] {
+        let made = crate::process::command("mkfifo").arg(file).status();
+        assert!(made.unwrap().success());
+    }
+    let (send, done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let lines = load(&dirs).unwrap().checks.len();
+        send.send((lines, checklog::last_event(&dirs)))
+    });
+    let read = done.recv_timeout(std::time::Duration::from_secs(20));
+    assert_eq!(read.expect("reading blocked"), (0, None));
+}
+
 #[test]
 fn check_lines_come_newest_first_with_a_level() {
     let tmp = TempDir::new("agsync-history").unwrap();

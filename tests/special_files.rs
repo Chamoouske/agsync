@@ -232,6 +232,63 @@ fn a_link_or_a_folder_as_a_lock_is_named_and_creates_nothing() {
 }
 
 #[test]
+fn a_log_that_is_a_link_a_folder_or_a_fifo_is_named_and_left_alone() {
+    let env = applied_env();
+    let target = env.root.path().join("target");
+    let mut round = 0;
+    let check_log = env.data.join("logs").join("check.log");
+    let pending = env.data.join("pending.json");
+    std::fs::create_dir_all(env.data.join("logs")).unwrap();
+    for file in [check_log.clone(), env.notify_log()] {
+        let cited = file.display().to_string();
+        for (kind, reason) in [
+            ("broken", "é um link"),
+            ("link", "é um link"),
+            ("folder", "não é um arquivo comum"),
+            ("fifo", "não é um arquivo comum"),
+        ] {
+            let _ = std::fs::remove_file(&file);
+            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(&pending);
+            // A new commit with something pending, so the check notifies.
+            round += 1;
+            let yaml = "version: 1\nprofiles: [work]\nmcps:\n  m:\n    command: echo\n";
+            env.push(&format!("{yaml}    args: [c{round}]\n"));
+            match kind {
+                "folder" => std::fs::create_dir(&file).unwrap(),
+                "fifo" => put_fifo(&file),
+                _ => std::os::unix::fs::symlink(&target, &file).unwrap(),
+            }
+            if kind == "link" {
+                std::fs::write(&target, "valor-antigo\n").unwrap();
+            }
+
+            let mut out = ends(&env, &["check"]);
+            // A notification that fails is told in check.log.
+            if file != check_log {
+                out += &std::fs::read_to_string(&check_log).unwrap();
+            }
+
+            assert!(
+                out.contains(&cited) && out.contains(reason),
+                "{kind}:\n{out}"
+            );
+            let kept = std::fs::read_to_string(&target).ok();
+            assert_eq!(
+                kept.as_deref(),
+                (kind == "link").then_some("valor-antigo\n")
+            );
+            ends(&env, &["status"]);
+            ends(&env, &["doctor"]);
+            if kind == "folder" {
+                std::fs::remove_dir(&file).unwrap();
+            }
+        }
+        let _ = std::fs::remove_file(&file);
+    }
+}
+
+#[test]
 fn an_agsync_yaml_that_is_no_file_is_named_and_never_read() {
     let env = applied_env();
     let yaml = env.remote.join("agsync.yaml");

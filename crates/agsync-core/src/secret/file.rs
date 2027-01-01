@@ -60,7 +60,7 @@ fn lock(path: &Path) -> anyhow::Result<File> {
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
-    let file = crate::lock::open_file(&lock)?;
+    let file = crate::regular::open_own(&lock, std::fs::OpenOptions::new().write(true))?;
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
