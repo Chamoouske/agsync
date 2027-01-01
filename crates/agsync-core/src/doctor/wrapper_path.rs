@@ -14,7 +14,10 @@ use crate::state::ImportedMcps;
 use crate::wrapper;
 
 pub(super) fn check(checks: &mut Report, dirs: &Dirs) {
-    let imported = ImportedMcps::load(&dirs.imported_mcps_file()).unwrap_or_default();
+    let imported = ImportedMcps::load(&dirs.imported_mcps_file()).unwrap_or_else(|e| {
+        checks.warn(&format!("{e:#}; os MCPs importados não foram conferidos"));
+        ImportedMcps::default()
+    });
     for (name, detect) in agent::AGENTS {
         if let Ok(adapter) = detect() {
             check_agent(checks, name, adapter.as_ref(), &imported);
@@ -43,12 +46,12 @@ fn check_agent(checks: &mut Report, agent: &str, adapter: &dyn Adapter, imported
     for ((path, is_imported), names) in by_path {
         let who = format!("{agent}: mcp {}", names.join(", "));
         let verb = if names.len() == 1 { "chama" } else { "chamam" };
-        if wrapper::works(&path, is_imported) {
-            checks.ok(&format!("{who} {verb} {path:?} mcp-run"));
-        } else {
-            checks.problem(&format!(
+        match wrapper::works(&path, is_imported) {
+            Ok(true) => checks.ok(&format!("{who} {verb} {path:?} mcp-run")),
+            Ok(false) => checks.problem(&format!(
                 "{who}: {path:?} não existe ou não é um agsync com mcp-run; rode `agsync apply` para gravar o caminho atual"
-            ));
+            )),
+            Err(e) => checks.problem(&format!("{who}: {e:#}")),
         }
     }
 }

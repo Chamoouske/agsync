@@ -42,6 +42,7 @@ fn lock(path: &Path) -> anyhow::Result<File> {
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
+    crate::regular::check(&lock)?;
     let of_root = crate::own::is_root(&lock);
     let file = std::fs::OpenOptions::new()
         .create(true)

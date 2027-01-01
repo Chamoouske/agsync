@@ -70,25 +70,30 @@ fn in_appimage_mount(cli: &Path, appdir: Option<&Path>, tmp: &Path) -> bool {
 /// The `agsync` already written in `spec`, the agent's entry of the MCP `name`: kept while
 /// it works, so two installations (Scoop and the app) do not take turns rewriting it.
 /// For an `imported` MCP, only an `agsync` whose `mcp-run` also finds imported MCPs.
-pub fn kept(name: &str, spec: &McpSpec, imported: bool) -> Option<PathBuf> {
+pub fn kept(name: &str, spec: &McpSpec, imported: bool) -> anyhow::Result<Option<PathBuf>> {
     let McpSpec::Stdio { command, args, .. } = spec else {
-        return None;
+        return Ok(None);
     };
     let wraps_name =
         args.first().is_some_and(|a| a == "mcp-run") && args.get(1).is_some_and(|a| a == name);
     let path = PathBuf::from(command);
-    (wraps_name && works(&path, imported)).then_some(path)
+    Ok((wraps_name && works(&path, imported)?).then_some(path))
 }
 
 /// Whether `path`, taken from a config other tools can edit, is the absolute path of a
 /// regular file named `agsync` whose `mcp-run` knows the markers (and, with `imported`,
-/// the imported MCPs file). Anything else is not read.
-pub fn works(path: &Path, imported: bool) -> bool {
+/// the imported MCPs file). Anything else is not read; a `.shim` next to it that is no file is
+/// an error.
+pub fn works(path: &Path, imported: bool) -> anyhow::Result<bool> {
     let named = path.is_absolute()
         && path
             .file_stem()
             .is_some_and(|stem| stem.eq_ignore_ascii_case("agsync"));
-    named && path.is_file() && knows_markers(path, imported)
+    if !named || !path.is_file() {
+        return Ok(false);
+    }
+    crate::regular::check(&path.with_extension("shim"))?;
+    Ok(knows_markers(path, imported))
 }
 
 /// The path of the `agsync` that `spec`, the agent's entry of the MCP `name`, calls as
@@ -215,6 +220,19 @@ mod tests {
     fn touch(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "x").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_as_a_shim_is_an_error_and_never_read() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let exe = tmp.path().join(cli_name());
+        touch(&exe);
+        let shim = exe.with_extension("shim");
+        let made = crate::process::command("mkfifo").arg(&shim).status();
+        assert!(made.unwrap().success());
+        let error = works(&exe, false).unwrap_err().to_string();
+        assert!(error.contains(&shim.display().to_string()), "{error}");
     }
 
     #[test]

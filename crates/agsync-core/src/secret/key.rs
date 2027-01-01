@@ -17,12 +17,19 @@ impl Key {
     /// error is returned, so a file locked for a moment never gets replaced.
     pub fn read(config_dir: &Path) -> anyhow::Result<Option<Key>> {
         let file = path(config_dir);
-        let text = match std::fs::read_to_string(&file) {
+        let text = match crate::regular::read_to_string(&file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
         };
         Ok(from_hex(text.trim()).map(Key))
+    }
+
+    /// [`Key::read`] for who goes on without a key it cannot use, but not past a file that is
+    /// no file.
+    pub fn read_if_usable(config_dir: &Path) -> anyhow::Result<Option<Key>> {
+        crate::regular::check(&path(config_dir))?;
+        Ok(Key::read(config_dir).ok().flatten())
     }
 
     /// The key, created on first use or when the file is gone or broken.

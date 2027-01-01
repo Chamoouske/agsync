@@ -37,6 +37,7 @@ impl Cron {
 impl Scheduler for Cron {
     fn install(&self, exe: &Path, minutes: u32) -> anyhow::Result<Vec<String>> {
         let text = script_text(exe, &super::current_frozen_path());
+        crate::regular::check(&self.script)?;
         write_script(&self.script, &text)?;
         let line = cron_line(&self.script, minutes, &self.marker);
         write_table(&with_line(&read_table(), &line, &self.marker))?;
@@ -66,6 +67,7 @@ impl Scheduler for Cron {
         if !line.contains(&sh_quote(&self.script.to_string_lossy())) {
             return Ok(Status::Other(line.to_string()));
         }
+        crate::regular::check(&self.script)?;
         let script = std::fs::read_to_string(&self.script).unwrap_or_default();
         if script.lines().any(|l| l == exec_line(exe)) {
             return Ok(Status::Current);
