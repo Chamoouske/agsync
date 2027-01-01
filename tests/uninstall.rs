@@ -183,3 +183,17 @@ fn a_leftover_update_json_does_not_break_uninstall_or_purge() {
     env.ok(&["uninstall", "--yes", "--purge"]);
     assert!(!env.data.exists());
 }
+
+#[test]
+fn an_invalid_codex_config_is_cited_by_position_without_the_line() {
+    let env = setup();
+    let bad = "[mcp_servers.plain]\ntoken = \"valor-7351\n";
+    std::fs::write(env.codex_dir.join("config.toml"), bad).unwrap();
+    let (ok, out) = env.agsync(&["uninstall", "--yes"]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("config.toml inválido: linha 2, coluna "),
+        "{out}"
+    );
+    assert!(!out.contains("valor-7351"), "{out}");
+}
