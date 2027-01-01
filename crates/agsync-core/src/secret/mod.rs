@@ -127,11 +127,15 @@ impl Redactor {
 
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
 /// defines, because the environment wins over the file when agsync resolves one.
-/// A `secrets.env` that is no file is an error: without its values, nothing can be masked.
+/// A `secrets.env` that is there and cannot be read as text (no file, not UTF-8, no permission)
+/// is an error: without its values, nothing can be masked.
 pub fn file_values(config_dir: &Path) -> anyhow::Result<Vec<String>> {
     let path = file_path(config_dir);
-    crate::regular::check(&path)?;
-    let text = crate::regular::read_to_string(&path).unwrap_or_default();
+    let text = match crate::regular::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(anyhow::anyhow!("ler {}: {e}", path.display())),
+    };
     let mut values = Vec::new();
     for (name, value) in parse(&text) {
         values.push(value);
@@ -584,6 +588,30 @@ mod tests {
             unsafe_cut, "aaaaaaaaaaso-do-",
             "cortar antes deixaria o comeco do valor"
         );
+    }
+
+    #[test]
+    fn a_secrets_env_that_is_not_utf8_lets_no_line_out_unmasked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = crate::paths::Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let file = file_path(&dirs.config);
+        std::fs::write(&file, b"A=valor-7351\n# \xff\n").unwrap();
+        let named = |text: &str| text.contains(&file.display().to_string());
+
+        // A line of before, which the history would mask again.
+        let log = crate::checklog::path(&dirs);
+        crate::checklog::append(&log, "2027-01-01T00:00:00Z erro: valor-7351\n", 1 << 20).unwrap();
+        let error = format!("{:#}", crate::history::load(&dirs).unwrap_err());
+        assert!(named(&error) && !error.contains("valor-7351"), "{error}");
+
+        crate::checklog::write(&dirs, "falha com valor-7351");
+        let written = std::fs::read_to_string(&log).unwrap();
+        let new = written.lines().last().unwrap();
+        assert!(named(new) && !new.contains("valor-7351"), "{new}");
     }
 
     #[test]
