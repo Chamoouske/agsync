@@ -197,3 +197,22 @@ fn an_invalid_codex_config_is_cited_by_position_without_the_line() {
     );
     assert!(!out.contains("valor-7351"), "{out}");
 }
+
+#[test]
+fn an_invalid_hermes_config_is_cited_by_position_without_the_line() {
+    let env = setup();
+    let bad = "mcp_servers:\n  plain:\n    token: \"valor-7351\n";
+    std::fs::write(env.hermes_dir.join("config.yaml"), bad).unwrap();
+    for args in [
+        &["status"][..],
+        &["apply", "--yes"],
+        &["uninstall", "--yes"],
+    ] {
+        let (_, out) = env.agsync(args);
+        assert!(
+            out.contains("config.yaml inválido: linha "),
+            "{args:?}: {out}"
+        );
+        assert!(!out.contains("valor-7351"), "{args:?}: {out}");
+    }
+}
