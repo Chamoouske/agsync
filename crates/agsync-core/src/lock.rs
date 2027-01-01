@@ -1,6 +1,8 @@
 //! `<data>/agsync.lock`: one run at a time may write `state.json` and `pending.json`.
 
 use std::fs::{File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
+use std::path::Path;
 
 use anyhow::Context;
 
@@ -36,21 +38,30 @@ impl Lock {
 }
 
 fn open(dirs: &Dirs) -> anyhow::Result<File> {
-    let path = dirs.lock_file();
     crate::own::create_dir_all(&dirs.data)
         .with_context(|| format!("criar {}", dirs.data.display()))?;
-    crate::regular::check(&path)?;
-    let of_root = crate::own::is_root(&path);
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .with_context(|| format!("abrir {}", path.display()))?;
-    if !of_root {
-        crate::own::give(&path);
-    }
-    Ok(file)
+    open_file(&dirs.lock_file())
+}
+
+/// Opens a lock file, making it when missing. A link is refused: through one that leads nowhere,
+/// a `sudo` run would create its target as root.
+pub(crate) fn open_file(path: &Path) -> anyhow::Result<File> {
+    crate::regular::check(path)?;
+    anyhow::ensure!(
+        !path.is_symlink(),
+        "{} é um link; apague-o e rode de novo",
+        path.display()
+    );
+    // `create_new` never follows a link, not even one made after the check above.
+    let opened = match OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(file) => {
+            crate::own::give(path);
+            Ok(file)
+        }
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => OpenOptions::new().write(true).open(path),
+        Err(e) => Err(e),
+    };
+    opened.with_context(|| format!("abrir {}", path.display()))
 }
 
 #[cfg(test)]
@@ -68,6 +79,28 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         None
+    }
+
+    #[test]
+    fn a_link_is_refused_and_its_target_never_created() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.data).unwrap();
+        let target = tmp.path().join("target");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target, dirs.lock_file());
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&target, dirs.lock_file());
+        // Windows without developer mode cannot make links.
+        if linked.is_err() {
+            return;
+        }
+        let error = Lock::try_take(&dirs).unwrap_err().to_string();
+        assert!(error.contains("agsync.lock é um link"), "{error}");
+        assert!(!target.exists());
     }
 
     #[test]

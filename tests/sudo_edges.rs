@@ -353,6 +353,21 @@ fn what_a_file_of_another_user_holds_does_not_reach_the_users_config() {
     std::fs::remove_file(&env.config).unwrap();
     std::fs::rename(&kept, &env.config).unwrap();
 
+    // A lock that is a link: root creates nothing behind it, and takes no file through it.
+    let lock = env.config.join("secrets.env.lock");
+    let (missing, theirs) = (private.join("missing"), private.join("theirs"));
+    std::fs::write(&theirs, "").unwrap();
+    lchown(&theirs, Some(THIRD), Some(THIRD)).unwrap();
+    for target in [&missing, &theirs] {
+        let _ = std::fs::remove_file(&lock);
+        symlink(target, &lock).unwrap();
+        let (ok, out) = env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+        assert!(!ok && out.contains("secrets.env.lock é um link"), "{out}");
+    }
+    assert!(!missing.exists());
+    assert_eq!(owner(&theirs), THIRD);
+    std::fs::remove_file(&lock).unwrap();
+
     // Their own file still goes in.
     lchown(&local, Some(USER), Some(USER)).unwrap();
     env.ok(&["apply", "--yes"]);

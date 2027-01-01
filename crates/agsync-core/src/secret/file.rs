@@ -60,17 +60,7 @@ fn lock(path: &Path) -> anyhow::Result<File> {
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
-    crate::regular::check(&lock)?;
-    let of_root = crate::own::is_root(&lock);
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock)
-        .with_context(|| format!("abrir {}", lock.display()))?;
-    if !of_root {
-        crate::own::give(&lock);
-    }
+    let file = crate::lock::open_file(&lock)?;
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
@@ -302,6 +292,18 @@ mod tests {
 
     fn is_link(path: &Path) -> bool {
         std::fs::symlink_metadata(path).unwrap().is_symlink()
+    }
+
+    #[test]
+    fn set_refuses_a_link_as_its_lock_and_creates_nothing() {
+        let dir = TempDir::new("agsync-test").unwrap();
+        let (file, target) = (dir.path().join("secrets.env"), dir.path().join("target"));
+        if !symlink(&target, &dir.path().join("secrets.env.lock")) {
+            return;
+        }
+        let error = set(&file, "A", "1").unwrap_err().to_string();
+        assert!(error.contains("secrets.env.lock é um link"), "{error}");
+        assert!(!target.exists() && !file.exists());
     }
 
     #[test]
