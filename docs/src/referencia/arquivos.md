@@ -20,7 +20,8 @@
 `machine.toml` e `secrets.env` precisam ser arquivos comuns. Com FIFO ou pasta no lugar, o
 comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado. O `secrets.env`
 também precisa ser um texto UTF-8 legível: sem isso o `apply` e o histórico falham citando o
-arquivo, e o `check.log` recebe o motivo no lugar da mensagem, que não há como mascarar.
+arquivo, e o `check.log` recebe o motivo no lugar da mensagem, que não há como mascarar. O BOM do UTF-8, que alguns editores gravam no começo do arquivo, é
+ignorado.
 
 ## Na pasta de dados
 

@@ -272,7 +272,8 @@ pub fn parse(text: &str) -> BTreeMap<String, String> {
 
 /// Name and value of one `NAME=value` line, or `None` for blanks, comments and junk.
 pub fn parse_line(line: &str) -> Option<(&str, &str)> {
-    let line = line.trim_end_matches('\r');
+    // Windows editors save UTF-8 with a BOM, which is not part of the first name.
+    let line = line.trim_start_matches('\u{feff}').trim_end_matches('\r');
     let trimmed = line.trim_start();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
@@ -612,6 +613,32 @@ mod tests {
         let written = std::fs::read_to_string(&log).unwrap();
         let new = written.lines().last().unwrap();
         assert!(named(new) && !new.contains("valor-7351"), "{new}");
+    }
+
+    #[test]
+    fn a_secrets_env_with_a_bom_is_read_as_without_it() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = crate::paths::Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let file = file_path(&dirs.config);
+        let name = "AGSYNC_TEST_BOM_TOK";
+        std::fs::write(&file, format!("\u{feff}{name}=valor-7351\n")).unwrap();
+
+        let secrets = Secrets::load(&file).unwrap();
+        assert_eq!(secrets.file_value(name), Some("valor-7351"));
+        assert_eq!(super::file::names(&file).unwrap(), [name]);
+        assert!(!redact_for_log("falha valor-7351", &dirs.config).contains("valor-7351"));
+        crate::checklog::write(&dirs, "falha com valor-7351");
+        let written = std::fs::read_to_string(crate::checklog::path(&dirs)).unwrap();
+        assert!(!written.contains("valor-7351"), "{written}");
+
+        // `secret set` of the first name replaces its line instead of adding a second one.
+        super::file::set(&file, name, "outro-7351").unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text, format!("{name}=outro-7351\n"));
     }
 
     #[test]
