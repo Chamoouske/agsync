@@ -134,6 +134,7 @@ fn build_within(
     limit: Duration,
 ) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
+        crate::own::check_folder(parent)?;
         crate::own::create_dir_all(parent)?;
     }
     // The name is new on every build: what is already there, a link included, is not written.

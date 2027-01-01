@@ -11,6 +11,7 @@ pub fn copy(file: &Path, dir: &Path, label: &str) -> anyhow::Result<()> {
     if !file.is_file() {
         return Ok(());
     }
+    crate::own::check_folder(dir)?;
     let mut millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())

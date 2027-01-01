@@ -361,6 +361,11 @@ fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
 
 fn check_backups(checks: &mut Report, dirs: &Dirs) {
     let dir = dirs.backups();
+    // Before anything is asked of it: the question writes a file in the folder.
+    if let Err(e) = crate::own::check_folder(&dir) {
+        checks.problem(&format!("{e:#}"));
+        return;
+    }
     if !dir.is_dir() {
         return;
     }

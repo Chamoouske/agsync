@@ -131,6 +131,7 @@ fn move_to_backup(dir: &Path, backups: &Path, label: &str) -> anyhow::Result<()>
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let dest = backups.join(format!("{label}-{millis}"));
+    crate::own::check_folder(backups)?;
     crate::own::create_dir_all(backups)?;
     if std::fs::rename(dir, &dest).is_ok() {
         return Ok(());

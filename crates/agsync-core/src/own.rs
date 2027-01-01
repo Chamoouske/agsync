@@ -68,7 +68,7 @@ pub fn give(_: &Path) {}
 pub fn is_hidden_from_user(owner: u32) -> bool {
     use std::os::unix::fs::MetadataExt;
     let uid = |path: &Path| std::fs::metadata(path).ok().map(|found| found.uid());
-    if owner == 0 || uid(Path::new("/proc/self")) != Some(0) {
+    if owner == 0 || !runs_as_root() {
         return false;
     }
     let home = crate::paths::home().ok().and_then(|home| uid(&home));
@@ -145,6 +145,40 @@ pub fn discard(dir: &Path) -> std::io::Result<()> {
         aside.display()
     );
     Ok(())
+}
+
+/// An error for a folder of agsync that is a link root must not go through: one that leads
+/// nowhere, or to a folder of someone else than the owner of the folder the link is in. Through
+/// it root would change, delete or close what is not the user's. Without root, the system itself
+/// keeps the folders of others safe.
+#[cfg(unix)]
+pub fn check_folder(dir: &Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    if !dir.is_symlink() || !runs_as_root() {
+        return Ok(());
+    }
+    let owner = |folder: &Path| {
+        let found = std::fs::metadata(folder).ok()?;
+        found.is_dir().then(|| found.uid())
+    };
+    let there = owner(dir);
+    anyhow::ensure!(
+        there.is_some() && there == dir.parent().and_then(owner),
+        "{} é um link que não leva a uma pasta do mesmo dono; como root, nada é feito através dele",
+        dir.display()
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub fn check_folder(_: &Path) -> anyhow::Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn runs_as_root() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self").is_ok_and(|found| found.uid() == 0)
 }
 
 /// `std::fs::create_dir_all`, with each folder it makes given to the user.

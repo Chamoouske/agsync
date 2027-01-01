@@ -34,6 +34,7 @@ pub fn write(dirs: &Dirs, text: &str) {
 /// its own.
 pub fn append(path: &Path, line: &str, max: u64) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
+        crate::own::check_folder(dir)?;
         crate::own::create_dir_all(dir).with_context(|| format!("criar {}", dir.display()))?;
     }
     // Before rotating, which would move a link aside.

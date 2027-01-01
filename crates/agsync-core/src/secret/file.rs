@@ -181,6 +181,7 @@ fn write_then_rename(
 /// Linux: mode 0700. Windows: a protected DACL with one inheritable entry for the
 /// current user, so files copied in later get it too.
 pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
+    crate::own::check_folder(dir)?;
     crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {

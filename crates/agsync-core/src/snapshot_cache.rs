@@ -30,6 +30,7 @@ const COMMITTED: &str = "committed";
 /// Files of `url` at `sha`: the cached tree when there is one, else checked out once
 /// (from `git_ref`, see [`crate::git::checkout`]) and kept. A hit marks the entry as used.
 pub fn open(dir: &Path, url: &str, git_ref: &str, sha: &str) -> anyhow::Result<PathBuf> {
+    crate::own::check_folder(dir)?;
     let entry = entry(dir, url, sha);
     let now = SystemTime::now();
     if is_complete(&entry) {
