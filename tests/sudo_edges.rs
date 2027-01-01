@@ -79,6 +79,73 @@ fn find(dir: &Path, name: &str) -> Vec<PathBuf> {
 }
 
 #[test]
+fn a_folder_that_is_a_link_to_anothers_is_left_alone() {
+    let Some(env) = sudo_env() else { return };
+    let yaml =
+        |arg: &str| format!("version: 1\nmcps:\n  m:\n    command: echo\n    args: [{arg}]\n");
+    init(&env, &yaml("a0"));
+    env.ok(&["apply", "--yes"]);
+    let target = env.root.path().join("target");
+    // Old enough for `retention` to delete, were it to go there.
+    let old: Vec<String> = (1..=12).map(|n| format!("claude.json.{n}")).collect();
+    let mut round = 0;
+    let mut next = || {
+        round += 1;
+        env.push(&yaml(&format!("b{round}")));
+    };
+    for name in ["backups", "logs", "snapshots"] {
+        let dir = env.data.join(name);
+        let kept = env.root.path().join("kept");
+        if dir.exists() {
+            std::fs::rename(&dir, &kept).unwrap();
+        }
+        for other in [0, THIRD] {
+            std::fs::create_dir(&target).unwrap();
+            for file in &old {
+                std::fs::write(target.join(file), "x").unwrap();
+            }
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+            lchown(&target, Some(other), Some(other)).unwrap();
+            symlink(&target, &dir).unwrap();
+            next();
+            let (_, check) = env.agsync(&["check"]);
+            let (_, apply) = env.agsync(&["apply", "--yes"]);
+
+            let out = check + &apply;
+            assert!(out.contains(&dir.display().to_string()), "{name}: {out}");
+            let count = std::fs::read_dir(&target).unwrap().count();
+            assert_eq!(count, old.len(), "{name}: {out}");
+            let found = std::fs::metadata(&target).unwrap();
+            let kept_as = (found.uid(), found.mode() & 0o777);
+            assert_eq!(kept_as, (other, 0o755), "{name}");
+            std::fs::remove_dir_all(&target).unwrap();
+            std::fs::remove_file(&dir).unwrap();
+        }
+        // Leading nowhere: nothing is made behind it.
+        symlink(&target, &dir).unwrap();
+        next();
+        env.agsync(&["check"]);
+        env.agsync(&["apply", "--yes"]);
+        assert!(!target.exists(), "{name}");
+        std::fs::remove_file(&dir).unwrap();
+
+        // To a folder of the user, it is their choice.
+        std::fs::create_dir(&target).unwrap();
+        lchown(&target, Some(USER), Some(USER)).unwrap();
+        symlink(&target, &dir).unwrap();
+        next();
+        env.ok(&["check"]);
+        env.ok(&["apply", "--yes"]);
+        assert!(std::fs::read_dir(&target).unwrap().count() > 0, "{name}");
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::remove_dir_all(&target).unwrap();
+        if kept.exists() {
+            std::fs::rename(&kept, &dir).unwrap();
+        }
+    }
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.

@@ -62,6 +62,11 @@ fn prune_dir(dir: &Path, label_of: LabelOf, errors: &mut Vec<anyhow::Error>) -> 
             return 0;
         }
     };
+    // What is old there may be someone else's.
+    if let Err(e) = crate::own::check_folder(dir) {
+        errors.push(e);
+        return 0;
+    }
     let mut by_label: BTreeMap<String, Vec<(u128, PathBuf, bool)>> = BTreeMap::new();
     for entry in entries.flatten() {
         let Ok(kind) = entry.file_type() else {
