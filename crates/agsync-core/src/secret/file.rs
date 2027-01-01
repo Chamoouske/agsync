@@ -21,7 +21,7 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
     }
     let _lock = lock(path)?;
     let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
-    // Resolved once, so that what is read and what is written are the same file.
+    // Of a link, what is read and written is what it leads to, never the link itself.
     let file = if is_link {
         std::fs::canonicalize(path).with_context(|| {
             format!(
@@ -201,6 +201,24 @@ pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
     {
         super::acl::restrict_dir(dir)
     }
+}
+
+/// How to close a `secrets.env` that is a link, open to others: on Unix [`set`] keeps the mode of
+/// its file, so only `chmod` does. `None` without a link, on Windows and on a disk that refuses
+/// `chmod`, where what is said of any file holds.
+pub fn chmod_fix(path: &Path) -> Option<String> {
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
+    if !cfg!(unix) || !is_link {
+        return None;
+    }
+    let target = std::fs::canonicalize(path).ok()?;
+    if !crate::atomic::keeps_private(target.parent()?) {
+        return None;
+    }
+    let home = crate::paths::home().map(|home| home.display().to_string());
+    let target = target.display().to_string();
+    let word = crate::doctor::shell_word(&target, &home.unwrap_or_default());
+    Some(format!("rode `chmod 600 {word}`"))
 }
 
 /// True if only the current user can access the file or folder.

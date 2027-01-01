@@ -31,9 +31,16 @@ pub fn secret_set(name: &str, yes: bool) -> anyhow::Result<()> {
     let file = secret::file_path(&dirs.config);
     secret::file::set(&file, name, &value)?;
     if matches!(secret::file::is_private(&file), Ok(false)) {
+        let why = secret::file::chmod_fix(&file).map_or_else(
+            || {
+                ": o disco não deixa restringir a permissão (vfat ou CIFS); mude as opções da \
+                 montagem ou o arquivo de disco"
+                    .to_string()
+            },
+            |fix| format!("; {fix}"),
+        );
         eprintln!(
-            "aviso: {} pode ser lido por outros usuários: o disco não deixa restringir a permissão \
-             (vfat ou CIFS); mude as opções da montagem ou o arquivo de disco",
+            "aviso: {} pode ser lido por outros usuários{why}",
             file.display()
         );
     }

@@ -20,7 +20,8 @@
 Um `secrets.env` que é um link continua link: o `secret set` grava no arquivo de destino. No
 Linux, o destino mantém o dono e a permissão; no Windows, ele passa a ser acessível só por quem
 rodou o comando, como o `secrets.env` sem link. Um link que não leva a um arquivo é um erro e nada
-é gravado.
+é gravado. Se o destino pode ser lido por outros usuários, o `secret set` e o `doctor` mandam
+rodar `chmod 600` nele.
 
 `machine.toml` e `secrets.env` precisam ser arquivos comuns. Com FIFO ou pasta no lugar, o
 comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado. O `secrets.env`
