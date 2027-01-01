@@ -139,3 +139,18 @@ fn every_agent_names_its_malformed_config() {
         assert_warns(&out, file, "inválido");
     }
 }
+
+#[test]
+fn a_blank_claude_settings_is_no_problem() {
+    let env = env();
+    let settings = env.claude_dir.join("settings.json");
+    let named = |out: &str| out.contains(&settings.display().to_string());
+    for blank in ["", " \r\n\t\n"] {
+        std::fs::write(&settings, blank).unwrap();
+        let (_, out) = doctor(&env);
+        assert!(!named(&out), "{blank:?}:\n{out}");
+    }
+    std::fs::write(&settings, "{").unwrap();
+    let (_, out) = doctor(&env);
+    assert_warns(&out, &settings, "inválido");
+}

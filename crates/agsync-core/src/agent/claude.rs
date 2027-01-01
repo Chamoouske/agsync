@@ -132,7 +132,7 @@ impl Claude {
 
     fn servers(&self) -> anyhow::Result<std::rc::Rc<serde_json::Map<String, serde_json::Value>>> {
         self.servers.get(|| {
-            let text = match std::fs::read_to_string(&self.config_file) {
+            let text = match crate::regular::read_to_string(&self.config_file) {
                 Ok(text) => text,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     return Ok(Default::default());
@@ -152,10 +152,17 @@ impl Claude {
         Ok(self.servers()?.contains_key(name))
     }
 
+    /// The CLI reads both files in any call, and would wait on a FIFO until the time limit.
+    fn check_cli_configs(&self) -> anyhow::Result<()> {
+        crate::regular::check(&self.config_file)?;
+        crate::regular::check(&self.settings_file)
+    }
+
     /// Runs one `claude` call. Output is only echoed when it cannot hold secrets.
     fn run(&self, args: &[&str], show_output: bool) -> anyhow::Result<()> {
         self.cache.take();
         self.servers.clear();
+        self.check_cli_configs()?;
         let mut cmd = crate::process::command(&self.exe);
         cmd.args(args);
         let what = format!("claude {}", args.get(..2).unwrap_or(args).join(" "));
@@ -172,6 +179,7 @@ impl Claude {
         if let Some(list) = &self.cache.borrow().marketplaces {
             return Ok(list.clone());
         }
+        self.check_cli_configs()?;
         let list: Vec<MarketplaceEntry> = cli::json(
             self.command(&["plugin", "marketplace", "list", "--json"]),
             "claude plugin marketplace list",
@@ -184,6 +192,7 @@ impl Claude {
         if let Some(list) = &self.cache.borrow().plugins {
             return Ok(list.clone());
         }
+        self.check_cli_configs()?;
         let list: Vec<InstalledPlugin> = cli::json(
             self.command(&["plugin", "list", "--json"]),
             "claude plugin list",
@@ -364,6 +373,8 @@ impl Claude {
 
 impl Adapter for Claude {
     fn mcps(&self) -> anyhow::Result<BTreeMap<String, String>> {
+        // `status` and `apply` start here, and must not offer what the CLI cannot write.
+        crate::regular::check(&self.settings_file)?;
         let servers = self.servers()?;
         Ok(servers
             .iter()
@@ -395,11 +406,17 @@ impl Adapter for Claude {
     fn file_mcps(&self, file: &Path) -> anyhow::Result<BTreeMap<String, Option<McpSpec>>> {
         // `settings.json` holds no MCP, but must parse all the same.
         if file != self.config_file {
-            super::json_config::read(file)?;
+            // Blank is how a settings file starts out, not a broken one.
+            let blank = crate::regular::read_to_string(file).is_ok_and(|t| t.trim().is_empty());
+            if !blank {
+                super::json_config::read(file)?;
+            }
             return Ok(BTreeMap::new());
         }
-        let names = self.mcps()?.into_keys();
+        // Not `mcps`: a `settings.json` that is no file must not hide these entries.
+        let names: Vec<String> = self.servers()?.keys().cloned().collect();
         names
+            .into_iter()
             .map(|name| Ok((name.clone(), self.mcp_spec(&name)?)))
             .collect()
     }

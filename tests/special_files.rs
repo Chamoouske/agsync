@@ -235,3 +235,51 @@ fn a_build_mark_that_is_a_link_is_replaced_and_its_target_left_alone() {
         }
     }
 }
+
+#[test]
+fn a_fifo_as_an_agent_config_is_named_and_never_read() {
+    for (agent, file) in [
+        ("claude", "claude/.claude.json"),
+        ("claude", "claude/settings.json"),
+        ("codex", "codex/config.toml"),
+        ("hermes", "hermes/config.yaml"),
+        ("opencode", "opencode/opencode.json"),
+        ("opencode", "opencode/opencode.jsonc"),
+        ("agy", "home/.gemini/config/mcp_config.json"),
+    ] {
+        let mut env = Env::new();
+        let file = match file.split_once('/').unwrap() {
+            ("claude", name) => env.claude_dir.join(name),
+            ("codex", name) => env.codex_dir.join(name),
+            ("hermes", name) => env.hermes_dir.join(name),
+            ("opencode", name) => env.opencode_dir.join(name),
+            (_, name) => env.home.join(name),
+        };
+        let bin = env.root.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        // Like the real one, the CLI reads the config it is asked about.
+        let cli = bin.join(agent);
+        let script = format!(
+            "#!/bin/sh\ncat '{}' >/dev/null\necho '[]'\n",
+            file.display()
+        );
+        std::fs::write(&cli, script).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        env.path = Some(format!("{}:/usr/bin:/bin", bin.display()).into());
+        git(&env.remote, &["init", "-q", "-b", "main"]);
+        env.push("version: 1\nmcps:\n  m:\n    command: echo\n");
+        let remote = env.remote.to_string_lossy().to_string();
+        env.ok(&["init", &remote, "--profile", "work"]);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        put_fifo(&file);
+
+        assert_cites(
+            &env,
+            &file,
+            &[&["status"], &["apply", "--yes"], &["doctor"]],
+        );
+        for args in [&["diff"][..], &["check"], &["uninstall", "--yes"]] {
+            ends(&env, args);
+        }
+    }
+}

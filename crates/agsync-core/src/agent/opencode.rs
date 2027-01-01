@@ -84,7 +84,7 @@ impl OpenCode {
     fn cut(&self, name: &str, keep_v2: Option<&Path>) -> anyhow::Result<()> {
         self.servers.clear();
         for file in self.files() {
-            let text = match std::fs::read_to_string(&file) {
+            let text = match crate::regular::read_to_string(&file) {
                 Ok(text) => text,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
@@ -301,7 +301,7 @@ fn entries(file: &Path) -> anyhow::Result<BTreeMap<String, Value>> {
 
 /// JSONC file as a JSON value; `None` when the file or its value is missing.
 fn read(file: &Path) -> anyhow::Result<Option<Value>> {
-    let text = match std::fs::read_to_string(file) {
+    let text = match crate::regular::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),

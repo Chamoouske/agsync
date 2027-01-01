@@ -69,7 +69,7 @@ impl Codex {
 
     fn read_text(&self) -> anyhow::Result<String> {
         let file = self.config_file();
-        match std::fs::read_to_string(&file) {
+        match crate::regular::read_to_string(&file) {
             Ok(text) => Ok(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
             Err(e) => Err(e).with_context(|| format!("ler {}", file.display())),
