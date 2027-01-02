@@ -156,6 +156,63 @@ fn a_folder_that_is_a_link_to_anothers_is_left_alone() {
 }
 
 #[test]
+fn a_cache_folder_that_is_a_link_to_anothers_stops_the_command() {
+    let Some(env) = sudo_env() else { return };
+    let source = env.root.path().join("source");
+    std::fs::create_dir_all(source.join("hello")).unwrap();
+    git(&source, &["init", "-q", "-b", "main"]);
+    std::fs::write(source.join("hello").join("SKILL.md"), "x").unwrap();
+    git(&source, &["add", "-A"]);
+    git(&source, &["commit", "-q", "-m", "x"]);
+    let yaml = format!(
+        "version: 1\nskills:\n  - git: \"{}\"\n    ref: main\n    path: hello\n",
+        source.display()
+    );
+    init(&env, "version: 1\n");
+    env.push(&yaml);
+    let target = env.root.path().join("target");
+    for name in ["skills", "sources"] {
+        let dir = env.data.join(name);
+        let cited = dir.display().to_string();
+        for other in [0, THIRD] {
+            // What a cleanup of the cache would take for a stale entry.
+            let entry = target.join("name").join("id");
+            std::fs::create_dir_all(&entry).unwrap();
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+            lchown(&target, Some(other), Some(other)).unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            symlink(&target, &dir).unwrap();
+
+            for args in [&["status"][..], &["apply", "--yes"]] {
+                let (ok, out) = env.agsync(args);
+                assert!(entry.is_dir(), "{name} {args:?}: {out}");
+                assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1, "{out}");
+                assert!(!ok && out.contains(&cited), "{name} {args:?}: {out}");
+            }
+            let found = std::fs::metadata(&target).unwrap();
+            assert_eq!((found.uid(), found.mode() & 0o777), (other, 0o755));
+            std::fs::remove_dir_all(&target).unwrap();
+            std::fs::remove_file(&dir).unwrap();
+        }
+        // Leading nowhere: nothing is made behind it.
+        symlink(&target, &dir).unwrap();
+        let (ok, out) = env.agsync(&["apply", "--yes"]);
+        assert!(!ok && out.contains(&cited), "{name}: {out}");
+        assert!(!target.exists(), "{name}: {out}");
+        std::fs::remove_file(&dir).unwrap();
+
+        // To a folder of the user, it is their choice.
+        std::fs::create_dir(&target).unwrap();
+        lchown(&target, Some(USER), Some(USER)).unwrap();
+        symlink(&target, &dir).unwrap();
+        env.ok(&["apply", "--yes"]);
+        assert!(std::fs::read_dir(&target).unwrap().count() > 0, "{name}");
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::remove_dir_all(&target).unwrap();
+    }
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.

@@ -277,6 +277,9 @@ impl Report {
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache(), &resolver)?;
         let imported_mcps = ImportedMcps(composed.imported_mcps.clone());
         let manifest = &composed.manifest;
+        // Their content is written and deleted: as root, never through a link to another's.
+        crate::own::check_folder(&dirs.sources())?;
+        crate::own::check_folder(&dirs.skill_cache())?;
         let sources = Resolved::new(manifest, &machine.profiles, &dirs, &resolver);
         let mut skipped = sources.skipped.clone();
         skipped.extend(composed.skipped.iter().cloned());

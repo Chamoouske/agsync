@@ -51,6 +51,7 @@ pub fn ensure_cache(
     hash: &str,
     backups: &Path,
 ) -> anyhow::Result<PathBuf> {
+    crate::own::check_folder(cache_root)?;
     let dir = cache_root.join(name).join(hash);
     if dir.is_dir() {
         if hash_dir(&dir).ok().as_deref() == Some(hash) {

@@ -60,7 +60,7 @@ Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes
 
 Nomes sem timestamp, como `legacy-<data>/`, e os outros logs (`check.log`, `app.log`) não entram na poda. Um `apply` com falha não apaga nada.
 
-As pastas `backups/`, `logs/` e `snapshots/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
+As pastas `backups/`, `logs/`, `snapshots/`, `skills/` e `sources/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
 
 O `uninstall` apaga `state.json` e `pending.json`; com `--purge`, apaga as duas pastas inteiras.
 
