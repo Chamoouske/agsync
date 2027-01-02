@@ -134,9 +134,11 @@ fn build_within(
     limit: Duration,
 ) -> anyhow::Result<()> {
     if let Some(parent) = log.parent() {
+        crate::own::check_folder(parent)?;
         crate::own::create_dir_all(parent)?;
     }
-    let file = File::create(log).with_context(|| format!("criar log {}", log.display()))?;
+    // The name is new on every build: what is already there, a link included, is not written.
+    let file = File::create_new(log).with_context(|| format!("criar log {}", log.display()))?;
     crate::own::give(log);
     let out = Arc::new(BuildLog {
         file: Mutex::new(BufWriter::new(file)),
@@ -404,6 +406,32 @@ mod tests {
         let log = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap();
         let text = std::fs::read_to_string(log.path()).unwrap();
         assert!(text.contains("antes") && text.contains("exit 4"), "{text}");
+    }
+
+    #[test]
+    fn a_build_log_that_is_a_link_stops_the_build_and_leaves_the_target() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let (log, target) = (tmp.path().join("build.log"), tmp.path().join("target"));
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target, &log);
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&target, &log);
+        // Windows without developer mode cannot make links.
+        if linked.is_err() {
+            return;
+        }
+        let commands = vec!["echo saida".to_string()];
+        for old in [None, Some("valor-antigo\n")] {
+            if let Some(old) = old {
+                std::fs::write(&target, old).unwrap();
+            }
+            let error = build_within(tmp.path(), &commands, &log, Duration::from_secs(20))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("build.log"), "{error}");
+            assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), old);
+            assert!(!is_built(tmp.path(), &commands));
+        }
     }
 
     #[test]

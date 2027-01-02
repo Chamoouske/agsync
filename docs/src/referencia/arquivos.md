@@ -14,11 +14,20 @@
 |---|---|
 | `machine.toml` | repo, ref, perfis e intervalo do `check`; veja [machine.toml](machine-toml.md) |
 | `secrets.env` | valores de `${VAR}`, uma linha `NOME=valor` por segredo; acessível só pelo usuário |
-| `secrets.env.lock` | arquivo vazio; só uma gravação por vez altera o `secrets.env` |
+| `secrets.env.lock` | arquivo vazio; só uma gravação por vez altera o `secrets.env`. Se for um link, o comando falha e nada é criado: apague-o |
 | `secrets.key` | chave aleatória desta máquina para as impressões HMAC dos segredos no `state.json`; criada no primeiro `apply` que grava um valor do `secrets.env`; acessível só pelo usuário |
 
+Um `secrets.env` que é um link continua link: o `secret set` grava no arquivo de destino. No
+Linux, o destino mantém o dono e a permissão; no Windows, ele passa a ser acessível só por quem
+rodou o comando, como o `secrets.env` sem link. Um link que não leva a um arquivo é um erro e nada
+é gravado. Se o destino pode ser lido por outros usuários, o `secret set` e o `doctor` mandam
+rodar `chmod 600` nele.
+
 `machine.toml` e `secrets.env` precisam ser arquivos comuns. Com FIFO ou pasta no lugar, o
-comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado.
+comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado. O `secrets.env`
+também precisa ser um texto UTF-8 legível: sem isso o `apply` e o histórico falham citando o
+arquivo, e o `check.log` recebe o motivo no lugar da mensagem, que não há como mascarar. O BOM do UTF-8, que alguns editores gravam no começo do arquivo, é
+ignorado.
 
 ## Na pasta de dados
 
@@ -30,10 +39,10 @@ comando que os lê falha citando o caminho, sem abrir; o `hook` fica calado.
 | `watch.json` | o último commit planejado e as fontes móveis que ele usou; deixa o `check` parar depois do `ls-remote` quando nada mudou |
 | `last-check` | o mtime marca o último `check` que alcançou o remoto |
 | `hook-started-check` | o mtime marca o último `check` disparado pelo `hook` |
-| `agsync.lock` | só uma execução por vez escreve state e pendências |
-| `logs/check.log` | uma linha por evento do `check`, sem segredos; renomeado para `check.log.1` acima de 1 MB |
+| `agsync.lock` | só uma execução por vez escreve state e pendências. Se for um link, o comando falha e nada é criado: apague-o |
+| `logs/check.log` | uma linha por evento do `check`, sem segredos; renomeado para `check.log.1` acima de 1 MB. Se for um link, pasta ou FIFO, nada é gravado e o aviso cita o arquivo: apague-o (vale também para `app.log`) |
 | `logs/app.log` | log do app desktop: uma linha por evento (início, falhas, apply); renomeado para `app.log.1` acima de 1 MB; sem segredos. Detalhes em [`crates/agsync-desktop/README.md`](https://github.com/Chamoouske/agsync/blob/stage/crates/agsync-desktop/README.md) |
-| `logs/build-<nome>-<sha>-<ms>.log` | saída de cada build de MCP com `source`, sem segredos (valores resolvidos e usuário:token de URL viram `***`) |
+| `logs/build-<nome>-<sha>-<ms>.log` | saída de cada build de MCP com `source`, sem segredos (valores resolvidos e usuário:token de URL viram `***`). O arquivo é sempre novo: se já houver algo com o nome, o build falha |
 | `backups/` | cópias com timestamp dos arquivos de config dos agentes e dos perfis de shell, feitas antes de cada mudança; `legacy-<data>/` do `migrate-legacy`; acessível só pelo usuário |
 | `skills/` | cache das pastas de skill, por conteúdo; os agentes recebem links para cá |
 | `sources/<nome>/<sha>/` | checkouts das fontes git dos MCPs com `source` |
@@ -50,6 +59,8 @@ Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes
 - em `logs/`, cada `build-<nome>-<sha>-<ms>.log` conta pelo `<nome>`, então os builds de um MCP em commits diferentes dividem as 10 vagas.
 
 Nomes sem timestamp, como `legacy-<data>/`, e os outros logs (`check.log`, `app.log`) não entram na poda. Um `apply` com falha não apaga nada.
+
+As pastas `backups/`, `logs/` e `snapshots/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
 
 O `uninstall` apaga `state.json` e `pending.json`; com `--purge`, apaga as duas pastas inteiras.
 

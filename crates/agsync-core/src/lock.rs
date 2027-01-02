@@ -36,20 +36,9 @@ impl Lock {
 }
 
 fn open(dirs: &Dirs) -> anyhow::Result<File> {
-    let path = dirs.lock_file();
     crate::own::create_dir_all(&dirs.data)
         .with_context(|| format!("criar {}", dirs.data.display()))?;
-    let of_root = crate::own::is_root(&path);
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .with_context(|| format!("abrir {}", path.display()))?;
-    if !of_root {
-        crate::own::give(&path);
-    }
-    Ok(file)
+    crate::regular::open_own(&dirs.lock_file(), OpenOptions::new().write(true))
 }
 
 #[cfg(test)]
@@ -67,6 +56,28 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         None
+    }
+
+    #[test]
+    fn a_link_is_refused_and_its_target_never_created() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.data).unwrap();
+        let target = tmp.path().join("target");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target, dirs.lock_file());
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&target, dirs.lock_file());
+        // Windows without developer mode cannot make links.
+        if linked.is_err() {
+            return;
+        }
+        let error = Lock::try_take(&dirs).unwrap_err().to_string();
+        assert!(error.contains("agsync.lock é um link"), "{error}");
+        assert!(!target.exists());
     }
 
     #[test]

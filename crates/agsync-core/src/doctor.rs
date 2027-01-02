@@ -14,6 +14,7 @@ use crate::source;
 
 mod agsync_path;
 mod exposed_config;
+pub(crate) use exposed_config::shell_word;
 mod wrapper_path;
 
 /// How bad one check is; only `Problem` makes the exit code 1.
@@ -318,11 +319,9 @@ fn check_secrets_file(checks: &mut Report, dirs: &Dirs) {
         checks.problem(&format!("{} não é um arquivo comum", file.display()));
         return;
     }
-    check_private(
-        checks,
-        &file,
-        "rode `agsync secret set <NOME>` para regravar com permissão restrita",
-    );
+    let fix = secret::file::chmod_fix(&file);
+    let rewrite = "rode `agsync secret set <NOME>` para regravar com permissão restrita";
+    check_private(checks, &file, fix.as_deref().unwrap_or(rewrite));
     let key = secret::key::path(&dirs.config);
     if key.is_file() {
         check_private(
@@ -347,7 +346,14 @@ fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
         Ok(false) => checks.problem(&format!(
             "{} pode ser lido por outros usuários; {}",
             file.display(),
-            open_disk(file.parent()).unwrap_or(fix)
+            // A link is closed where it leads.
+            open_disk(
+                std::fs::canonicalize(file)
+                    .ok()
+                    .as_deref()
+                    .and_then(|t| t.parent())
+            )
+            .unwrap_or(fix)
         )),
         Err(e) => checks.problem(&format!("permissão de {}: {e:#}", file.display())),
     }
@@ -355,6 +361,11 @@ fn check_private(checks: &mut Report, file: &std::path::Path, fix: &str) {
 
 fn check_backups(checks: &mut Report, dirs: &Dirs) {
     let dir = dirs.backups();
+    // Before anything is asked of it: the question writes a file in the folder.
+    if let Err(e) = crate::own::check_folder(&dir) {
+        checks.problem(&format!("{e:#}"));
+        return;
+    }
     if !dir.is_dir() {
         return;
     }

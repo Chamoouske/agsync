@@ -10,7 +10,8 @@ use serde::Serialize;
 
 use super::{parse, parse_line, valid_name};
 
-/// Sets `name=value` in the file, keeping every other line as it was.
+/// Sets `name=value` in the file, keeping every other line as it was. A link stays one: the file
+/// it leads to is rewritten, and on Unix keeps its owner and permissions.
 pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
     if !valid_name(name) {
         anyhow::bail!("nome '{name}' inválido (use letras, números e _)");
@@ -19,18 +20,35 @@ pub fn set(path: &Path, name: &str, value: &str) -> anyhow::Result<()> {
         anyhow::bail!("o valor não pode ter quebra de linha");
     }
     let _lock = lock(path)?;
-    let (old, roots_alone, owner) = match crate::regular::read_owned(path) {
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
+    // Of a link, what is read and written is what it leads to, never the link itself.
+    let file = if is_link {
+        std::fs::canonicalize(path).with_context(|| {
+            format!(
+                "{} é um link que não leva a um arquivo; nada foi gravado",
+                path.display()
+            )
+        })?
+    } else {
+        path.to_path_buf()
+    };
+    let (old, roots_alone, owner) = match crate::regular::read_owned(&file) {
         Ok(found) => found,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), false, 0),
         Err(e) => return Err(e).with_context(|| format!("ler {}", path.display())),
     };
     // Here too: in a folder of theirs the new file would be root's, and the owner would lose it.
     super::refuse_anothers(path, owner)?;
-    // A link to a file only root reads: what it holds stays root's in the new file.
+    let text = with_value(&old, name, value);
+    // Windows has no owner or mode to keep: the file gets the same private ACL as any other.
+    if is_link && cfg!(unix) {
+        return crate::atomic::write_user_file(&file, text.as_bytes());
+    }
+    // Only root reads it, through a folder that is a link: what it holds stays root's.
     write_owned(
-        path,
-        with_value(&old, name, value).as_bytes(),
-        !roots_alone && !crate::own::is_root(path),
+        &file,
+        text.as_bytes(),
+        !roots_alone && !crate::own::is_root(&file),
         owner,
     )
 }
@@ -42,16 +60,7 @@ fn lock(path: &Path) -> anyhow::Result<File> {
     crate::own::create_dir_all(parent)
         .with_context(|| format!("criar pasta {}", parent.display()))?;
     let lock = path.with_extension("env.lock");
-    let of_root = crate::own::is_root(&lock);
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock)
-        .with_context(|| format!("abrir {}", lock.display()))?;
-    if !of_root {
-        crate::own::give(&lock);
-    }
+    let file = crate::regular::open_own(&lock, std::fs::OpenOptions::new().write(true))?;
     file.lock()
         .with_context(|| format!("travar {}", lock.display()))?;
     Ok(file)
@@ -172,6 +181,7 @@ fn write_then_rename(
 /// Linux: mode 0700. Windows: a protected DACL with one inheritable entry for the
 /// current user, so files copied in later get it too.
 pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
+    crate::own::check_folder(dir)?;
     crate::own::create_dir_all(dir).with_context(|| format!("criar pasta {}", dir.display()))?;
     #[cfg(unix)]
     {
@@ -182,6 +192,24 @@ pub fn private_dir(dir: &Path) -> anyhow::Result<()> {
     {
         super::acl::restrict_dir(dir)
     }
+}
+
+/// How to close a `secrets.env` that is a link, open to others: on Unix [`set`] keeps the mode of
+/// its file, so only `chmod` does. `None` without a link, on Windows and on a disk that refuses
+/// `chmod`, where what is said of any file holds.
+pub fn chmod_fix(path: &Path) -> Option<String> {
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
+    if !cfg!(unix) || !is_link {
+        return None;
+    }
+    let target = std::fs::canonicalize(path).ok()?;
+    if !crate::atomic::keeps_private(target.parent()?) {
+        return None;
+    }
+    let home = crate::paths::home().map(|home| home.display().to_string());
+    let target = target.display().to_string();
+    let word = crate::doctor::shell_word(&target, &home.unwrap_or_default());
+    Some(format!("rode `chmod 600 {word}`"))
 }
 
 /// True if only the current user can access the file or folder.
@@ -249,6 +277,76 @@ mod tests {
         }
         OPEN_DISK.set(false);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "A=1\n");
+    }
+
+    /// `false` when this user may not create symlinks, as on Windows without developer mode.
+    fn symlink(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(target, link);
+        if let Err(e) = &made {
+            eprintln!("SKIP: sem symlink: {e}");
+        }
+        made.is_ok()
+    }
+
+    fn is_link(path: &Path) -> bool {
+        std::fs::symlink_metadata(path).unwrap().is_symlink()
+    }
+
+    #[test]
+    fn set_refuses_a_link_as_its_lock_and_creates_nothing() {
+        let dir = TempDir::new("agsync-test").unwrap();
+        let (file, target) = (dir.path().join("secrets.env"), dir.path().join("target"));
+        if !symlink(&target, &dir.path().join("secrets.env.lock")) {
+            return;
+        }
+        let error = set(&file, "A", "1").unwrap_err().to_string();
+        assert!(error.contains("secrets.env.lock é um link"), "{error}");
+        assert!(!target.exists() && !file.exists());
+    }
+
+    #[test]
+    fn set_through_a_link_keeps_it_and_writes_the_file_behind_it() {
+        let dir = TempDir::new("agsync-test").unwrap();
+        let (real, cfg) = (dir.path().join("real"), dir.path().join("cfg"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&cfg).unwrap();
+        let (target, link) = (real.join("shared.env"), cfg.join("secrets.env"));
+        std::fs::write(&target, "A=1\n").unwrap();
+        #[cfg(unix)]
+        let mode = |bits| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(bits)).unwrap()
+        };
+        #[cfg(unix)]
+        mode(0o640);
+        if !symlink(&target, &link) {
+            return;
+        }
+        set(&link, "B", "2").unwrap();
+        assert!(is_link(&link));
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "A=1\nB=2\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let kept = std::fs::metadata(&target).unwrap().permissions().mode();
+            assert_eq!(kept & 0o777, 0o640);
+        }
+    }
+
+    #[test]
+    fn set_through_a_link_to_no_file_writes_nothing() {
+        let dir = TempDir::new("agsync-test").unwrap();
+        let link = dir.path().join("secrets.env");
+        let target = dir.path().join("gone.env");
+        if !symlink(&target, &link) {
+            return;
+        }
+        let error = format!("{:#}", set(&link, "B", "2").unwrap_err());
+        assert!(error.contains(&link.display().to_string()), "{error}");
+        assert!(is_link(&link) && !target.exists());
     }
 
     #[test]

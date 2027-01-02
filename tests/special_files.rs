@@ -35,7 +35,7 @@ fn applied_env() -> Env {
 }
 
 fn put_fifo(file: &Path) {
-    std::fs::remove_file(file).unwrap();
+    let _ = std::fs::remove_file(file);
     let made = Command::new("mkfifo").arg(file).status();
     assert!(made.unwrap().success());
 }
@@ -125,7 +125,167 @@ fn a_fifo_as_secrets_env_is_named_and_never_read() {
     for args in [&["status"][..], &["diff"], &["check"]] {
         ends(&env, args);
     }
-    assert!(agsync_core::secret::file_values(&env.config).is_empty());
+    // Without the values nothing can be masked: no log line is shown or written as it is.
+    assert!(agsync_core::secret::file_values(&env.config).is_err());
+    let dirs = Dirs {
+        config: env.config.clone(),
+        data: env.data.clone(),
+    };
+    let error = format!("{:#}", agsync_core::history::load(&dirs).unwrap_err());
+    assert!(error.contains(REASON), "{error}");
+    agsync_core::checklog::write(&dirs, "falha com valor-7351");
+    let log = env.check_log();
+    assert!(log.contains(REASON) && !log.contains("valor-7351"), "{log}");
+}
+
+#[test]
+fn secret_set_through_a_link_to_no_regular_file_names_the_link_and_keeps_it() {
+    let env = applied_env();
+    let link = env.config.join("secrets.env");
+    let fifo = env.root.path().join("fifo");
+    put_fifo(&fifo);
+    for (target, why) in [
+        (fifo.as_path(), REASON),
+        (env.root.path(), REASON),
+        (Path::new("/dev/zero"), REASON),
+        (&env.root.path().join("gone"), "não leva a um arquivo"),
+    ] {
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let out = ends(&env, &["secret", "set", "A"]);
+        assert!(
+            out.contains(&link.display().to_string()) && out.contains(why),
+            "{target:?}:\n{out}"
+        );
+        assert_eq!(std::fs::read_link(&link).unwrap(), target);
+    }
+}
+
+#[test]
+fn a_fifo_as_secrets_key_or_imported_mcps_is_named_and_never_read() {
+    for file in [
+        |env: &Env| env.config.join("secrets.key"),
+        |env: &Env| env.data.join("imported-mcps.json"),
+    ] {
+        let env = applied_env();
+        let file = file(&env);
+        put_fifo(&file);
+        assert_cites(
+            &env,
+            &file,
+            &[&["status"], &["diff"], &["apply", "--yes"], &["check"]],
+        );
+        ends(&env, &["doctor"]);
+        ends(&env, &["mcp-run", "m", "--", "true"]);
+        ends(&env, &["secret", "set", "A"]);
+    }
+}
+
+#[test]
+fn a_fifo_as_a_lock_is_named_and_never_opened() {
+    let env = applied_env();
+    let file = env.data.join("agsync.lock");
+    put_fifo(&file);
+    assert_cites(
+        &env,
+        &file,
+        &[&["apply", "--yes"], &["check"], &["rollback", "--yes"]],
+    );
+
+    let env = applied_env();
+    let file = env.config.join("secrets.env.lock");
+    put_fifo(&file);
+    assert_cites(&env, &file, &[&["secret", "set", "A"]]);
+}
+
+#[test]
+fn a_link_or_a_folder_as_a_lock_is_named_and_creates_nothing() {
+    let env = applied_env();
+    let target = env.root.path().join("target");
+    let locks: [(_, &[&[&str]]); 2] = [
+        (
+            env.data.join("agsync.lock"),
+            &[&["apply", "--yes"], &["check"], &["rollback", "--yes"]],
+        ),
+        (
+            env.config.join("secrets.env.lock"),
+            &[&["secret", "set", "A"]],
+        ),
+    ];
+    for (file, commands) in locks {
+        let cited = file.display().to_string();
+        let _ = std::fs::remove_file(&file);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        for args in commands {
+            let out = ends(&env, args);
+            assert!(
+                out.contains(&cited) && out.contains("é um link"),
+                "{args:?}:\n{out}"
+            );
+            assert!(!target.exists(), "{args:?} created the target:\n{out}");
+        }
+        let _ = std::fs::remove_file(&file);
+        std::fs::create_dir(&file).unwrap();
+        assert_cites(&env, &file, commands);
+        std::fs::remove_dir(&file).unwrap();
+    }
+}
+
+#[test]
+fn a_log_that_is_a_link_a_folder_or_a_fifo_is_named_and_left_alone() {
+    let env = applied_env();
+    let target = env.root.path().join("target");
+    let mut round = 0;
+    let check_log = env.data.join("logs").join("check.log");
+    let pending = env.data.join("pending.json");
+    std::fs::create_dir_all(env.data.join("logs")).unwrap();
+    for file in [check_log.clone(), env.notify_log()] {
+        let cited = file.display().to_string();
+        for (kind, reason) in [
+            ("broken", "é um link"),
+            ("link", "é um link"),
+            ("folder", "não é um arquivo comum"),
+            ("fifo", "não é um arquivo comum"),
+        ] {
+            let _ = std::fs::remove_file(&file);
+            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(&pending);
+            // A new commit with something pending, so the check notifies.
+            round += 1;
+            let yaml = "version: 1\nprofiles: [work]\nmcps:\n  m:\n    command: echo\n";
+            env.push(&format!("{yaml}    args: [c{round}]\n"));
+            match kind {
+                "folder" => std::fs::create_dir(&file).unwrap(),
+                "fifo" => put_fifo(&file),
+                _ => std::os::unix::fs::symlink(&target, &file).unwrap(),
+            }
+            if kind == "link" {
+                std::fs::write(&target, "valor-antigo\n").unwrap();
+            }
+
+            let mut out = ends(&env, &["check"]);
+            // A notification that fails is told in check.log.
+            if file != check_log {
+                out += &std::fs::read_to_string(&check_log).unwrap();
+            }
+
+            assert!(
+                out.contains(&cited) && out.contains(reason),
+                "{kind}:\n{out}"
+            );
+            let kept = std::fs::read_to_string(&target).ok();
+            assert_eq!(
+                kept.as_deref(),
+                (kind == "link").then_some("valor-antigo\n")
+            );
+            ends(&env, &["status"]);
+            ends(&env, &["doctor"]);
+            if kind == "folder" {
+                std::fs::remove_dir(&file).unwrap();
+            }
+        }
+        let _ = std::fs::remove_file(&file);
+    }
 }
 
 #[test]
@@ -185,6 +345,54 @@ fn a_build_mark_that_is_a_link_is_replaced_and_its_target_left_alone() {
             let out = ends(&env, &["apply", "--yes"]);
             assert!(!out.contains("falhou"), "{out}");
             assert_eq!(std::fs::read_to_string(&mine).unwrap(), "keep\n", "{out}");
+        }
+    }
+}
+
+#[test]
+fn a_fifo_as_an_agent_config_is_named_and_never_read() {
+    for (agent, file) in [
+        ("claude", "claude/.claude.json"),
+        ("claude", "claude/settings.json"),
+        ("codex", "codex/config.toml"),
+        ("hermes", "hermes/config.yaml"),
+        ("opencode", "opencode/opencode.json"),
+        ("opencode", "opencode/opencode.jsonc"),
+        ("agy", "home/.gemini/config/mcp_config.json"),
+    ] {
+        let mut env = Env::new();
+        let file = match file.split_once('/').unwrap() {
+            ("claude", name) => env.claude_dir.join(name),
+            ("codex", name) => env.codex_dir.join(name),
+            ("hermes", name) => env.hermes_dir.join(name),
+            ("opencode", name) => env.opencode_dir.join(name),
+            (_, name) => env.home.join(name),
+        };
+        let bin = env.root.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        // Like the real one, the CLI reads the config it is asked about.
+        let cli = bin.join(agent);
+        let script = format!(
+            "#!/bin/sh\ncat '{}' >/dev/null\necho '[]'\n",
+            file.display()
+        );
+        std::fs::write(&cli, script).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        env.path = Some(format!("{}:/usr/bin:/bin", bin.display()).into());
+        git(&env.remote, &["init", "-q", "-b", "main"]);
+        env.push("version: 1\nmcps:\n  m:\n    command: echo\n");
+        let remote = env.remote.to_string_lossy().to_string();
+        env.ok(&["init", &remote, "--profile", "work"]);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        put_fifo(&file);
+
+        assert_cites(
+            &env,
+            &file,
+            &[&["status"], &["apply", "--yes"], &["doctor"]],
+        );
+        for args in [&["diff"][..], &["check"], &["uninstall", "--yes"]] {
+            ends(&env, args);
         }
     }
 }

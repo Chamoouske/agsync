@@ -54,7 +54,7 @@ impl Hermes {
 
     fn read_servers(&self) -> anyhow::Result<serde_json::Map<String, Value>> {
         let file = self.config_file();
-        let text = match std::fs::read_to_string(&file) {
+        let text = match crate::regular::read_to_string(&file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
             Err(e) => return Err(e).with_context(|| format!("ler {}", file.display())),
@@ -62,8 +62,7 @@ impl Hermes {
         if text.trim().is_empty() {
             return Ok(Default::default());
         }
-        let root: Value = serde_saphyr::from_str(&text)
-            .map_err(|e| anyhow::anyhow!("{} inválido: {e}", file.display()))?;
+        let root: Value = serde_saphyr::from_str(&text).map_err(|e| invalid(&file, &e))?;
         let servers = root.get("mcp_servers").and_then(Value::as_object);
         Ok(servers.cloned().unwrap_or_default())
     }
@@ -137,6 +136,15 @@ impl Adapter for Hermes {
         }
         Ok(())
     }
+}
+
+/// A `config.yaml` that does not parse, by its position only: the error of `serde_saphyr` shows
+/// the line, and its reason alone may quote a key or a value.
+fn invalid(file: &Path, error: &serde_saphyr::Error) -> anyhow::Error {
+    let at = error.location().map_or(String::new(), |at| {
+        format!(": linha {}, coluna {}", at.line(), at.column())
+    });
+    anyhow::anyhow!("{} inválido{at}", file.display())
 }
 
 /// `HERMES_HOME`, else the platform default of native Hermes.
@@ -244,6 +252,27 @@ mod tests {
     use crate::tmp::TempDir;
 
     const CONFIG: &str = "# user comment\nmodel: x\nmcp_servers:\n  manual:\n    command: tool\n    args: [a]\n    env:\n      TOKEN: ${TOKEN}\n    enabled: true\n";
+
+    #[test]
+    fn a_config_that_does_not_parse_is_cited_by_position_only() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let hermes = Hermes::at("hermes-not-called".into(), tmp.path().into());
+        // An open quote, a repeated key, which the reason would name, and an unknown alias.
+        for (config, line) in [
+            ("mcp_servers:\n  a:\n    token: \"valor-7351\n", "linha "),
+            ("valor-7351: 1\nvalor-7351: 2\n", "linha 2, "),
+            ("a: 1\nb: *valor-7351\n", "linha 2, "),
+        ] {
+            std::fs::write(tmp.path().join("config.yaml"), config).unwrap();
+            hermes.servers.clear();
+            let error = format!("{:#}", hermes.mcps().unwrap_err());
+            assert!(
+                error.contains(&format!("config.yaml inválido: {line}")),
+                "{error}"
+            );
+            assert!(!error.contains("valor-7351"), "{error}");
+        }
+    }
 
     #[test]
     fn reads_yaml_entries_and_builds_json_for_config_set() {

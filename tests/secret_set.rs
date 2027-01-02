@@ -175,3 +175,40 @@ fn yes_with_an_unreadable_pending_file_still_reapplies_the_secret() {
         assert!(config.contains(NEW) && !config.contains(OLD), "{config}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn an_open_file_behind_a_link_is_to_be_closed_with_chmod() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = setup();
+    let folder = env.root.path().join("dot files");
+    std::fs::create_dir(&folder).unwrap();
+    let target = folder.join("secrets.env");
+    let link = env.config.join("secrets.env");
+    std::fs::rename(&link, &target).unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let fix = format!(
+        "rode `chmod 600 '{}'`",
+        target.canonicalize().unwrap().display()
+    );
+
+    let out = set(&env, &["AGSYNC_SET_DB"], NEW);
+    assert!(out.contains(&fix) && !out.contains("vfat"), "{out}");
+    let (_, out) = env.agsync(&["doctor"]);
+    assert!(
+        out.contains(&fix) && !out.contains("secret set <NOME>"),
+        "{out}"
+    );
+
+    // The command as it is written closes the file, and the warnings go.
+    let command = fix.split('`').nth(1).unwrap();
+    let ran = std::process::Command::new("sh")
+        .args(["-c", command])
+        .status();
+    assert!(ran.unwrap().success());
+    let out = set(&env, &["AGSYNC_SET_DB"], OLD);
+    assert!(!out.contains("outros usuários"), "{out}");
+    let (_, out) = env.agsync(&["doctor"]);
+    assert!(!out.contains(&fix), "{out}");
+}

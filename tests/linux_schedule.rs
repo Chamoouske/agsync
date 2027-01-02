@@ -198,6 +198,23 @@ fn cron_line_is_added_and_removed_next_to_other_lines() {
     let other = cron.status(Path::new("/old/agsync")).unwrap();
     assert!(matches!(other, Status::Other(_)), "{other:?}");
 
+    // A FIFO where the script was is named, never read nor written; `remove` still takes it.
+    let text_of_script = std::fs::read(&script).unwrap();
+    std::fs::remove_file(&script).unwrap();
+    let made = Command::new("mkfifo").arg(&script).status();
+    assert!(made.unwrap().success());
+    for error in [
+        cron.status(&exe).map(|_| ()),
+        cron.install(&exe, 15).map(|_| ()),
+    ] {
+        let error = format!("{:#}", error.unwrap_err());
+        assert!(error.contains(&script.display().to_string()), "{error}");
+    }
+    assert!(cron.remove().unwrap());
+    assert_eq!(crontab_list().unwrap(), start);
+    cron.install(&exe, 15).unwrap();
+    assert_eq!(std::fs::read(&script).unwrap(), text_of_script);
+
     let ran = Command::new(&script).env_clear().output().unwrap();
     assert!(ran.status.success(), "{}", text(&ran));
     let probe_out = std::fs::read_to_string(env.root.path().join("ran")).unwrap();

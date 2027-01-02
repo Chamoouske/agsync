@@ -177,7 +177,7 @@ fn wrap(
     exe: Option<&Path>,
     secrets: &Secrets,
     imported: &ImportedMcps,
-) -> Vec<String> {
+) -> anyhow::Result<Vec<String>> {
     let mut literal = Vec::new();
     for (name, want) in &mut desired.mcps {
         let stdio_secret =
@@ -185,11 +185,10 @@ fn wrap(
         if !stdio_secret {
             continue;
         }
-        let kept = adapter
-            .mcp_spec(name)
-            .ok()
-            .flatten()
-            .and_then(|spec| wrapper::kept(name, &spec, imported.0.contains_key(name)));
+        let kept = match adapter.mcp_spec(name).ok().flatten() {
+            Some(spec) => wrapper::kept(name, &spec, imported.0.contains_key(name))?,
+            None => None,
+        };
         match kept.as_deref().or(exe) {
             Some(exe) => {
                 want.wrap(name, exe, secrets, &|spot| adapter.keeps_ref(spot));
@@ -199,7 +198,7 @@ fn wrap(
             )),
         }
     }
-    literal
+    Ok(literal)
 }
 
 /// Local files every plan starts from.
@@ -220,7 +219,9 @@ impl Inputs {
         let machine = Machine::load(&dirs.machine_file())?;
         let state = State::load(&dirs.state_file())?;
         let secrets = Secrets::load(&secret::file_path(&dirs.config))?;
-        let key = Key::read(&dirs.config).ok().flatten();
+        let key = Key::read_if_usable(&dirs.config)?;
+        // The apply reads it only after writing the first item.
+        crate::regular::check(&dirs.imported_mcps_file())?;
         Ok(Inputs {
             dirs,
             machine,
@@ -306,7 +307,7 @@ impl Report {
                     wrapper.as_deref(),
                     &secrets,
                     &imported_mcps,
-                ));
+                )?);
             }
             skipped.extend(desired.skipped.iter().cloned());
             drop_old_prints(state.agent_mut(agent), &desired);

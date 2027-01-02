@@ -127,8 +127,15 @@ impl Redactor {
 
 /// Every secret value of this machine's `secrets.env`, and the environment value of each name it
 /// defines, because the environment wins over the file when agsync resolves one.
-pub fn file_values(config_dir: &Path) -> Vec<String> {
-    let text = crate::regular::read_to_string(&file_path(config_dir)).unwrap_or_default();
+/// A `secrets.env` that is there and cannot be read as text (no file, not UTF-8, no permission)
+/// is an error: without its values, nothing can be masked.
+pub fn file_values(config_dir: &Path) -> anyhow::Result<Vec<String>> {
+    let path = file_path(config_dir);
+    let text = match crate::regular::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(anyhow::anyhow!("ler {}: {e}", path.display())),
+    };
     let mut values = Vec::new();
     for (name, value) in parse(&text) {
         values.push(value);
@@ -136,7 +143,16 @@ pub fn file_values(config_dir: &Path) -> Vec<String> {
             values.push(env.to_string_lossy().to_string());
         }
     }
-    values
+    Ok(values)
+}
+
+/// [`redact_with`] the values of `secrets.env`, for a log. When they cannot be read, the text is
+/// left out and only the reason goes in.
+pub fn redact_for_log(text: &str, config_dir: &Path) -> String {
+    match file_values(config_dir) {
+        Ok(values) => redact_with(text, &values),
+        Err(e) => format!("erro: {e:#}; mensagem omitida, sem como mascarar os secrets"),
+    }
 }
 
 /// `scheme://user:token@host` becomes `scheme://***@host`: whatever sits between `://` and an
@@ -256,7 +272,8 @@ pub fn parse(text: &str) -> BTreeMap<String, String> {
 
 /// Name and value of one `NAME=value` line, or `None` for blanks, comments and junk.
 pub fn parse_line(line: &str) -> Option<(&str, &str)> {
-    let line = line.trim_end_matches('\r');
+    // Windows editors save UTF-8 with a BOM, which is not part of the first name.
+    let line = line.trim_start_matches('\u{feff}').trim_end_matches('\r');
     let trimmed = line.trim_start();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
@@ -575,6 +592,56 @@ mod tests {
     }
 
     #[test]
+    fn a_secrets_env_that_is_not_utf8_lets_no_line_out_unmasked() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = crate::paths::Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let file = file_path(&dirs.config);
+        std::fs::write(&file, b"A=valor-7351\n# \xff\n").unwrap();
+        let named = |text: &str| text.contains(&file.display().to_string());
+
+        // A line of before, which the history would mask again.
+        let log = crate::checklog::path(&dirs);
+        crate::checklog::append(&log, "2027-01-01T00:00:00Z erro: valor-7351\n", 1 << 20).unwrap();
+        let error = format!("{:#}", crate::history::load(&dirs).unwrap_err());
+        assert!(named(&error) && !error.contains("valor-7351"), "{error}");
+
+        crate::checklog::write(&dirs, "falha com valor-7351");
+        let written = std::fs::read_to_string(&log).unwrap();
+        let new = written.lines().last().unwrap();
+        assert!(named(new) && !new.contains("valor-7351"), "{new}");
+    }
+
+    #[test]
+    fn a_secrets_env_with_a_bom_is_read_as_without_it() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let dirs = crate::paths::Dirs {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+        };
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let file = file_path(&dirs.config);
+        let name = "AGSYNC_TEST_BOM_TOK";
+        std::fs::write(&file, format!("\u{feff}{name}=valor-7351\n")).unwrap();
+
+        let secrets = Secrets::load(&file).unwrap();
+        assert_eq!(secrets.file_value(name), Some("valor-7351"));
+        assert_eq!(super::file::names(&file).unwrap(), [name]);
+        assert!(!redact_for_log("falha valor-7351", &dirs.config).contains("valor-7351"));
+        crate::checklog::write(&dirs, "falha com valor-7351");
+        let written = std::fs::read_to_string(crate::checklog::path(&dirs)).unwrap();
+        assert!(!written.contains("valor-7351"), "{written}");
+
+        // `secret set` of the first name replaces its line instead of adding a second one.
+        super::file::set(&file, name, "outro-7351").unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text, format!("{name}=outro-7351\n"));
+    }
+
+    #[test]
     fn file_values_are_those_of_secrets_env_and_of_the_environment_for_its_names() {
         let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
         std::fs::write(
@@ -583,12 +650,16 @@ mod tests {
         )
         .unwrap();
         unsafe { std::env::set_var("AGSYNC_TEST_REDACT_6", "no-ambiente-r6") };
-        let values = file_values(tmp.path());
+        let values = file_values(tmp.path()).unwrap();
         unsafe { std::env::remove_var("AGSYNC_TEST_REDACT_6") };
         for v in ["no-arquivo-r6", "no-ambiente-r6", "outro-r6"] {
             assert!(values.contains(&v.to_string()), "{values:?}");
         }
-        assert!(file_values(&tmp.path().join("nao-existe")).is_empty());
+        assert!(
+            file_values(&tmp.path().join("nao-existe"))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

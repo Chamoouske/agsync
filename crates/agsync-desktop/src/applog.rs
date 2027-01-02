@@ -53,10 +53,10 @@ pub fn location() -> anyhow::Result<PathBuf> {
 
 /// Appends one line. A log that cannot be written never fails what the app was doing.
 pub fn write(dirs: &Dirs, level: Level, text: &str) {
-    let text = clean(text, &secret::file_values(&dirs.config));
+    let text = clean(&secret::redact_for_log(text, &dirs.config), &[]);
     let line = format!("{} {} {text}\n", checklog::utc_now(), level.label());
     if let Err(e) = checklog::append(&path(dirs), &line, MAX_BYTES) {
-        eprintln!("aviso: gravar app.log falhou: {e}");
+        eprintln!("aviso: gravar app.log falhou: {e:#}");
     }
 }
 

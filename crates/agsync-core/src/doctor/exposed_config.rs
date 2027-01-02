@@ -43,7 +43,8 @@ fn partial(checks: &mut Report, why: &str) {
 /// The secrets agsync can tell apart: what `secrets.env` defines, and the environment value of
 /// each name the manifest asks for.
 fn values(config_dir: &Path, manifest: Option<&Manifest>) -> Vec<String> {
-    let mut values = secret::file_values(config_dir);
+    // Said already, by the `Secrets::load` of [`check`].
+    let mut values = secret::file_values(config_dir).unwrap_or_default();
     if let Some(manifest) = manifest {
         let own = manifest.mcps.values();
         let own = own.flat_map(|mcp| McpSpec::from_manifest(&mcp.value).secret_refs());
@@ -98,7 +99,7 @@ fn check_file(checks: &mut Report, agent: &str, file: &Path, values: &[String]) 
 
 /// `path` as a word to paste in a shell. When the output masks a part of it (a `${HOME}` that
 /// was resolved), it starts at `"$HOME"`, so the command still runs.
-fn shell_word(path: &str, home: &str) -> String {
+pub(crate) fn shell_word(path: &str, home: &str) -> String {
     let quote = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
     let inside = path.strip_prefix(home).and_then(|p| p.strip_prefix('/'));
     match inside {

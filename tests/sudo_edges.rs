@@ -79,6 +79,83 @@ fn find(dir: &Path, name: &str) -> Vec<PathBuf> {
 }
 
 #[test]
+fn a_folder_that_is_a_link_to_anothers_is_left_alone() {
+    let Some(env) = sudo_env() else { return };
+    let yaml =
+        |arg: &str| format!("version: 1\nmcps:\n  m:\n    command: echo\n    args: [{arg}]\n");
+    init(&env, &yaml("a0"));
+    env.ok(&["apply", "--yes"]);
+    let target = env.root.path().join("target");
+    // Old enough for `retention` to delete, were it to go there.
+    let old: Vec<String> = (1..=12).map(|n| format!("claude.json.{n}")).collect();
+    let mut round = 0;
+    let mut next = || {
+        round += 1;
+        env.push(&yaml(&format!("b{round}")));
+    };
+    for name in ["backups", "logs", "snapshots"] {
+        let dir = env.data.join(name);
+        let kept = env.root.path().join("kept");
+        if dir.exists() {
+            std::fs::rename(&dir, &kept).unwrap();
+        }
+        for other in [0, THIRD] {
+            std::fs::create_dir(&target).unwrap();
+            for file in &old {
+                std::fs::write(target.join(file), "x").unwrap();
+            }
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+            lchown(&target, Some(other), Some(other)).unwrap();
+            symlink(&target, &dir).unwrap();
+            next();
+            // Even a file made and removed at once would change the time of the folder.
+            let unused = std::time::SystemTime::UNIX_EPOCH;
+            let folder = std::fs::File::open(&target).unwrap();
+            folder.set_modified(unused).unwrap();
+            let (_, check) = env.agsync(&["check"]);
+            let (_, apply) = env.agsync(&["apply", "--yes"]);
+            let (_, doctor) = env.agsync(&["doctor"]);
+            assert_eq!(folder.metadata().unwrap().modified().unwrap(), unused);
+            if name == "backups" {
+                let cited = format!("{} é um link", dir.display());
+                assert!(doctor.contains(&cited), "{doctor}");
+            }
+
+            let out = check + &apply;
+            assert!(out.contains(&dir.display().to_string()), "{name}: {out}");
+            let count = std::fs::read_dir(&target).unwrap().count();
+            assert_eq!(count, old.len(), "{name}: {out}");
+            let found = std::fs::metadata(&target).unwrap();
+            let kept_as = (found.uid(), found.mode() & 0o777);
+            assert_eq!(kept_as, (other, 0o755), "{name}");
+            std::fs::remove_dir_all(&target).unwrap();
+            std::fs::remove_file(&dir).unwrap();
+        }
+        // Leading nowhere: nothing is made behind it.
+        symlink(&target, &dir).unwrap();
+        next();
+        env.agsync(&["check"]);
+        env.agsync(&["apply", "--yes"]);
+        assert!(!target.exists(), "{name}");
+        std::fs::remove_file(&dir).unwrap();
+
+        // To a folder of the user, it is their choice.
+        std::fs::create_dir(&target).unwrap();
+        lchown(&target, Some(USER), Some(USER)).unwrap();
+        symlink(&target, &dir).unwrap();
+        next();
+        env.ok(&["check"]);
+        env.ok(&["apply", "--yes"]);
+        assert!(std::fs::read_dir(&target).unwrap().count() > 0, "{name}");
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::remove_dir_all(&target).unwrap();
+        if kept.exists() {
+            std::fs::rename(&kept, &dir).unwrap();
+        }
+    }
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.
@@ -200,7 +277,8 @@ fn what_a_link_to_a_file_of_root_holds_stays_roots() {
     env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
     env.ok(&["apply", "--yes"]);
 
-    let mut copies = vec![env.config.join("secrets.env")];
+    // The link stays, and the file behind it stays root's.
+    let mut copies = vec![private.join("secrets.env")];
     let backups = std::fs::read_dir(env.data.join("backups")).unwrap();
     copies.extend(backups.map(|entry| entry.unwrap().path()));
     assert!(copies.len() > 1, "sem backup: {copies:?}");
@@ -215,7 +293,7 @@ fn what_a_link_to_a_file_of_root_holds_stays_roots() {
 }
 
 #[test]
-fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
+fn secret_set_through_a_link_keeps_owner_and_mode_of_the_file() {
     let Some(env) = sudo_env() else { return };
     init(&env, "version: 1\nmcps:\n  x:\n    command: node\n");
     let folder = env.root.path().join("shared");
@@ -227,14 +305,19 @@ fn a_link_to_a_file_of_root_that_anyone_reads_keeps_the_user_reading() {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap()
     };
     mode(&target, 0o644);
-    // Open folder: the user could read it. Folder only root enters: they could not.
-    for (bits, kept_by) in [(0o755, USER), (0o700, 0)] {
-        mode(&folder, bits);
-        let _ = std::fs::remove_file(&link);
-        symlink(&target, &link).unwrap();
-        lchown(&link, Some(USER), Some(USER)).unwrap();
+    mode(&folder, 0o755);
+    let _ = std::fs::remove_file(&link);
+    symlink(&target, &link).unwrap();
+    lchown(&link, Some(USER), Some(USER)).unwrap();
+    // A file of root, then of the user: the link stays and the file keeps owner and mode.
+    for kept_by in [0, USER] {
+        lchown(&target, Some(kept_by), Some(kept_by)).unwrap();
         env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
-        assert_eq!(owner(&link), kept_by, "{bits:o}");
+        assert_eq!(std::fs::read_link(&link).unwrap(), target);
+        let found = std::fs::metadata(&target).unwrap();
+        assert_eq!((found.uid(), found.mode() & 0o777), (kept_by, 0o644));
+        let text = std::fs::read_to_string(&target).unwrap();
+        assert!(text.contains("OTHER=v4lue"), "{text}");
     }
 }
 
@@ -346,6 +429,36 @@ fn what_a_file_of_another_user_holds_does_not_reach_the_users_config() {
     assert_eq!(owner(&private.join("secrets.env")), THIRD);
     std::fs::remove_file(&env.config).unwrap();
     std::fs::rename(&kept, &env.config).unwrap();
+
+    // A lock that is a link: root creates nothing behind it, and takes no file through it.
+    let lock = env.config.join("secrets.env.lock");
+    let (missing, theirs) = (private.join("missing"), private.join("theirs"));
+    std::fs::write(&theirs, "").unwrap();
+    lchown(&theirs, Some(THIRD), Some(THIRD)).unwrap();
+    for target in [&missing, &theirs] {
+        let _ = std::fs::remove_file(&lock);
+        symlink(target, &lock).unwrap();
+        let (ok, out) = env.agsync_with_input(&["secret", "set", "OTHER"], Some("v4lue\n"));
+        assert!(!ok && out.contains("secrets.env.lock é um link"), "{out}");
+    }
+    assert!(!missing.exists());
+    assert_eq!(owner(&theirs), THIRD);
+    std::fs::remove_file(&lock).unwrap();
+
+    // A log that is a link: `check` writes neither what is behind it nor what is not there.
+    let log = env.data.join("logs").join("check.log");
+    std::fs::write(&theirs, "deles\n").unwrap();
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    for target in [&missing, &theirs] {
+        let _ = std::fs::remove_file(&log);
+        symlink(target, &log).unwrap();
+        let (_, out) = env.agsync(&["check"]);
+        assert!(out.contains("check.log é um link"), "{out}");
+    }
+    assert!(!missing.exists());
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "deles\n");
+    assert_eq!(owner(&theirs), THIRD);
+    std::fs::remove_file(&log).unwrap();
 
     // Their own file still goes in.
     lchown(&local, Some(USER), Some(USER)).unwrap();

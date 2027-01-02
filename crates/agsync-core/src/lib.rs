@@ -62,6 +62,7 @@ pub mod snapshot_cache;
 pub mod source;
 pub mod state;
 pub mod tmp;
+mod toml_error;
 pub mod uninstall;
 pub mod update;
 pub mod validate;

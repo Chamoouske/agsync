@@ -4,6 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use anyhow::Context;
+
 use crate::paths::Dirs;
 
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -16,11 +18,11 @@ pub fn path(dirs: &Dirs) -> PathBuf {
 /// Appends `<UTC time> <text>`. The lines after the first of `text` are indented, so only the
 /// line that opens an event starts with a time. A log that cannot be written never fails the check.
 pub fn write(dirs: &Dirs, text: &str) {
-    let text = crate::secret::redact_with(text, &crate::secret::file_values(&dirs.config));
+    let text = crate::secret::redact_for_log(text, &dirs.config);
     let text = text.replace('\n', "\n  ");
     let line = format!("{} {text}\n", utc_now());
     if let Err(e) = append(&path(dirs), &line, MAX_BYTES) {
-        crate::say::err!("aviso: gravar check.log falhou: {e}");
+        crate::say::err!("aviso: gravar check.log falhou: {e:#}");
     }
 }
 
@@ -30,23 +32,21 @@ pub fn write(dirs: &Dirs, text: &str) {
 /// The rotated name is `path.with_extension("log.1")`, so `path` must end in `.log`: an
 /// `app.txt` would rotate to `app.log.1`. When a third log needs this, it belongs in a module of
 /// its own.
-pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
+pub fn append(path: &Path, line: &str, max: u64) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
-        crate::own::create_dir_all(dir)?;
+        crate::own::check_folder(dir)?;
+        crate::own::create_dir_all(dir).with_context(|| format!("criar {}", dir.display()))?;
     }
-    let of_root = crate::own::is_root(path);
+    // Before rotating, which would move a link aside.
+    crate::regular::check_own(path)?;
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if size + line.len() as u64 > max && size > 0 {
-        std::fs::rename(path, path.with_extension("log.1"))?;
+        std::fs::rename(path, path.with_extension("log.1"))
+            .with_context(|| format!("renomear {}", path.display()))?;
     }
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
-    if !of_root {
-        crate::own::give(path);
-    }
+    let mut file = crate::regular::open_own(path, std::fs::OpenOptions::new().append(true))?;
     file.write_all(line.as_bytes())
+        .with_context(|| format!("gravar {}", path.display()))
 }
 
 /// When the last event of `check.log` was written: the UTC time that leads its last event. It is
@@ -60,7 +60,7 @@ pub fn last_event(dirs: &Dirs) -> Option<String> {
 }
 
 fn last_time(file: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = crate::regular::read_to_string(file).ok()?;
     text.lines().rev().find_map(time_of)
 }
 
@@ -376,6 +376,31 @@ mod tests {
             log.contains("sem novidade em 8d41e07"),
             "o resto fica igual: {log}"
         );
+    }
+
+    #[test]
+    fn a_log_that_is_a_link_is_refused_and_not_rotated() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let (log, target) = (tmp.path().join("check.log"), tmp.path().join("target"));
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target, &log);
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&target, &log);
+        // Windows without developer mode cannot make links.
+        if linked.is_err() {
+            return;
+        }
+        // Broken first, then to a file already past the limit.
+        for old in [None, Some("valor-antigo\n")] {
+            if let Some(old) = old {
+                std::fs::write(&target, old).unwrap();
+            }
+            let error = append(&log, "aaaa\n", 4).unwrap_err().to_string();
+            assert!(error.contains("check.log é um link"), "{error}");
+            assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), old);
+            assert!(log.is_symlink());
+            assert!(!log.with_extension("log.1").exists());
+        }
     }
 
     #[test]

@@ -88,6 +88,8 @@ impl Codex {
         if let Some(list) = &*self.plugins.borrow() {
             return Ok(list.clone());
         }
+        // The CLI, given a config that does not parse, quotes its line in its own error.
+        self.table()?;
         let list: PluginList = cli::json(
             self.command(&["plugin", "list", "--json"]),
             "codex plugin list",
@@ -239,6 +241,17 @@ impl Codex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_config_that_does_not_parse_does_not_reach_the_cli() {
+        let tmp = crate::tmp::TempDir::new("agsync-test").unwrap();
+        let home = tmp.path().to_path_buf();
+        std::fs::write(home.join("config.toml"), "token = \"valor-7351\n").unwrap();
+        let codex = Codex::at(home.join("no-such-cli"), home.clone(), home.join("skills"));
+        let error = format!("{:#}", codex.remove_plugin("p@m").unwrap_err());
+        assert!(error.contains("config.toml inválido: linha 1, "), "{error}");
+        assert!(!error.contains("valor-7351"), "{error}");
+    }
 
     #[test]
     fn reads_marketplaces_with_and_without_ref() {

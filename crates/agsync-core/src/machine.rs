@@ -35,7 +35,15 @@ impl Machine {
                 path.display()
             )
         })?;
-        toml::from_str(&text).with_context(|| format!("{} inválido", path.display()))
+        toml::from_str(&text).map_err(|e| {
+            // The reason of a wrong value or an unknown field quotes it.
+            let reason = if e.message().starts_with("missing field") {
+                e.message()
+            } else {
+                "campo desconhecido ou valor de tipo errado"
+            };
+            crate::toml_error::invalid(path, &text, e.span(), reason)
+        })
     }
 
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {

@@ -203,6 +203,6 @@ fn settle_pending(dirs: &Dirs, state: &State, rewritten: &[String]) -> anyhow::R
 
 fn changed_secrets(dirs: &Dirs, state: &State) -> anyhow::Result<Vec<crate::secret::stale::Stale>> {
     let secrets = crate::secret::Secrets::load(&crate::secret::file_path(&dirs.config))?;
-    let key = Key::read(&dirs.config).ok().flatten();
+    let key = Key::read_if_usable(&dirs.config)?;
     Ok(stale(state, &secrets, key.as_ref()))
 }

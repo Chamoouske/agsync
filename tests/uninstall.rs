@@ -183,3 +183,36 @@ fn a_leftover_update_json_does_not_break_uninstall_or_purge() {
     env.ok(&["uninstall", "--yes", "--purge"]);
     assert!(!env.data.exists());
 }
+
+#[test]
+fn an_invalid_codex_config_is_cited_by_position_without_the_line() {
+    let env = setup();
+    let bad = "[mcp_servers.plain]\ntoken = \"valor-7351\n";
+    std::fs::write(env.codex_dir.join("config.toml"), bad).unwrap();
+    let (ok, out) = env.agsync(&["uninstall", "--yes"]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("config.toml inválido: linha 2, coluna "),
+        "{out}"
+    );
+    assert!(!out.contains("valor-7351"), "{out}");
+}
+
+#[test]
+fn an_invalid_hermes_config_is_cited_by_position_without_the_line() {
+    let env = setup();
+    let bad = "mcp_servers:\n  plain:\n    token: \"valor-7351\n";
+    std::fs::write(env.hermes_dir.join("config.yaml"), bad).unwrap();
+    for args in [
+        &["status"][..],
+        &["apply", "--yes"],
+        &["uninstall", "--yes"],
+    ] {
+        let (_, out) = env.agsync(args);
+        assert!(
+            out.contains("config.yaml inválido: linha "),
+            "{args:?}: {out}"
+        );
+        assert!(!out.contains("valor-7351"), "{args:?}: {out}");
+    }
+}

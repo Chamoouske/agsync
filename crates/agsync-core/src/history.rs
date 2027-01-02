@@ -98,7 +98,7 @@ pub fn load(dirs: &Dirs) -> anyhow::Result<HistoryView> {
         backups_dir: dirs.backups().display().to_string(),
         backups: backups.into_iter().take(MAX_BACKUPS).collect(),
         backups_total,
-        checks: checks(dirs),
+        checks: checks(dirs)?,
     };
     if !view.configured {
         return Ok(view);
@@ -227,21 +227,21 @@ fn what(label: &str, folder: bool) -> (String, Option<&'static str>) {
 /// The last [`MAX_CHECKS`] lines of `check.log` (then of `check.log.1`), newest first. A
 /// line written before the central redaction may hold a secret of `secrets.env`: it is masked
 /// again.
-fn checks(dirs: &Dirs) -> Vec<CheckLine> {
-    let secrets = crate::secret::file_values(&dirs.config);
+fn checks(dirs: &Dirs) -> anyhow::Result<Vec<CheckLine>> {
+    let secrets = crate::secret::file_values(&dirs.config)?;
     let current = checklog::path(dirs);
     let rotated = current.with_extension("log.1");
     let mut lines = Vec::new();
     for file in [current, rotated] {
-        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let text = crate::regular::read_to_string(&file).unwrap_or_default();
         for line in text.lines().rev().filter(|l| !l.trim().is_empty()) {
             if lines.len() == MAX_CHECKS {
-                return lines;
+                return Ok(lines);
             }
             lines.push(check_line(&crate::secret::redact_with(line, &secrets)));
         }
     }
-    lines
+    Ok(lines)
 }
 
 fn check_line(line: &str) -> CheckLine {
