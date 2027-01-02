@@ -7,6 +7,8 @@
 
 use std::path::Path;
 
+use anyhow::Context;
+
 use crate::paths::Dirs;
 
 mod agents;
@@ -97,7 +99,10 @@ pub fn migrate_legacy(confirm: &dyn crate::prompt::Confirm) -> anyhow::Result<bo
     crate::secret::file::private_dir(&dirs.backups())?;
     let stamp = crate::checklog::utc_now().replace(':', "-");
     let backup = dirs.backups().join(format!("legacy-{stamp}"));
-    crate::own::create_dir_all(&backup)?;
+    // Always a new one: whatever already has its name could lead the copies anywhere.
+    std::fs::create_dir(&backup)
+        .with_context(|| format!("criar a pasta de backup {}", backup.display()))?;
+    crate::own::give(&backup);
     let mut failures = 0;
     for item in &found {
         match item.remove(&backup) {
