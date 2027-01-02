@@ -158,6 +158,8 @@ pub fn install() -> anyhow::Result<()> {
 
 /// `agsync schedule remove`.
 pub fn remove() -> anyhow::Result<()> {
+    // A refused data folder leaves cron out of `for_this_machine`: say why, not "nothing found".
+    Dirs::from_env()?;
     if for_this_machine().remove()? {
         crate::say::out!("agendamento removido");
     } else {
@@ -168,6 +170,8 @@ pub fn remove() -> anyhow::Result<()> {
 
 /// `agsync schedule status`. True when the check runs this binary.
 pub fn status() -> anyhow::Result<bool> {
+    // As in `remove`: without it, a line in the crontab would read as missing.
+    Dirs::from_env()?;
     let exe = crate::paths::current_exe()?;
     let found = for_this_machine().status(&exe)?;
     crate::say::out!("{}", describe(&found, &exe));
