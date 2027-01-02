@@ -213,6 +213,77 @@ fn a_cache_folder_that_is_a_link_to_anothers_stops_the_command() {
 }
 
 #[test]
+fn migrate_legacy_writes_only_into_a_backup_folder_of_its_own() {
+    let Some(mut env) = sudo_env() else { return };
+    let runtime = env.tmp.display().to_string();
+    env.vars.extend([
+        ("AGSYNC_TEST_LEGACY_NAME".into(), "agsync-test-sudo".into()),
+        (
+            "AGSYNC_TEST_LEGACY_VAR".into(),
+            "AGSYNC_TEST_SUDO_VAR".into(),
+        ),
+        ("XDG_RUNTIME_DIR".into(), runtime),
+    ]);
+    init(&env, "version: 1\n");
+    let apm = env.home.join(".apm");
+    std::fs::create_dir(&apm).unwrap();
+    std::fs::write(apm.join("apm.yml"), "x").unwrap();
+    let profile = env.home.join(".bashrc");
+    std::fs::write(&profile, "export AGSYNC_TEST_SUDO_VAR=1\n").unwrap();
+    give_away(&apm);
+    give_away(&profile);
+    let backups = env.data.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    give_away(&backups);
+    // The name has the second of the run: take those of the next two minutes.
+    let names: Vec<PathBuf> = (0..120)
+        .map(|secs| {
+            let time = std::time::SystemTime::now() + std::time::Duration::from_secs(secs);
+            let stamp = agsync_core::checklog::utc_of(time).replace(':', "-");
+            backups.join(format!("legacy-{stamp}"))
+        })
+        .collect();
+    let target = env.root.path().join("target");
+    for other in [0, THIRD] {
+        std::fs::create_dir(&target).unwrap();
+        lchown(&target, Some(other), Some(other)).unwrap();
+        names
+            .iter()
+            .for_each(|name| symlink(&target, name).unwrap());
+
+        let (ok, out) = env.agsync(&["migrate-legacy", "--yes"]);
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0, "{out}");
+        assert_eq!(owner(&target), other);
+        assert!(apm.is_dir(), "{out}");
+        assert!(
+            !ok && out.contains(&backups.join("legacy-").display().to_string()),
+            "{out}"
+        );
+        names
+            .iter()
+            .for_each(|name| std::fs::remove_file(name).unwrap());
+        std::fs::remove_dir(&target).unwrap();
+    }
+
+    env.ok(&["migrate-legacy", "--yes"]);
+    assert!(!apm.exists());
+    // The backup and what root wrote in it are the user's.
+    let made = std::fs::read_dir(&backups)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(owner(&made), USER);
+    let entries: Vec<PathBuf> = std::fs::read_dir(&made)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert!(entries.iter().all(|entry| owner(entry) == USER));
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.

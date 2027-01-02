@@ -58,6 +58,8 @@ Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes
 - em `backups/`, o rótulo é o nome antes do timestamp: `claude.json`, `settings.json`, `skill-<nome>`, `cache-<nome>` etc.; um arquivo e uma pasta de mesmo nome contam separados;
 - em `logs/`, cada `build-<nome>-<sha>-<ms>.log` conta pelo `<nome>`, então os builds de um MCP em commits diferentes dividem as 10 vagas.
 
+O `migrate-legacy` sempre cria a pasta `legacy-<data>/`: se o nome já existir, o comando para antes de remover qualquer item.
+
 Nomes sem timestamp, como `legacy-<data>/`, e os outros logs (`check.log`, `app.log`) não entram na poda. Um `apply` com falha não apaga nada.
 
 As pastas `backups/`, `logs/`, `snapshots/`, `skills/` e `sources/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
