@@ -51,7 +51,7 @@ ignorado.
 | `imports/` | `agsync.yaml` validados dos repos importados, por url e commit |
 | `agsync-check.sh` | só no Linux com cron: script que o crontab roda, com o PATH congelado |
 
-Entradas de `snapshots/` e `imports/` sem uso há mais de 30 dias são removidas, menos as dos commits e imports aplicados (e o commit anterior, do `rollback`). Entradas de `skills/` e `sources/` que nenhum item do state usa são removidas depois do `apply`. Um link (ou junction) dentro delas não é seguido: no máximo o próprio link sai, nunca o que está no destino.
+Entradas de `snapshots/` e `imports/` sem uso há mais de 30 dias são removidas, menos as dos commits e imports aplicados (e o commit anterior, do `rollback`); em `imports/`, outros arquivos ficam. Entradas de `skills/` e `sources/` que nenhum item do state usa são removidas depois do `apply`. Um link (ou junction) dentro delas não é seguido: no máximo o próprio link sai, nunca o que está no destino.
 
 Depois de um `apply` sem falhas, o agsync guarda só as 10 cópias mais recentes de cada rótulo:
 
@@ -62,7 +62,7 @@ O `migrate-legacy` sempre cria a pasta `legacy-<data>/`: se o nome já existir, 
 
 Nomes sem timestamp, como `legacy-<data>/`, e os outros logs (`check.log`, `app.log`) não entram na poda. Um `apply` com falha não apaga nada.
 
-As pastas `backups/`, `logs/`, `snapshots/`, `skills/` e `sources/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
+As pastas `backups/`, `logs/`, `snapshots/`, `skills/`, `sources/` e `imports/` podem ser links para outra pasta sua. Quando o agsync roda como root (`sudo`), um link dessas pastas só é seguido se o destino existir e for do mesmo dono da pasta de dados; se não, o comando falha ou avisa citando a pasta, e nada é criado, apagado nem tem dono ou modo alterados no destino. Sem root, nada muda. No macOS essa checagem não é feita.
 
 O `uninstall` apaga `state.json` e `pending.json`; com `--purge`, apaga as duas pastas inteiras.
 

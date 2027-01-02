@@ -49,6 +49,8 @@ pub fn add(
     }
     let profiles = import.profiles.clone();
     let allowed = import.secrets.clone().unwrap_or_default();
+    // A hit marks the entry as used, which changes it.
+    crate::own::check_folder(&dirs.import_cache())?;
     let Some(remote) = import_cache::load(&dirs.import_cache(), &from.git, &from.sha) else {
         anyhow::bail!(
             "mcp {name}: import {} fora do cache local; rode `agsync apply`",

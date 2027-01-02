@@ -274,6 +274,8 @@ impl Report {
             key,
             resolver,
         } = inputs;
+        // Read, written and cleaned: as root, never through a link to another's.
+        crate::own::check_folder(&dirs.import_cache())?;
         let composed = compose(manifest, &machine.profiles, &dirs.import_cache(), &resolver)?;
         let imported_mcps = ImportedMcps(composed.imported_mcps.clone());
         let manifest = &composed.manifest;

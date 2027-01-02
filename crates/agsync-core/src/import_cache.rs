@@ -38,6 +38,14 @@ fn entry(dir: &Path, url: &str, sha: &str) -> PathBuf {
     dir.join(format!("{key}.yaml"))
 }
 
+/// Whether `path` has a name [`entry`] gives. The cache may be a link to a folder of the user
+/// with other files in it, which are never removed.
+fn is_entry(path: &Path) -> bool {
+    let name = path.file_name().and_then(|name| name.to_str());
+    name.and_then(|name| name.strip_suffix(".yaml"))
+        .is_some_and(|key| key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn touch(path: &Path, now: SystemTime) {
     let stale = age(path, now).is_some_and(|age| age > TOUCH_AFTER);
     if !stale {
@@ -82,7 +90,7 @@ fn evict(dir: &Path, now: SystemTime, keep: &[PathBuf]) {
     };
     for entry in entries.flatten() {
         let old = age(&entry.path(), now).is_some_and(|age| age > MAX_AGE);
-        if old && !keep.contains(&entry.path()) {
+        if old && is_entry(&entry.path()) && !keep.contains(&entry.path()) {
             std::fs::remove_file(entry.path()).ok();
         }
     }
@@ -136,6 +144,20 @@ mod tests {
         evict(dir, later, &[]);
         assert!(!entry(dir, "u", "old").exists());
         assert!(entry(dir, "u", "new").exists());
+    }
+
+    #[test]
+    fn only_entries_are_evicted() {
+        let tmp = TempDir::new("agsync-test").unwrap();
+        let dir = tmp.path();
+        let old = SystemTime::now() - 2 * MAX_AGE;
+        let others = ["notes.txt", "agsync.yaml", "passwd"].map(|name| dir.join(name));
+        for path in &others {
+            std::fs::write(path, "x").unwrap();
+            set_mtime(path, old);
+        }
+        save(dir, "u", "s", YAML).unwrap();
+        assert!(others.iter().all(|path| path.is_file()));
     }
 
     #[test]
