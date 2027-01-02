@@ -284,6 +284,90 @@ fn migrate_legacy_writes_only_into_a_backup_folder_of_its_own() {
 }
 
 #[test]
+fn an_import_cache_that_is_a_link_to_anothers_stops_the_command() {
+    let Some(env) = sudo_env() else { return };
+    let team = env.root.path().join("team");
+    std::fs::create_dir(&team).unwrap();
+    git(&team, &["init", "-q", "-b", "main"]);
+    std::fs::write(
+        team.join("agsync.yaml"),
+        "version: 1\nmcps:\n  a:\n    command: node\n",
+    )
+    .unwrap();
+    git(&team, &["add", "-A"]);
+    git(&team, &["commit", "-q", "-m", "x"]);
+    let yaml = format!(
+        "version: 1\nimports:\n  mcps:\n    - git: \"{}\"\n      ref: main\n",
+        team.display()
+    );
+    init(&env, "version: 1\n");
+    env.push(&yaml);
+    env.ok(&["apply", "--yes"]);
+
+    let dir = env.data.join("imports");
+    let cited = dir.display().to_string();
+    let cached = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
+    let text = std::fs::read(cached.path()).unwrap();
+    let target = env.root.path().join("target");
+    let aged = std::time::SystemTime::now() - std::time::Duration::from_secs(60 * 86400);
+    let age = |path: &Path| {
+        std::fs::write(path, &text).unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(aged).unwrap();
+    };
+    let run_mcp = ["mcp-run", "a", "--", "sh", "-c", "exit 0"];
+    for other in [0, THIRD] {
+        std::fs::remove_dir_all(&dir).ok();
+        // A file of that folder, and the entry `mcp-run` would mark as used.
+        std::fs::create_dir(&target).unwrap();
+        let kept = [target.join("passwd"), target.join(cached.file_name())];
+        kept.iter().for_each(|path| age(path));
+        lchown(&target, Some(other), Some(other)).unwrap();
+        symlink(&target, &dir).unwrap();
+        // A new commit, or `check` would stop before reading any import.
+        env.push(&format!("{yaml}# {other}\n"));
+
+        for args in [&["status"][..], &["check"], &["apply", "--yes"], &run_mcp] {
+            let (ok, mut out) = env.agsync(args);
+            // `check` runs from the schedule: it says what failed in its log.
+            for log in find(&env.data, "check.log") {
+                out.push_str(&std::fs::read_to_string(log).unwrap());
+            }
+            assert!(!ok && out.contains(&cited), "{args:?}: {out}");
+            assert_eq!(std::fs::read_dir(&target).unwrap().count(), 2, "{out}");
+            for path in &kept {
+                let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+                assert_eq!(modified, aged, "{args:?}: {out}");
+            }
+        }
+        // An entry not there yet: nothing is saved or evicted.
+        std::fs::remove_file(&kept[1]).unwrap();
+        let (ok, out) = env.agsync(&["status"]);
+        assert!(!ok && out.contains(&cited), "{out}");
+        assert!(kept[0].is_file(), "{out}");
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1, "{out}");
+        std::fs::remove_dir_all(&target).unwrap();
+        std::fs::remove_file(&dir).unwrap();
+    }
+    // Leading nowhere: nothing is made behind it.
+    symlink(&target, &dir).unwrap();
+    let (ok, out) = env.agsync(&["status"]);
+    assert!(!ok && out.contains(&cited), "{out}");
+    assert!(!target.exists(), "{out}");
+    std::fs::remove_file(&dir).unwrap();
+
+    // To a folder of the user, it is their choice; their other files stay.
+    std::fs::create_dir(&target).unwrap();
+    age(&target.join("notes.txt"));
+    give_away(&target);
+    symlink(&target, &dir).unwrap();
+    env.ok(&["apply", "--yes"]);
+    env.ok(&run_mcp);
+    assert!(target.join(cached.file_name()).is_file());
+    assert!(target.join("notes.txt").is_file());
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.
