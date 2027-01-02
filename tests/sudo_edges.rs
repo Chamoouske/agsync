@@ -368,6 +368,56 @@ fn an_import_cache_that_is_a_link_to_anothers_stops_the_command() {
 }
 
 #[test]
+fn a_data_folder_that_is_a_link_to_anothers_stops_every_command() {
+    let Some(mut env) = sudo_env() else { return };
+    init(&env, "version: 1\n");
+    // The user's data, moved elsewhere: the link to it stays theirs to choose.
+    let real = env.root.path().join("real");
+    std::fs::rename(&env.data, &real).unwrap();
+    let cited = env.data.display().to_string();
+    let target = env.root.path().join("target");
+    for other in [0, THIRD] {
+        std::fs::create_dir(&target).unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+        lchown(&target, Some(other), Some(other)).unwrap();
+        symlink(&target, &env.data).unwrap();
+
+        for args in [
+            &["status"][..],
+            &["check"],
+            &["apply", "--yes"],
+            &["rollback", "--yes"],
+            &["doctor"],
+            &["hook"],
+            &["migrate-legacy", "--yes"],
+            &["uninstall", "--yes", "--purge"],
+        ] {
+            let (ok, out) = env.agsync(args);
+            assert!(!ok && out.contains(&cited), "{args:?}: {out}");
+            assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0, "{out}");
+            let found = std::fs::metadata(&target).unwrap();
+            assert_eq!((found.uid(), found.mode() & 0o777), (other, 0o755));
+        }
+        std::fs::remove_dir(&target).unwrap();
+        std::fs::remove_file(&env.data).unwrap();
+    }
+    // Leading nowhere, also when the name given ends in `/`.
+    symlink(&target, &env.data).unwrap();
+    for name in [cited.clone(), format!("{cited}/")] {
+        env.vars.push(("AGSYNC_DATA_DIR".into(), name));
+        let (ok, out) = env.agsync(&["apply", "--yes"]);
+        assert!(!ok && out.contains(&cited), "{out}");
+        assert!(!target.exists(), "{out}");
+        env.vars.pop();
+    }
+    std::fs::remove_file(&env.data).unwrap();
+
+    symlink(&real, &env.data).unwrap();
+    env.ok(&["status"]);
+    env.ok(&["apply", "--yes"]);
+}
+
+#[test]
 fn a_run_killed_mid_build_does_not_lock_the_user_out() {
     let Some(env) = sudo_env() else { return };
     // A source the user can read with their own git.

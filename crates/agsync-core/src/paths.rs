@@ -25,6 +25,10 @@ impl Dirs {
             Some(dir) => PathBuf::from(dir),
             None => default_data()?,
         };
+        // All agsync keeps is in it: as root, never through a link to another's. Without what
+        // may end the name, as `/`, which would follow the link before it is looked at.
+        let named = std::path::absolute(&data).unwrap_or_else(|_| data.clone());
+        crate::own::check_folder(&named.components().collect::<PathBuf>())?;
         Ok(Dirs { config, data })
     }
 
