@@ -4,6 +4,23 @@ Todas as mudanças relevantes do agsync ficam neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As seções novas são geradas na release pelo [git-cliff](https://git-cliff.org/) a partir dos Conventional Commits: veja [Releases](https://chamoouske.github.io/agsync/contribuicao/releases.html#changelog).
 
+## [0.26.8] - 2027-01-02
+
+### Corrigido
+
+- FIFO em secrets.key, lock, imported-mcps.json, .shim e script do cron falha citando o arquivo (#357)
+- Secrets.env que não é UTF-8 não desliga a máscara (#358)
+- Ler secrets.env com BOM como sem BOM (#359)
+- Erro de TOML mostra a linha do arquivo lido com sudo (#360)
+- Erro de YAML do Hermes cita a posição sem mostrar a linha (#361)
+- Settings.json vazio não é inválido e FIFO em config de agente não trava (#362)
+- Secret set troca o link de secrets.env por arquivo comum (#363)
+- Recusa link nos arquivos de trava para o sudo não criar o destino (PER-241) (#364)
+- Logs e aviso não seguem link para o sudo não criar o destino (PER-243) (#365)
+- Como root, não segue pasta que é link para a de outro dono (PER-245) (#366)
+
+[0.26.8]: https://github.com/Chamoouske/agsync/compare/v0.26.7...v0.26.8
+
 ## [0.26.7] - 2027-01-01
 
 ### Corrigido
