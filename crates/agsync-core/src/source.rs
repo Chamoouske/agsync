@@ -102,6 +102,10 @@ impl BuildJob {
     /// Fresh checkout (an unbuilt leftover is deleted first), then every command in order.
     /// Output goes to a new log in `logs`; on failure the error names that log.
     pub fn run(&self, logs: &Path) -> anyhow::Result<()> {
+        // `<sources>/<name>/<sha>`: the leftover below is deleted.
+        if let Some(sources) = self.dir.ancestors().nth(2) {
+            crate::own::check_folder(sources)?;
+        }
         if self.dir.is_dir() && !is_built(&self.dir, &self.commands) {
             crate::own::discard(&self.dir)
                 .with_context(|| format!("limpar checkout {}", self.dir.display()))?;

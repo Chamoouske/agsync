@@ -83,6 +83,7 @@ fn clean_with(
     skip: Option<&str>,
     keep: impl Fn(&(String, String)) -> bool,
 ) -> anyhow::Result<Vec<PathBuf>> {
+    crate::own::check_folder(root)?;
     let found: Vec<_> = list(root)?
         .into_iter()
         .filter(|(name, _)| Some(name.as_str()) != skip)
